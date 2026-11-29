@@ -4,11 +4,12 @@ deleted by mistake comes back from the activity log (С3) - with its number
 while no later document took it, and its receivable."""
 import asyncio
 import base64
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 import server
 from routers import backup as backup_router
 from services import backup_crypto
+from services.business_calendar import day_start_utc, today_local
 from tests.test_customers import _issue
 from tests.test_whole_program_fixes import _company
 
@@ -34,8 +35,12 @@ def test_c2_reminded_when_there_is_no_copy_or_it_is_old(client):
     assert client.post("/api/backup/create", headers=owner).status_code == 200
     assert _backup_signal(company_id, _owner(owner_id)) is None
 
+    # Fifty days back on the business's calendar, at midday: the reminder
+    # counts calendar days in Sofia, and fifty times 24 hours back from late
+    # in the evening, across a change of the clocks, lands on the next day.
+    fifty_days_ago = day_start_utc(today_local() - timedelta(days=50)) + timedelta(hours=12)
     asyncio.run(server.db.backup_metadata.update_many(
-        {"user_id": owner_id}, {"$set": {"created_at": datetime.now(timezone.utc) - timedelta(days=50)}},
+        {"user_id": owner_id}, {"$set": {"created_at": fifty_days_ago}},
     ))
     assert "отпреди 50 дни" in _backup_signal(company_id, _owner(owner_id))["detail"]
 
