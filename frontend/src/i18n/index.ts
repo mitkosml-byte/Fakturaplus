@@ -3652,10 +3652,6 @@ export const translations: Translations = {
     bg: 'Тези доставчици представляват повече от 30% от покупките ви. Помислете за диверсификация.',
     en: 'These suppliers represent more than 30% of your purchases. Consider diversification.',
   },
-  'stats.priceTrendsDesc': {
-    bg: 'Тези артикули имат значителни ценови промени. Следете ги внимателно.',
-    en: 'These items have significant price changes. Monitor them closely.',
-  },
   'stats.supplierOverview': {
     bg: 'Преглед на доставчика',
     en: 'Supplier Overview',
@@ -4153,18 +4149,6 @@ export const translations: Translations = {
     bg: 'Няма достатъчно данни за избрания период (нужни са поне 2 покупки на артикул).',
     en: 'Not enough data for the selected period (at least 2 purchases per item are needed).',
   },
-  'stats.topByQuantity': {
-    bg: 'Топ по количество',
-    en: 'Top by Quantity',
-  },
-  'stats.topByValue': {
-    bg: 'Топ по стойност',
-    en: 'Top by Value',
-  },
-  'stats.priceTrends': {
-    bg: 'Ценови тенденции',
-    en: 'Price Trends',
-  },
   'stats.avgPrice': {
     bg: 'Средна цена',
     en: 'Avg Price',
@@ -4249,10 +4233,6 @@ export const translations: Translations = {
     bg: 'Раздели',
     en: 'Separate',
   },
-  'stats.quantityByUnit': {
-    bg: 'Количеството се сравнява само в една мерна единица.',
-    en: 'Quantities are only compared within one unit.',
-  },
   'stats.uniqueItems': {
     bg: 'Уникални артикули',
     en: 'Unique Items',
@@ -4268,6 +4248,41 @@ export const translations: Translations = {
   'stats.noItems': {
     bg: 'Няма артикули',
     en: 'No items',
+  },
+  // The items' ranking (Статистика > Артикули): five choices and the rows.
+  'itemRank.byValue': { bg: 'Стойност', en: 'Value' },
+  'itemRank.byQuantity': { bg: 'Количество', en: 'Quantity' },
+  'itemRank.byFrequency': { bg: 'Честота', en: 'Frequency' },
+  'itemRank.byRise': { bg: 'Поскъпнали', en: 'Price up' },
+  'itemRank.byDrop': { bg: 'Поевтинели', en: 'Price down' },
+  'itemRank.titleValue': { bg: 'Топ по стойност', en: 'Top by value' },
+  'itemRank.titleQuantity': { bg: 'Топ по количество', en: 'Top by quantity' },
+  'itemRank.titleFrequency': { bg: 'Най-често купувани', en: 'Bought most often' },
+  'itemRank.titleRise': { bg: 'Най-много поскъпнали', en: 'Price up the most' },
+  'itemRank.titleDrop': { bg: 'Най-много поевтинели', en: 'Price down the most' },
+  'itemRank.hintValue': { bg: 'Колко е платено за всеки артикул за периода', en: 'What was paid for each item over the period' },
+  'itemRank.hintQuantity': { bg: 'В една мярка: кг с кг, бройки с бройки', en: 'In one unit: kg with kg, pieces with pieces' },
+  'itemRank.hintFrequency': { bg: 'В колко фактури се среща артикулът', en: 'How many invoices the item is on' },
+  'itemRank.hintChange': { bg: 'Първата спрямо последната покупка за периода', en: "The period's first purchase against its last" },
+  'itemRank.changeNote': {
+    bg: 'Цената се сравнява в една и съща мярка - пакет не се сравнява с брой. Артикул, купен само веднъж, няма промяна.',
+    en: 'The price is compared in one unit - a pack is never compared with a piece. An item bought only once has no change.',
+  },
+  'itemRank.noRise': { bg: 'Нито един артикул не е поскъпнал за периода', en: 'No item got dearer over the period' },
+  'itemRank.noDrop': { bg: 'Нито един артикул не е поевтинял за периода', en: 'No item got cheaper over the period' },
+  'itemRank.invoiceOne': { bg: '1 фактура', en: '1 invoice' },
+  'itemRank.invoiceMany': { bg: '{count} фактури', en: '{count} invoices' },
+  'itemRank.supplierOne': { bg: '1 доставчик', en: '1 supplier' },
+  'itemRank.supplierMany': { bg: '{count} доставчика', en: '{count} suppliers' },
+  // The item's own card: its price change over all its purchases.
+  'itemRank.priceChange': { bg: 'Промяна на цената', en: 'Price change' },
+  'itemRank.fromTo': {
+    bg: 'От {first} € ({from}) до {last} € ({to}){unit}',
+    en: 'From {first} € ({from}) to {last} € ({to}){unit}',
+  },
+  'itemRank.onePurchase': {
+    bg: 'Купен веднъж в тази мярка - промяна още няма',
+    en: 'Bought once in this unit - no change yet',
   },
   'stats.priceHistory': {
     bg: 'История на цените',

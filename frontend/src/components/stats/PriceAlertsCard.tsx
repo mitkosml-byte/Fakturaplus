@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from '../../i18n';
 import { COLORS } from '../../theme/colors';
-import { isPackSuspect, priceAlertMeaning } from '../../utils/priceAlert';
+import { formatPercentChange, isPackSuspect, itemTitle, priceAlertMeaning } from '../../utils/priceAlert';
 import { formatMoney } from '../../utils/money';
 
 // Extracted from stats.tsx (Module 1 audit finding #4 - its own named
@@ -49,7 +49,7 @@ export function PriceAlertsCard({ priceAlerts, unreadAlerts, onOpenSettings, onV
           return (
             <View key={alert.id} style={[styles.alertItem, alert.status === 'unread' && styles.alertItemUnread]}>
               <View style={styles.alertInfo}>
-                <Text style={styles.alertItemName} numberOfLines={1}>{alert.item_name}</Text>
+                <Text style={styles.alertItemName} numberOfLines={1}>{itemTitle(alert.item_name)}</Text>
                 <Text style={styles.alertSupplier}>
                   {alert.supplier} · {t('priceAlertPopup.invoiceRef').replace('{number}', alert.invoice_number)}
                 </Text>
@@ -66,7 +66,7 @@ export function PriceAlertsCard({ priceAlerts, unreadAlerts, onOpenSettings, onV
                   ) : (
                     <View style={[styles.alertChangeBadge, isDecrease && { backgroundColor: '#22C55E20' }]}>
                       <Text style={[styles.alertChangeText, isDecrease && { color: COLORS.success }]}>
-                        {alert.change_percent > 0 ? '+' : ''}{alert.change_percent}%
+                        {formatPercentChange(alert.change_percent)}
                       </Text>
                     </View>
                   )}

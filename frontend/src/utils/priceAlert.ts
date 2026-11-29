@@ -4,6 +4,7 @@
 // that is almost always a misread pack rather than a real +500% rise.
 
 import { formatAmount } from './money';
+import { useLanguageStore } from '../i18n';
 
 type Translate = (key: string) => string;
 
@@ -30,6 +31,23 @@ export function detectPackMultiple(oldQty: number, oldPrice: number, newQty: num
 // A price in the alert texts - the one money format (Л11); the texts carry the €.
 export function formatEur(value: number): string {
   return formatAmount(value);
+}
+
+// A price change: "+12%", "−2,5%", "0%" - a decimal only under 10%, and
+// the decimal comma, as every other number (it used to print the server's
+// raw "16.55%").
+export function formatPercentChange(value: number): string {
+  const size = Math.round(Math.abs(value) * 10) / 10;
+  const digits = size >= 10 || Number.isInteger(size) ? 0 : 1;
+  const english = useLanguageStore.getState().language === 'en';
+  const text = size.toFixed(digits).replace('.', english ? '.' : ',');
+  const sign = size === 0 ? '' : value > 0 ? '+' : '−';
+  return `${sign}${text}%`;
+}
+
+// Item names come as written on the invoices, often all lower case.
+export function itemTitle(name: string): string {
+  return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
 // A price per kg / l / piece: two decimals, three below 0.10 (a gram-sized

@@ -1329,6 +1329,14 @@ class ApiService {
       max_price: number;
       std_dev: number;
       trend_percent: number;
+      // The first purchase against the last, in the item's main unit;
+      // null when it was bought once in it.
+      price_change_percent?: number | null;
+      first_price?: number | null;
+      last_price?: number | null;
+      price_unit?: string | null;
+      first_date?: string | null;
+      last_date?: string | null;
       total_records: number;
     };
   }> {

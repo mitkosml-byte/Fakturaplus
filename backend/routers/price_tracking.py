@@ -69,6 +69,47 @@ def _aware(value: datetime) -> datetime:
     return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
 
 
+def _day_of(value: Any) -> Optional[str]:
+    """A purchase's day as "YYYY-MM-DD" (its invoice date)."""
+    if isinstance(value, datetime):
+        return _aware(value).date().isoformat()
+    return str(value)[:10] if value else None
+
+
+_EARLIEST = datetime.min.replace(tzinfo=timezone.utc)
+
+
+def _bought_on(row: Dict[str, Any]) -> datetime:
+    """A price-history row's invoice date, comparable with any other's."""
+    value = row.get("invoice_date")
+    return _aware(value) if isinstance(value, datetime) else _EARLIEST
+
+
+def price_change(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """How an item's price moved over its purchases (rows in date order):
+    the first against the last, in the unit it is bought in most - a pack is
+    never compared with a piece. With a single purchase in that unit the
+    change is unknown (None), never a made-up 0%."""
+    by_unit: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    for row in rows:
+        if (row.get("unit_price") or 0) > 0:
+            by_unit[normalize_unit(row.get("unit"))].append(row)
+    if not by_unit:
+        return {"price_change_percent": None, "first_price": None, "last_price": None,
+                "price_unit": None, "first_date": None, "last_date": None}
+    # The unit bought in most; between two as common, the one bought last.
+    main_unit, buys = max(by_unit.items(), key=lambda kv: (len(kv[1]), _bought_on(kv[1][-1])))
+    first, last = float(buys[0]["unit_price"]), float(buys[-1]["unit_price"])
+    return {
+        "price_change_percent": round((last - first) / first * 100, 1) if len(buys) >= 2 else None,
+        "first_price": round(first, 4),
+        "last_price": round(last, 4),
+        "price_unit": unit_label(main_unit),
+        "first_date": _day_of(buys[0].get("invoice_date")),
+        "last_date": _day_of(buys[-1].get("invoice_date")),
+    }
+
+
 def _pack_multiple(ratio: float) -> Optional[int]:
     if ratio <= 0:
         return None
@@ -655,14 +696,10 @@ async def get_item_price_history(
     else:
         std_dev = 0
     
-    # Trend (last 3 vs first 3)
-    if len(prices) >= 6:
-        first_avg = sum(prices[:3]) / 3
-        last_avg = sum(prices[-3:]) / 3
-        trend_percent = ((last_avg - first_avg) / first_avg * 100) if first_avg > 0 else 0
-    else:
-        trend_percent = 0
-    
+    # How its price moved: the first purchase against the last, the same
+    # way as in the items' ranking (it used to read 0% under six purchases).
+    moved = price_change(history)
+
     # Format history for response
     formatted_history = []
     for h in history:
@@ -695,7 +732,8 @@ async def get_item_price_history(
             "min_price": round(min_price, 2),
             "max_price": round(max_price, 2),
             "std_dev": round(std_dev, 2),
-            "trend_percent": round(trend_percent, 1),
+            "trend_percent": moved["price_change_percent"] or 0,
+            **moved,
             "total_records": len(history)
         }
     }
@@ -756,9 +794,11 @@ async def get_item_statistics(
         except ValueError:
             raise HTTPException(status_code=400, detail="Невалиден период")
     
-    # Get all price history records
+    # Get all price history records - in the order they were bought, so an
+    # item's first and last price are its first and last purchase.
     history = await server.db.item_price_history.find(query, {"_id": 0}).to_list(ALL_ROWS)
-    
+    history.sort(key=_bought_on)
+
     if not history:
         return {
             "totals": {"total_items": 0, "total_value": 0, "unique_items": 0},
@@ -766,6 +806,8 @@ async def get_item_statistics(
             "top_by_quantity": [],
             "top_by_value": [],
             "top_by_frequency": [],
+            "top_by_price_rise": [],
+            "top_by_price_drop": [],
             "price_trends": []
         }
     
@@ -781,6 +823,8 @@ async def get_item_statistics(
         "by_unit": defaultdict(float),
         "by_base": defaultdict(float),
         "spend_by_base": defaultdict(float),
+        # Its purchases in date order.
+        "rows": [],
     })
     
     for record in history:
@@ -794,6 +838,7 @@ async def get_item_statistics(
         item_stats[name]["prices"].append(price)
         item_stats[name]["suppliers"].add(record["supplier"])
         item_stats[name]["by_unit"][normalize_unit(record.get("unit"))] += qty
+        item_stats[name]["rows"].append(record)
         base = base_quantity(qty, name, record.get("unit"))
         if base:
             item_stats[name]["by_base"][base[1]] += base[0]
@@ -812,13 +857,8 @@ async def get_item_statistics(
         else:
             price_variance = 0
         
-        # Trend
-        if len(prices) >= 4:
-            first_half = sum(prices[:len(prices)//2]) / (len(prices)//2)
-            second_half = sum(prices[len(prices)//2:]) / (len(prices) - len(prices)//2)
-            trend = ((second_half - first_half) / first_half * 100) if first_half > 0 else 0
-        else:
-            trend = 0
+        # How its price moved over the period: first purchase against last.
+        moved = price_change(stats["rows"])
         
         # One unit to count this item in: its own unit when it is always
         # bought in one, else kg / l / pieces when every line converts.
@@ -842,7 +882,10 @@ async def get_item_statistics(
             "min_price": round(min(prices), 2) if prices else 0,
             "max_price": round(max(prices), 2) if prices else 0,
             "price_variance": round(price_variance, 1),
-            "trend_percent": round(trend, 1),
+            # The change from the first purchase to the last (0 when unknown,
+            # for the screens that read it so; price_change_percent says).
+            "trend_percent": moved["price_change_percent"] or 0,
+            **moved,
             "supplier_count": len(stats["suppliers"])
         })
     
@@ -862,9 +905,18 @@ async def get_item_statistics(
     
     # Items with significant price changes
     price_trends = sorted(
-        [i for i in items_list if abs(i["trend_percent"]) > 5],
-        key=lambda x: abs(x["trend_percent"]),
+        [i for i in items_list if i["price_change_percent"] is not None and abs(i["price_change_percent"]) > 5],
+        key=lambda x: abs(x["price_change_percent"]),
         reverse=True
+    )[:top_n]
+    # The ones that got dearer and cheaper the most over the period.
+    top_by_price_rise = sorted(
+        [i for i in items_list if (i["price_change_percent"] or 0) > 0],
+        key=lambda x: x["price_change_percent"], reverse=True,
+    )[:top_n]
+    top_by_price_drop = sorted(
+        [i for i in items_list if (i["price_change_percent"] or 0) < 0],
+        key=lambda x: x["price_change_percent"],
     )[:top_n]
     
     # Totals
@@ -882,6 +934,8 @@ async def get_item_statistics(
         "top_by_quantity_by_unit": top_by_quantity_by_unit,
         "top_by_value": top_by_value,
         "top_by_frequency": top_by_frequency,
+        "top_by_price_rise": top_by_price_rise,
+        "top_by_price_drop": top_by_price_drop,
         "price_trends": price_trends
     }
 

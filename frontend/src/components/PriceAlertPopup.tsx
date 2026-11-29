@@ -7,7 +7,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useTranslation } from '../i18n';
 import { COLORS } from '../theme/colors';
 import { Toast } from '../utils/toast';
-import { isPackSuspect, priceAlertMeaning } from '../utils/priceAlert';
+import { formatPercentChange, isPackSuspect, itemTitle, priceAlertMeaning } from '../utils/priceAlert';
 import { formatMoney } from '../utils/money';
 
 // Surfaces unread price-change alerts, on top of their existing passive
@@ -124,7 +124,7 @@ export function PriceAlertPopup() {
                 <View key={alert.id} style={styles.alertRow}>
                   <View style={styles.alertTopLine}>
                     <View style={styles.alertInfo}>
-                      <Text style={styles.alertItemName} numberOfLines={1}>{alert.item_name}</Text>
+                      <Text style={styles.alertItemName} numberOfLines={1}>{itemTitle(alert.item_name)}</Text>
                       <Text style={styles.alertSupplier} numberOfLines={1}>
                         {alert.supplier} · {t('priceAlertPopup.invoiceRef').replace('{number}', alert.invoice_number)}
                       </Text>
@@ -145,7 +145,7 @@ export function PriceAlertPopup() {
                     ) : (
                       <View style={[styles.changeBadge, isDecrease && styles.changeBadgeDecrease]}>
                         <Text style={[styles.changeText, isDecrease && styles.changeTextDecrease]}>
-                          {alert.change_percent > 0 ? '+' : ''}{alert.change_percent}%
+                          {formatPercentChange(alert.change_percent)}
                         </Text>
                       </View>
                     )}

@@ -1568,7 +1568,18 @@ export interface ItemStatistics {
   min_price: number;
   max_price: number;
   price_variance: number;
+  // The price change as a number, 0 when unknown - price_change_percent
+  // tells an unknown change (bought once) from no change.
   trend_percent: number;
+  // The first purchase of the period against the last, in the unit the
+  // item is bought in most (price_unit); null when bought once in it.
+  price_change_percent?: number | null;
+  first_price?: number | null;
+  last_price?: number | null;
+  price_unit?: string | null;
+  // "YYYY-MM-DD"
+  first_date?: string | null;
+  last_date?: string | null;
   supplier_count: number;
 }
 
@@ -1584,6 +1595,9 @@ export interface ItemStatsResponse {
   top_by_quantity_by_unit?: Record<string, ItemStatistics[]>;
   top_by_value: ItemStatistics[];
   top_by_frequency: ItemStatistics[];
+  // The ones that got dearer / cheaper the most over the period.
+  top_by_price_rise?: ItemStatistics[];
+  top_by_price_drop?: ItemStatistics[];
   price_trends: ItemStatistics[];
 }
 

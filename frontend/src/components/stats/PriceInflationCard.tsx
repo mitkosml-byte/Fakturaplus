@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from '../../i18n';
 import { COLORS } from '../../theme/colors';
 import { formatMoney } from '../../utils/money';
+import { formatPercentChange } from '../../utils/priceAlert';
 
 // Extracted from stats.tsx (Module 1 audit finding #4). Weighted purchase-
 // price inflation over a chosen period - pure presentation, the data
@@ -52,7 +53,7 @@ export function PriceInflationCard({
               styles.inflationHeadlineValue,
               { color: inflationData.overall_change_percent > 0 ? COLORS.danger : inflationData.overall_change_percent < 0 ? COLORS.success : COLORS.textSecondary }
             ]}>
-              {inflationData.overall_change_percent > 0 ? '+' : ''}{inflationData.overall_change_percent}%
+              {formatPercentChange(inflationData.overall_change_percent)}
             </Text>
             <Text style={styles.inflationHeadlineLabel}>
               {t('stats.inflationHeadline')} ({inflationData.items_compared} {t('stats.inflationItemsCompared')})
@@ -79,7 +80,7 @@ export function PriceInflationCard({
                   </Text>
                   <View style={[styles.alertChangeBadge, { backgroundColor: item.change_percent >= 0 ? '#EF444420' : '#10B98120' }]}>
                     <Text style={[styles.alertChangeText, { color: item.change_percent >= 0 ? COLORS.danger : COLORS.success }]}>
-                      {item.change_percent > 0 ? '+' : ''}{item.change_percent}%
+                      {formatPercentChange(item.change_percent)}
                     </Text>
                   </View>
                 </View>

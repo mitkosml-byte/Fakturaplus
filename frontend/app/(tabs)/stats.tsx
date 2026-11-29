@@ -20,7 +20,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { api } from '../../src/services/api';
 import { Summary, ChartDataPoint, SupplierOverviewResponse, SupplierStats, ChartType, SupplierDetailedResponse, SupplierGroupBy, PriceAlertSettings, PriceAlertMute, ItemStatistics, ItemOtherSize, RelatedItems } from '../../src/types';
-import { formatUnitPrice } from '../../src/utils/priceAlert';
+import { formatPercentChange, formatUnitPrice, itemTitle } from '../../src/utils/priceAlert';
 import { BarChart, LineChart, PieChart } from 'react-native-gifted-charts';
 import { useTranslation } from '../../src/i18n';
 import { useAuth } from '../../src/contexts/AuthContext';
@@ -40,6 +40,7 @@ import { WeekdayRevenueCard } from '../../src/components/stats/WeekdayRevenueCar
 import { StaffingEfficiencyCard } from '../../src/components/stats/StaffingEfficiencyCard';
 import { ForecastCard } from '../../src/components/stats/ForecastCard';
 import { PriceInflationCard } from '../../src/components/stats/PriceInflationCard';
+import { ItemRankingCard, ItemRankingSelector, changeColor, type ItemRankingType } from '../../src/components/stats/ItemRankingCard';
 import { PaymentKindsCard } from '../../src/components/stats/PaymentKindsCard';
 import { BreakEvenCard } from '../../src/components/home/BreakEvenCard';
 import { PersonalInvestmentsCard } from '../../src/components/PersonalInvestmentsCard';
@@ -146,7 +147,7 @@ export default function StatsScreen() {
   const [loadingItems, setLoadingItems] = useState(false);
   const [priceAlerts, setPriceAlerts] = useState<any[]>([]);
   const [unreadAlerts, setUnreadAlerts] = useState(0);
-  const [itemRankingType, setItemRankingType] = useState<'quantity' | 'value' | 'frequency'>('value');
+  const [itemRankingType, setItemRankingType] = useState<ItemRankingType>('value');
   const [selectedItem, setSelectedItem] = useState<string | null>(null);
   const [itemPriceHistory, setItemPriceHistory] = useState<any>(null);
   const [itemBySupplier, setItemBySupplier] = useState<any>(null);
@@ -609,6 +610,9 @@ export default function StatsScreen() {
   const quantityUnits: string[] = Object.keys(itemStats?.top_by_quantity_by_unit || {});
   const activeQuantityUnit = quantityUnit && quantityUnits.includes(quantityUnit) ? quantityUnit : quantityUnits[0] ?? null;
 
+  // "2026-10-02" as "02.10.2026".
+  const fullDay = (text?: string | null) => (text ? text.split('-').reverse().join('.') : '');
+
   // Get current item ranking
   const getCurrentItemRanking = (): ItemStatistics[] => {
     if (!itemStats) return [];
@@ -618,6 +622,10 @@ export default function StatsScreen() {
         return itemStats.top_by_quantity || [];
       case 'frequency':
         return itemStats.top_by_frequency || [];
+      case 'rise':
+        return itemStats.top_by_price_rise || [];
+      case 'drop':
+        return itemStats.top_by_price_drop || [];
       default:
         return itemStats.top_by_value || [];
     }
@@ -1792,33 +1800,10 @@ export default function StatsScreen() {
                       onToggleExpanded={() => setInflationExpanded(!inflationExpanded)}
                     />
 
-                    {/* Ranking Type Selector */}
-                    <View style={styles.rankingSelector}>
-                      <TouchableOpacity
-                        style={[styles.rankingButton, itemRankingType === 'value' && styles.rankingButtonActive]}
-                        onPress={() => setItemRankingType('value')}
-                      >
-                        <Text style={[styles.rankingButtonText, itemRankingType === 'value' && styles.rankingButtonTextActive]}>
-                          {t('stats.topByValue')}
-                        </Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={[styles.rankingButton, itemRankingType === 'quantity' && styles.rankingButtonActive]}
-                        onPress={() => setItemRankingType('quantity')}
-                      >
-                        <Text style={[styles.rankingButtonText, itemRankingType === 'quantity' && styles.rankingButtonTextActive]}>
-                          {t('stats.topByQuantity')}
-                        </Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={[styles.rankingButton, itemRankingType === 'frequency' && styles.rankingButtonActive]}
-                        onPress={() => setItemRankingType('frequency')}
-                      >
-                        <Text style={[styles.rankingButtonText, itemRankingType === 'frequency' && styles.rankingButtonTextActive]}>
-                          {t('stats.byFrequency')}
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
+                    {/* The ranking: five choices - by value, quantity and
+                        frequency, and the items whose price rose or fell
+                        the most over the period. */}
+                    <ItemRankingSelector active={itemRankingType} onChange={setItemRankingType} />
 
                     {/* Quantity is compared within one unit: kg with kg, pieces with pieces */}
                     {itemRankingType === 'quantity' && quantityUnits.length > 1 && (
@@ -1834,104 +1819,14 @@ export default function StatsScreen() {
                             </Text>
                           </TouchableOpacity>
                         ))}
-                        <Text style={styles.unitChipsHint}>{t('stats.quantityByUnit')}</Text>
                       </View>
                     )}
 
-                    {/* Items Ranking List */}
-                    <View style={styles.topSuppliersCard}>
-                      <View style={styles.topSuppliersHeader}>
-                        <Ionicons name="pricetags" size={24} color={COLORS.primary} />
-                        <Text style={styles.topSuppliersTitle}>
-                          {itemRankingType === 'value' ? t('stats.topByValue') : 
-                           itemRankingType === 'quantity' ? t('stats.topByQuantity') : t('stats.byFrequency')}
-                        </Text>
-                      </View>
-                      
-                      {getCurrentItemRanking().length > 0 ? (
-                        getCurrentItemRanking().map((item, index) => (
-                          <TouchableOpacity 
-                            key={item.item_name} 
-                            style={styles.supplierItem}
-                            onPress={() => setSelectedItem(item.item_name)}
-                          >
-                            <View style={styles.supplierRank}>
-                              <Text style={[
-                                styles.supplierRankText,
-                                index < 3 && { color: index === 0 ? COLORS.warning : index === 1 ? COLORS.textSecondary : COLORS.bronze }
-                              ]}>
-                                #{index + 1}
-                              </Text>
-                            </View>
-                            <View style={styles.supplierInfo}>
-                              <Text style={styles.supplierName} numberOfLines={1}>
-                                {item.item_name}
-                              </Text>
-                              <Text style={styles.supplierMeta}>
-                                {item.frequency} {t('stats.invoices')} • {item.supplier_count} {t('stats.suppliersLower')}
-                              </Text>
-                            </View>
-                            <View style={styles.supplierAmounts}>
-                              <Text style={styles.supplierAmount}>
-                                {itemRankingType === 'quantity'
-                                  ? `${Number.isInteger(item.quantity) ? item.quantity : item.quantity.toFixed(1)} ${item.unit || ''}`.trim()
-                                  : `${formatMoney(item.total_value)}`}
-                              </Text>
-                              <View style={styles.itemTrendBadge}>
-                                <Ionicons 
-                                  name={item.trend_percent > 0 ? "trending-up" : item.trend_percent < 0 ? "trending-down" : "remove"} 
-                                  size={12} 
-                                  color={item.trend_percent > 5 ? COLORS.danger : item.trend_percent < -5 ? COLORS.success : COLORS.textMuted} 
-                                />
-                                <Text style={[
-                                  styles.itemTrendText,
-                                  { color: item.trend_percent > 5 ? COLORS.danger : item.trend_percent < -5 ? COLORS.success : COLORS.textMuted }
-                                ]}>
-                                  {item.trend_percent > 0 ? '+' : ''}{item.trend_percent.toFixed(0)}%
-                                </Text>
-                              </View>
-                            </View>
-                            <Ionicons name="chevron-forward" size={20} color={COLORS.textMuted} />
-                          </TouchableOpacity>
-                        ))
-                      ) : (
-                        <View style={styles.noDataContainer}>
-                          <Ionicons name="pricetags-outline" size={48} color={COLORS.textMuted} />
-                          <Text style={styles.noDataText}>{t('stats.noItems')}</Text>
-                        </View>
-                      )}
-                    </View>
-
-                    {/* Price Trends Section */}
-                    {itemStats?.price_trends?.length > 0 && (
-                      <View style={styles.dependencyAlertCard}>
-                        <View style={styles.dependencyAlertHeader}>
-                          <Ionicons name="trending-up" size={24} color={COLORS.warning} />
-                          <Text style={styles.dependencyAlertTitle}>{t('stats.priceTrends')}</Text>
-                        </View>
-                        <Text style={styles.dependencyAlertDesc}>
-                          {t('stats.priceTrendsDesc')}
-                        </Text>
-                        {itemStats.price_trends.slice(0, 5).map((item: any) => (
-                          <TouchableOpacity 
-                            key={item.item_name} 
-                            style={styles.dependencyAlertItem}
-                            onPress={() => setSelectedItem(item.item_name)}
-                          >
-                            <Text style={styles.dependencyAlertName} numberOfLines={1}>{item.item_name}</Text>
-                            <View style={{ alignItems: 'flex-end' }}>
-                              <Text style={[
-                                styles.dependencyAlertPercent,
-                                { color: item.trend_percent > 0 ? COLORS.danger : COLORS.success }
-                              ]}>
-                                {item.trend_percent > 0 ? '+' : ''}{item.trend_percent.toFixed(1)}%
-                              </Text>
-                              <Text style={styles.itemAvgPrice}>{t('stats.avgPrice')}: {formatMoney(item.avg_price)}</Text>
-                            </View>
-                          </TouchableOpacity>
-                        ))}
-                      </View>
-                    )}
+                    <ItemRankingCard
+                      type={itemRankingType}
+                      items={getCurrentItemRanking()}
+                      onOpen={setSelectedItem}
+                    />
                   </FadeIn>
                 )}
                 <View style={{ height: 40 }} />
@@ -1988,7 +1883,7 @@ export default function StatsScreen() {
             >
               <Ionicons name="close" size={24} color="white" />
             </TouchableOpacity>
-            <Text style={styles.modalTitle} numberOfLines={1}>{selectedItem}</Text>
+            <Text style={styles.modalTitle} numberOfLines={1}>{selectedItem ? itemTitle(selectedItem) : ''}</Text>
             <View style={{ width: 40 }} />
           </View>
 
@@ -2016,15 +1911,33 @@ export default function StatsScreen() {
                       <Text style={styles.detailLabel}>{t('stats.maxPrice')}</Text>
                     </View>
                     <View style={styles.detailItem}>
-                      <Text style={[styles.detailValue, { 
-                        color: itemPriceHistory.statistics.trend_percent > 5 ? COLORS.danger : 
-                               itemPriceHistory.statistics.trend_percent < -5 ? COLORS.success : COLORS.primary
+                      {/* The first purchase against the last, as in the
+                          ranking - unknown ("—") when bought once. */}
+                      <Text style={[styles.detailValue, {
+                        color: itemPriceHistory.statistics.price_change_percent != null
+                          ? changeColor(itemPriceHistory.statistics.price_change_percent)
+                          : COLORS.textMuted,
                       }]}>
-                        {itemPriceHistory.statistics.trend_percent > 0 ? '+' : ''}{itemPriceHistory.statistics.trend_percent}%
+                        {itemPriceHistory.statistics.price_change_percent != null
+                          ? formatPercentChange(itemPriceHistory.statistics.price_change_percent)
+                          : '—'}
                       </Text>
-                      <Text style={styles.detailLabel}>{t('stats.priceTrends')}</Text>
+                      <Text style={styles.detailLabel}>{t('itemRank.priceChange')}</Text>
                     </View>
                   </View>
+                  {/* Which two purchases the change compares */}
+                  {itemPriceHistory.statistics.first_price != null && itemPriceHistory.statistics.last_price != null && (
+                    <Text style={styles.priceChangeNote}>
+                      {itemPriceHistory.statistics.price_change_percent == null
+                        ? t('itemRank.onePurchase')
+                        : t('itemRank.fromTo')
+                            .replace('{first}', formatUnitPrice(itemPriceHistory.statistics.first_price))
+                            .replace('{from}', fullDay(itemPriceHistory.statistics.first_date))
+                            .replace('{last}', formatUnitPrice(itemPriceHistory.statistics.last_price))
+                            .replace('{to}', fullDay(itemPriceHistory.statistics.last_date))
+                            .replace('{unit}', itemPriceHistory.statistics.price_unit ? ` / ${itemPriceHistory.statistics.price_unit}` : '')}
+                    </Text>
+                  )}
                   {/* Price per kg / l / piece - shown when it says something the
                       line price does not (a 5 kg tin, a 250 ml bottle) */}
                   {itemPriceHistory.statistics.avg_base_price != null && itemPriceHistory.statistics.base_unit &&
@@ -3164,27 +3077,6 @@ const styles = StyleSheet.create({
 
   // Price Inflation Card
 
-  // Item Trend Badge
-  itemTrendBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: COLORS.background,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-    marginTop: 2,
-  },
-  itemTrendText: {
-    fontSize: 12,
-    fontWeight: 'bold',
-  },
-  itemAvgPrice: {
-    fontSize: 12,
-    color: COLORS.textMuted,
-    marginTop: 2,
-  },
-  
   // Recommendation Banner
   recommendationBanner: {
     flexDirection: 'row',
@@ -3255,6 +3147,15 @@ const styles = StyleSheet.create({
     color: COLORS.textMuted,
   },
 
+  // The item's price change: which two purchases it compares.
+  priceChangeNote: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: COLORS.textSecondary,
+    marginTop: 10,
+    textAlign: 'center',
+  },
+
   // Price per kg / l / piece
   basePriceRow: {
     flexDirection: 'row',
@@ -3280,7 +3181,7 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: 8,
-    marginTop: 10,
+    marginBottom: 12,
   },
   unitChip: {
     paddingVertical: 6,
@@ -3301,11 +3202,6 @@ const styles = StyleSheet.create({
   },
   unitChipTextActive: {
     color: 'white',
-  },
-  unitChipsHint: {
-    width: '100%',
-    fontSize: 12,
-    color: COLORS.textMuted,
   },
 
   // Same / different catalog

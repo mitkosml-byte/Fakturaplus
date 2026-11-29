@@ -15,7 +15,7 @@ import { Avatar } from '../Avatar';
 import { COLORS } from '../../theme/colors';
 import { useAuth } from '../../contexts/AuthContext';
 import { useModules } from '../../stores/modulesStore';
-import { isPackSuspect, priceAlertMeaning } from '../../utils/priceAlert';
+import { formatPercentChange, isPackSuspect, priceAlertMeaning } from '../../utils/priceAlert';
 import { formatAmount, formatMoney, parseAmount } from '../../utils/money';
 
 // Extracted from invoices.tsx (Module 1 audit finding #4). The single
@@ -643,7 +643,7 @@ export function InvoiceDetailModal({
                                 ]}>
                                   {isPack
                                     ? priceAlertMeaning(alert, t)
-                                    : `${alert.change_percent > 0 ? '+' : ''}${alert.change_percent}% ${
+                                    : `${formatPercentChange(alert.change_percent)} ${
                                       (alert.baseline_purchase_count || 1) > 1
                                         ? t('invoices.vsBaseline').replace('{count}', String(alert.baseline_purchase_count))
                                         : t('invoices.vsBaselineSingle')

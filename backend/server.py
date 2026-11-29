@@ -1346,6 +1346,16 @@ def resolve_permissions(role: str, requested: Optional[List[str]]) -> List[str]:
     ceiling = ROLE_CONFIGURABLE_PERMISSIONS.get(role, set())
     return sorted(set(requested) & ceiling)
 
+async def company_members_with(company_id: str, permission: str, fields: Optional[Dict[str, int]] = None) -> List[dict]:
+    """A company's people who hold `permission` as the app works it out
+    (sanitize_user: an owner always, the role's own when the list was never
+    edited) - not only those whose stored list names it, which an older
+    account may keep empty. The notifications go by this."""
+    projection = fields or {"_id": 0, "password_hash": 0}
+    users = await db.users.find({"company_id": company_id}, projection).to_list(500)
+    return [u for u in users if permission in (sanitize_user(u).get("permissions") or [])]
+
+
 def require_permission(current_user: User, permission: str):
     if permission not in set(current_user.permissions or []):
         raise HTTPException(status_code=403, detail="Нямате права за тази операция")
@@ -5598,10 +5608,7 @@ async def send_price_alert_pushes(company_id: str, alerts: List["PriceAlert"]):
     no further muting check is needed."""
     if not alerts:
         return
-    recipients = await db.users.find(
-        {"company_id": company_id, "permissions": "manage_invoices"}, {"_id": 0, "user_id": 1}
-    ).to_list(100)
-    recipient_ids = [r["user_id"] for r in recipients]
+    recipient_ids = [u["user_id"] for u in await company_members_with(company_id, "manage_invoices")]
     if not recipient_ids:
         return
 
@@ -6882,9 +6889,7 @@ async def _budget_alert_tick():
 
     for budget in budgets:
         company_id = budget["company_id"]
-        members = await db.users.find(
-            {"company_id": company_id, "permissions": "manage_budget"}, {"_id": 0, "password_hash": 0},
-        ).to_list(100)
+        members = await company_members_with(company_id, "manage_budget")
         if not members:
             continue
         everyone = [member["user_id"] for member in members]
@@ -7047,10 +7052,7 @@ async def _scan_credit_depletion_tick():
             continue
 
         if company_id:
-            recipients = await db.users.find(
-                {"company_id": company_id, "permissions": "manage_invoices"}, {"_id": 0, "user_id": 1}
-            ).to_list(100)
-            recipient_ids = [r["user_id"] for r in recipients]
+            recipient_ids = [u["user_id"] for u in await company_members_with(company_id, "manage_invoices")]
         else:
             recipient_ids = [probe_user_id]
         if not recipient_ids:
