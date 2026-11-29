@@ -339,16 +339,24 @@ async def _customer_for(company_id: Optional[str], scope: dict, user_id: str, pa
     company's - its missing EIK/address filled in), else one remembered by
     EIK or name."""
     if payload.customer_id:
-        picked = await server.db.customers.find_one({"id": payload.customer_id, **scope}, {"_id": 0, "id": 1, "eik": 1, "address": 1})
+        picked = await server.db.customers.find_one(
+            {"id": payload.customer_id, **scope}, {"_id": 0, "id": 1, "eik": 1, "address": 1, "vat_number": 1},
+        )
         if picked:
             missing = {
-                field: value.strip() for field, value in (("eik", payload.customer_eik), ("address", payload.customer_address))
+                field: value.strip() for field, value in (
+                    ("eik", payload.customer_eik), ("address", payload.customer_address),
+                    ("vat_number", (payload.customer_vat_number or "").upper()),
+                )
                 if value and value.strip() and not picked.get(field)
             }
             if missing:
                 await server.db.customers.update_one({"id": picked["id"]}, {"$set": missing})
             return picked["id"]
-    return await remember_customer(company_id, scope, user_id, payload.customer_name, payload.customer_eik, payload.customer_address)
+    return await remember_customer(
+        company_id, scope, user_id, payload.customer_name, payload.customer_eik, payload.customer_address,
+        payload.customer_vat_number,
+    )
 
 
 async def _quote_to_convert(scope: dict, quote_id: Optional[str]) -> Optional[dict]:
@@ -400,7 +408,9 @@ async def _create_issued_invoice(
     amounts = invoice_vat_breakdown(payload.items)
     # The customer is remembered (or picked): the next invoice to them is a pick.
     payload.customer_id = await _customer_for(company_id, scope, current_user.user_id, payload)
-    paid_when_issued = payload.payment_method in ("cash", "card")
+    # By card it is paid when issued; in cash too, unless it is given a due
+    # date (paid in cash later); by bank it is owed by its due date.
+    paid_when_issued = payload.payment_method == "card" or (payload.payment_method == "cash" and not payload.due_date)
     # Paid in cash or by card it went through the till (a fiscal receipt),
     # unless the business says otherwise or keeps no till here: then its
     # money is in that day's till revenue and the invoice adds none.
@@ -412,7 +422,31 @@ async def _create_issued_invoice(
         due_day = business_day(payload.due_date) if payload.due_date else issued + timedelta(days=INVOICE_TERM_DAYS)
         if due_day is None:
             raise HTTPException(status_code=400, detail="Невалиден срок за плащане")
+        if due_day < issued:
+            raise HTTPException(status_code=400, detail="Срокът за плащане е преди датата на издаване")
         due_date = due_day.isoformat()
+    # The date of the tax event, when it is not the issue date: never after
+    # it (an invoice is issued at most 5 days after it, чл. 113, ал. 4 ЗДДС).
+    tax_event_date = None
+    if payload.tax_event_date:
+        tax_event = business_day(payload.tax_event_date)
+        if tax_event is None:
+            raise HTTPException(status_code=400, detail="Невалидна дата на данъчното събитие")
+        if tax_event > issued:
+            raise HTTPException(status_code=400, detail="Датата на данъчното събитие е след датата на издаване")
+        if tax_event != issued:
+            tax_event_date = tax_event.isoformat()
+    # A line at 0% on the invoice of a business registered for VAT: the
+    # invoice must say on what basis (чл. 114, ал. 1, т. 12 ЗДДС).
+    vat_basis = (payload.vat_basis or "").strip() or None
+    has_zero_rate = any(float(item.vat_rate) == 0 for item in payload.items)
+    if not (vat_registered and has_zero_rate):
+        vat_basis = None
+    elif not vat_basis and not payload.external and recurring is None:
+        raise HTTPException(status_code=400, detail={
+            "code": "vat_basis_required",
+            "message": "Посочете основанието за ДДС 0% (напр. чл. 53, ал. 1 от ЗДДС) - фактурата трябва да го съдържа",
+        })
 
     if payload.external and not payload.invoice_number:
         raise HTTPException(status_code=400, detail="Въведи номера на фактурата, както е отпечатан")
@@ -432,7 +466,9 @@ async def _create_issued_invoice(
         customer_id=payload.customer_id, customer_name=payload.customer_name, items=payload.items,
         notes=payload.notes, issue_date=issued.isoformat(), due_date=due_date,
         invoice_number=number, customer_eik=(payload.customer_eik or "").strip() or None,
+        customer_vat_number=(payload.customer_vat_number or "").strip().upper() or None,
         customer_address=(payload.customer_address or "").strip() or None, payment_method=payload.payment_method,
+        tax_event_date=tax_event_date, vat_basis=vat_basis,
         amount_without_vat=amounts["amount_without_vat"], vat_amount=amounts["vat_amount"],
         total_amount=amounts["total_amount"], vat_by_rate=amounts["by_rate"],
         vat_exempt_basis=None if vat_registered else VAT_EXEMPT_BASIS,
@@ -535,6 +571,8 @@ async def _create_credit_note(payload: BillingDocumentCreate, current_user: User
         user_id=current_user.user_id, company_id=company_id, doc_type=BillingDocumentType.CREDIT_NOTE,
         customer_id=invoice.get("customer_id"), customer_name=invoice.get("customer_name") or payload.customer_name,
         customer_eik=invoice.get("customer_eik"), customer_address=invoice.get("customer_address"),
+        customer_vat_number=invoice.get("customer_vat_number"),
+        vat_basis=invoice.get("vat_basis") if any(float(item.vat_rate) == 0 for item in items) else None,
         items=items, notes=reason, issue_date=issued.isoformat(), invoice_number=number,
         payment_method=invoice.get("payment_method"), in_till=bool(invoice.get("in_till")),
         amount_without_vat=-amounts["amount_without_vat"], vat_amount=-amounts["vat_amount"],

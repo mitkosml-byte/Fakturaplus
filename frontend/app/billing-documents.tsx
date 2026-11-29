@@ -16,6 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { addDays } from 'date-fns/addDays';
+import DateTimePickerModal from '../src/components/AppDateTimePicker';
 import { format } from 'date-fns/format';
 import { Alert } from '../src/utils/alert';
 import { Toast } from '../src/utils/toast';
@@ -35,6 +36,9 @@ const BACKGROUND_IMAGE = 'https://images.unsplash.com/photo-1571161535093-e7642c
 
 type FormItem = { name: string; quantity: string; unit: string; unit_price: string; vat_rate: string };
 const emptyFormItem = (): FormItem => ({ name: '', quantity: '1', unit: 'бр.', unit_price: '', vat_rate: '20' });
+// An invoice paid by bank: due in so many days unless another date is picked.
+const INVOICE_TERM_DAYS = 14;
+const TERM_DAYS = [7, 14, 30];
 type PaymentMethod = 'cash' | 'bank_transfer' | 'card';
 
 // A bill or quote is non-fiscal: a "bill" creates a receivable (see
@@ -44,7 +48,7 @@ type PaymentMethod = 'cash' | 'bank_transfer' | 'card';
 // cash or by card when issued.
 export default function BillingDocumentsScreen() {
   const router = useRouter();
-  const { t, dateLocale } = useTranslation();
+  const { t, dateLocale, language } = useTranslation();
   const { hasPermission, user } = useAuth();
   // Invoices are their own right; bills and quotes go with entering revenue.
   const canIssueInvoices = hasPermission('issue_invoices');
@@ -103,6 +107,23 @@ export default function BillingDocumentsScreen() {
   const docLocation = locationPick === undefined ? defaultLocation : locationPick;
   // A quote: how long it is valid.
   const [formValidDays, setFormValidDays] = useState(30);
+  // An invoice - what the VAT Act asks of it (чл. 114 ЗДДС): the customer
+  // is a business (its EIK, its VAT number when registered) or a person,
+  // and their address is always given.
+  const [formIndividual, setFormIndividual] = useState(false);
+  const [formCustomerVat, setFormCustomerVat] = useState('');
+  const [customerEikError, setCustomerEikError] = useState(false);
+  const [customerAddressError, setCustomerAddressError] = useState(false);
+  // When it is paid: now (cash or card), in so many days, or by a picked date.
+  const [formTerm, setFormTerm] = useState<'now' | 'date' | number>(INVOICE_TERM_DAYS);
+  const [formDueDate, setFormDueDate] = useState<Date | null>(null);
+  const [dueDatePicking, setDueDatePicking] = useState(false);
+  // The date of the tax event (the supply) when it was before today.
+  const [formTaxEventDate, setFormTaxEventDate] = useState<Date | null>(null);
+  const [taxEventPicking, setTaxEventPicking] = useState(false);
+  // A line at 0% VAT of a business registered for VAT: its legal basis.
+  const [formVatBasis, setFormVatBasis] = useState('');
+  const [vatBasisError, setVatBasisError] = useState(false);
 
   const loadData = useCallback(async () => {
     if (!canManage) {
@@ -155,6 +176,15 @@ export default function BillingDocumentsScreen() {
     setFormCustomerEik('');
     setFormCustomerAddress('');
     setFormPaymentMethod('bank_transfer');
+    setFormIndividual(false);
+    setFormCustomerVat('');
+    setCustomerEikError(false);
+    setCustomerAddressError(false);
+    setFormTerm(INVOICE_TERM_DAYS);
+    setFormDueDate(null);
+    setFormTaxEventDate(null);
+    setFormVatBasis('');
+    setVatBasisError(false);
     setFormInTill(logsTill);
     setFormStartNumber('');
     setFormCustomerName('');
@@ -310,9 +340,13 @@ export default function BillingDocumentsScreen() {
   const pickCustomer = (customer: Customer) => {
     setFormCustomerName(customer.name);
     setFormCustomerEik(customer.eik || '');
+    setFormCustomerVat(customer.vat_number || '');
     setFormCustomerAddress(customer.address || '');
+    if (customer.eik) setFormIndividual(false);
     setFormCustomerId(customer.id);
     setCustomerNameError(false);
+    setCustomerEikError(false);
+    setCustomerAddressError(false);
   };
 
   // The first invoice issued here may continue the business's own numbering.
@@ -325,6 +359,20 @@ export default function BillingDocumentsScreen() {
   // Without VAT: an invoice of a business not registered for it, or a credit
   // note to an invoice issued without VAT.
   const vatExempt = isCreditNote ? !!creditFor?.vat_exempt_basis : isInvoice && !vatRegistered;
+  // Paid when issued: by card, and in cash unless it is given a term.
+  const paidNow = formPaymentMethod === 'card' || (formPaymentMethod === 'cash' && formTerm === 'now');
+  const dueDay: Date | null = paidNow ? null
+    : formTerm === 'date' ? formDueDate
+      : addDays(new Date(), typeof formTerm === 'number' ? formTerm : INVOICE_TERM_DAYS);
+  // A line at 0% VAT of a business registered for VAT needs its basis.
+  const hasZeroRateLine = isInvoice && !isCreditNote && !vatExempt
+    && formItems.some((it) => it.name.trim() && it.vat_rate.trim() !== '' && parseAmount(it.vat_rate) === 0);
+  const choosePaymentMethod = (method: PaymentMethod) => {
+    setFormPaymentMethod(method);
+    // By bank it is owed; in cash it is paid now unless a term is picked.
+    setFormTerm(method === 'bank_transfer' ? INVOICE_TERM_DAYS : 'now');
+    setFormDueDate(null);
+  };
   // VAT on each rate's whole base, as the invoice prints it.
   const formVat = isInvoice && !vatExempt
     ? Object.entries(formItems.reduce<Record<string, number>>((acc, it) => {
@@ -344,9 +392,16 @@ export default function BillingDocumentsScreen() {
         name: it.name.trim(), quantity: readAmount(it.quantity), unit: it.unit || 'бр.', unit_price: readAmount(it.unit_price),
         ...(isInvoice ? { vat_rate: vatExempt ? 0 : Math.min(100, Math.max(0, parseAmount(it.vat_rate))) } : {}),
       }));
+    const forInvoice = isInvoice && !isCreditNote;
+    const missingEik = forInvoice && !formIndividual && !formCustomerEik.trim();
+    const missingAddress = forInvoice && !formCustomerAddress.trim();
+    const missingBasis = hasZeroRateLine && !formVatBasis.trim();
     setCustomerNameError(missingName);
     setItemsError(validItems.length === 0);
-    if (missingName || validItems.length === 0) return;
+    setCustomerEikError(missingEik);
+    setCustomerAddressError(missingAddress);
+    setVatBasisError(missingBasis);
+    if (missingName || validItems.length === 0 || missingEik || missingAddress || missingBasis) return;
     if (isCreditNote && !formNotes.trim()) {
       Alert.alert(t('common.error'), t('billingDocuments.creditNoteReasonPlaceholder'));
       return;
@@ -379,10 +434,14 @@ export default function BillingDocumentsScreen() {
         ...(docLocation ? { location_id: docLocation } : {}),
         ...(docType === 'quote' ? { valid_until: format(addDays(new Date(), formValidDays), 'yyyy-MM-dd') } : {}),
         ...(isInvoice ? {
-          customer_eik: formCustomerEik.trim() || undefined,
+          customer_eik: formIndividual ? undefined : formCustomerEik.trim() || undefined,
+          customer_vat_number: formIndividual ? undefined : formCustomerVat.trim() || undefined,
           customer_address: formCustomerAddress.trim() || undefined,
           payment_method: formPaymentMethod,
-          ...(formPaymentMethod !== 'bank_transfer' ? { in_till: formInTill } : {}),
+          ...(paidNow ? { in_till: formInTill } : {}),
+          ...(dueDay ? { due_date: format(dueDay, 'yyyy-MM-dd') } : {}),
+          ...(formTaxEventDate ? { tax_event_date: format(formTaxEventDate, 'yyyy-MM-dd') } : {}),
+          ...(hasZeroRateLine ? { vat_basis: formVatBasis.trim() } : {}),
           invoice_number: !hasIssuedInvoices && formStartNumber.trim() ? formStartNumber.trim() : undefined,
         } : {}),
       });
@@ -397,6 +456,7 @@ export default function BillingDocumentsScreen() {
       resetForm();
       loadData();
     } catch (error: any) {
+      if (error?.code === 'vat_basis_required') setVatBasisError(true);
       if (error?.code === 'company_details_missing') {
         // The details went missing since the form opened: say which, and lead there.
         setMissingCompanyDetails(error.missing || []);
@@ -787,29 +847,99 @@ export default function BillingDocumentsScreen() {
 
                 {isInvoice && !creditFor && (
                   <>
-                    <Text style={styles.inputLabel}>{t('billingDocuments.customerEik')}</Text>
+                    {/* A business or a person: a business gives its EIK (and
+                        its VAT number when registered), a person neither. */}
+                    <View style={styles.tillRow}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.tillLabel}>{t('billingDocuments.customerIndividual')}</Text>
+                        <Text style={styles.invoiceHint}>{t('billingDocuments.customerIndividualHint')}</Text>
+                      </View>
+                      <Switch
+                        value={formIndividual}
+                        onValueChange={(value) => { setFormIndividual(value); setCustomerEikError(false); }}
+                        accessibilityLabel={t('billingDocuments.customerIndividual')}
+                      />
+                    </View>
+                    {!formIndividual && (
+                      <>
+                        <Text style={styles.inputLabel}>{t('billingDocuments.customerEik')} *</Text>
+                        <TextInput
+                          style={[styles.input, customerEikError && styles.inputErrorBorder]}
+                          value={formCustomerEik}
+                          onChangeText={(value) => { setFormCustomerEik(value); setCustomerEikError(false); }}
+                          keyboardType="number-pad"
+                          maxLength={13}
+                          placeholderTextColor={COLORS.textMuted}
+                        />
+                        <Expandable expanded={customerEikError}>
+                          <Text style={styles.fieldErrorText}>{t('billingDocuments.eikRequired')}</Text>
+                        </Expandable>
+                        <Text style={styles.inputLabel}>{t('billingDocuments.customerVat')}</Text>
+                        <TextInput
+                          style={styles.input}
+                          value={formCustomerVat}
+                          onChangeText={(value) => setFormCustomerVat(value.toUpperCase().replace(/\s/g, ''))}
+                          autoCapitalize="characters"
+                          maxLength={20}
+                          placeholder={formCustomerEik.trim() ? `BG${formCustomerEik.trim()}` : 'BG'}
+                          placeholderTextColor={COLORS.textMuted}
+                        />
+                      </>
+                    )}
+                    <Text style={styles.inputLabel}>{t('billingDocuments.customerAddress')} *</Text>
                     <TextInput
-                      style={styles.input}
-                      value={formCustomerEik}
-                      onChangeText={setFormCustomerEik}
-                      keyboardType="number-pad"
-                      maxLength={13}
-                      placeholderTextColor={COLORS.textMuted}
-                    />
-                    <Text style={styles.inputLabel}>{t('billingDocuments.customerAddress')}</Text>
-                    <TextInput
-                      style={styles.input}
+                      style={[styles.input, customerAddressError && styles.inputErrorBorder]}
                       value={formCustomerAddress}
-                      onChangeText={setFormCustomerAddress}
+                      onChangeText={(value) => { setFormCustomerAddress(value); setCustomerAddressError(false); }}
                       placeholderTextColor={COLORS.textMuted}
                     />
+                    <Expandable expanded={customerAddressError}>
+                      <Text style={styles.fieldErrorText}>{t('billingDocuments.addressRequired')}</Text>
+                    </Expandable>
+
+                    <Text style={styles.inputLabel}>{t('billingDocuments.taxEventDate')}</Text>
+                    <View style={styles.typeSelector}>
+                      <TouchableOpacity
+                        style={[styles.typeOption, !formTaxEventDate && styles.typeOptionActive]}
+                        onPress={() => setFormTaxEventDate(null)}
+                      >
+                        <Text style={[styles.typeOptionText, !formTaxEventDate && styles.typeOptionTextActive]}>
+                          {t('billingDocuments.taxEventToday')}
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.typeOption, !!formTaxEventDate && styles.typeOptionActive]}
+                        onPress={() => setTaxEventPicking(true)}
+                      >
+                        <Text style={[styles.typeOptionText, !!formTaxEventDate && styles.typeOptionTextActive]}>
+                          {formTaxEventDate ? format(formTaxEventDate, 'd MMM yyyy', { locale: dateLocale }) : t('billingDocuments.taxEventOther')}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                    <Text style={styles.invoiceHint}>{t('billingDocuments.taxEventHint')}</Text>
+                    <DateTimePickerModal
+                      isVisible={taxEventPicking}
+                      mode="date"
+                      date={formTaxEventDate || new Date()}
+                      maximumDate={new Date()}
+                      onConfirm={(picked) => {
+                        // Today is the issue date: nothing more to print.
+                        setFormTaxEventDate(format(picked, 'yyyy-MM-dd') === format(new Date(), 'yyyy-MM-dd') ? null : picked);
+                        setTaxEventPicking(false);
+                      }}
+                      onCancel={() => setTaxEventPicking(false)}
+                      confirmTextIOS={t('common.select')}
+                      cancelTextIOS={t('common.cancel')}
+                      locale={language}
+                    />
+
                     <Text style={styles.inputLabel}>{t('scan.paymentMethod')}</Text>
                     <View style={styles.typeSelector}>
                       {(['bank_transfer', 'cash', 'card'] as PaymentMethod[]).map((method) => (
                         <TouchableOpacity
                           key={method}
                           style={[styles.typeOption, formPaymentMethod === method && styles.typeOptionActive]}
-                          onPress={() => setFormPaymentMethod(method)}
+                          onPress={() => choosePaymentMethod(method)}
                         >
                           <Text style={[styles.typeOptionText, formPaymentMethod === method && styles.typeOptionTextActive]}>
                             {t(`scan.paymentMethod.${method}`)}
@@ -817,10 +947,47 @@ export default function BillingDocumentsScreen() {
                         </TouchableOpacity>
                       ))}
                     </View>
+                    {/* By bank, or in cash now or later: by when (a card is paid at once). */}
+                    {formPaymentMethod !== 'card' && (
+                      <>
+                        <Text style={styles.inputLabel}>{t('billingDocuments.paymentTerm')}</Text>
+                        <View style={styles.termRow}>
+                          {([...(formPaymentMethod === 'cash' ? ['now'] : []), ...TERM_DAYS, 'date'] as ('now' | 'date' | number)[]).map((term) => {
+                            const active = formTerm === term;
+                            const label = term === 'now' ? t('billingDocuments.termNow')
+                              : term === 'date'
+                                ? (formTerm === 'date' && formDueDate ? format(formDueDate, 'd MMM yyyy', { locale: dateLocale }) : t('billingDocuments.termDate'))
+                                : t('billingDocuments.termDays').replace('{days}', String(term));
+                            return (
+                              <TouchableOpacity
+                                key={String(term)}
+                                style={[styles.termChip, active && styles.typeOptionActive]}
+                                onPress={() => (term === 'date' ? setDueDatePicking(true) : setFormTerm(term))}
+                              >
+                                <Text style={[styles.typeOptionText, active && styles.typeOptionTextActive]}>{label}</Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </View>
+                        <DateTimePickerModal
+                          isVisible={dueDatePicking}
+                          mode="date"
+                          date={formDueDate || addDays(new Date(), INVOICE_TERM_DAYS)}
+                          minimumDate={new Date()}
+                          onConfirm={(picked) => { setFormDueDate(picked); setFormTerm('date'); setDueDatePicking(false); }}
+                          onCancel={() => setDueDatePicking(false)}
+                          confirmTextIOS={t('common.select')}
+                          cancelTextIOS={t('common.cancel')}
+                          locale={language}
+                        />
+                      </>
+                    )}
                     <Text style={styles.invoiceHint}>
-                      {formPaymentMethod === 'bank_transfer' ? t('billingDocuments.invoiceOwed') : t('billingDocuments.invoicePaidNow')}
+                      {dueDay
+                        ? t('billingDocuments.invoiceOwed').replace('{date}', format(dueDay, 'd MMMM yyyy', { locale: dateLocale }))
+                        : t('billingDocuments.invoicePaidNow')}
                     </Text>
-                    {usesTill && formPaymentMethod !== 'bank_transfer' && (
+                    {usesTill && paidNow && (
                       <View style={styles.tillRow}>
                         <View style={{ flex: 1 }}>
                           <Text style={styles.tillLabel}>{t('billingDocuments.inTill')}</Text>
@@ -951,6 +1118,19 @@ export default function BillingDocumentsScreen() {
                 {vatExempt && (
                   <Text style={styles.vatExemptNote}>{t('billingDocuments.vatExemptNote')}</Text>
                 )}
+                {hasZeroRateLine && (
+                  <>
+                    <Text style={styles.inputLabel}>{t('billingDocuments.vatBasis')} *</Text>
+                    <TextInput
+                      style={[styles.input, vatBasisError && styles.inputErrorBorder]}
+                      value={formVatBasis}
+                      onChangeText={(value) => { setFormVatBasis(value); setVatBasisError(false); }}
+                      placeholder={t('billingDocuments.vatBasisPlaceholder')}
+                      placeholderTextColor={COLORS.textMuted}
+                    />
+                    <Text style={[styles.invoiceHint, vatBasisError && { color: COLORS.danger }]}>{t('billingDocuments.vatBasisHint')}</Text>
+                  </>
+                )}
                 <TouchableOpacity style={styles.addItemButton} onPress={addFormItem}>
                   <Ionicons name="add-circle-outline" size={18} color={COLORS.primary} />
                   <Text style={styles.addItemButtonText}>{t('billingDocuments.addItem')}</Text>
@@ -1078,6 +1258,9 @@ const styles = StyleSheet.create({
   modalContent: { padding: 20, paddingBottom: 30, flexShrink: 1 },
   modalTitle: { fontSize: 18, fontWeight: 'bold', color: 'white', marginBottom: 16 },
   typeSelector: { flexDirection: 'row', gap: 8, marginBottom: 10 },
+  // The payment term: as many chips as fit in a row, the rest on the next.
+  termRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 4 },
+  termChip: { paddingVertical: 10, paddingHorizontal: 14, borderRadius: 10, alignItems: 'center', backgroundColor: COLORS.surface },
   typeOption: {
     // minWidth: 0 overrides flex items' web default of min-width: auto,
     // which refuses to shrink a chip below its text's natural width and

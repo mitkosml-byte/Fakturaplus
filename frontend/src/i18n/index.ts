@@ -1695,8 +1695,46 @@ export const translations: Translations = {
     en: 'Customer address',
   },
   'billingDocuments.invoiceOwed': {
-    bg: 'Клиентът я плаща до 14 дни - вземането се появява във „Вземания“ и плащането по него не се брои втори път като приход.',
-    en: 'The customer pays within 14 days - it shows under Receivables, and the payment is not counted as revenue a second time.',
+    bg: 'Клиентът я плаща до {date} - вземането се появява във „Вземания“ и плащането по него не се брои втори път като приход.',
+    en: 'The customer pays by {date} - it shows under Receivables, and the payment is not counted as revenue a second time.',
+  },
+  // When an issued invoice is paid: by bank, or in cash now or later.
+  'billingDocuments.paymentTerm': { bg: 'Срок за плащане', en: 'Payment term' },
+  'billingDocuments.termNow': { bg: 'Платена сега', en: 'Paid now' },
+  'billingDocuments.termDays': { bg: '{days} дни', en: '{days} days' },
+  'billingDocuments.termDate': { bg: 'Друга дата…', en: 'Another date…' },
+  // The customer: a business (EIK, VAT number) or a person.
+  'billingDocuments.customerIndividual': { bg: 'Физическо лице', en: 'A person' },
+  'billingDocuments.customerIndividualHint': {
+    bg: 'Клиентът не е фирма - без ЕИК и ДДС номер.',
+    en: 'The customer is not a business - no EIK or VAT number.',
+  },
+  'billingDocuments.customerVat': {
+    bg: 'ДДС № на клиента (ако е регистриран по ДДС)',
+    en: "Customer's VAT number (if registered for VAT)",
+  },
+  'billingDocuments.eikRequired': {
+    bg: 'ЕИК е задължителен за фирма - или отбележете „Физическо лице“.',
+    en: 'A business needs its EIK - or mark the customer as a person.',
+  },
+  'billingDocuments.addressRequired': {
+    bg: 'Фактурата трябва да съдържа адреса на клиента.',
+    en: "An invoice must give the customer's address.",
+  },
+  // The date of the tax event (the supply) when it is not the issue date.
+  'billingDocuments.taxEventDate': { bg: 'Дата на данъчното събитие (доставката)', en: 'Date of the tax event (the supply)' },
+  'billingDocuments.taxEventToday': { bg: 'Днес', en: 'Today' },
+  'billingDocuments.taxEventOther': { bg: 'По-ранна дата…', en: 'An earlier date…' },
+  'billingDocuments.taxEventHint': {
+    bg: 'Денят на доставката или услугата. Ако е преди днес, фактурата го посочва - издава се до 5 дни след него.',
+    en: 'The day of the supply. If it was before today, the invoice states it - it is issued within 5 days of it.',
+  },
+  // A line at 0% VAT of a business registered for VAT: its legal basis.
+  'billingDocuments.vatBasis': { bg: 'Основание за ДДС 0%', en: 'Basis for 0% VAT' },
+  'billingDocuments.vatBasisPlaceholder': { bg: 'напр. чл. 53, ал. 1 от ЗДДС', en: 'e.g. Art. 53(1) of the VAT Act' },
+  'billingDocuments.vatBasisHint': {
+    bg: 'Ред с ДДС 0% изисква законово основание - то се отпечатва във фактурата.',
+    en: 'A line at 0% VAT needs its legal basis - the invoice prints it.',
   },
   'billingDocuments.invoicePaidNow': {
     bg: 'Платена при издаването - не остава вземане.',

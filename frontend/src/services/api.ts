@@ -721,8 +721,13 @@ class ApiService {
     due_date?: string;
     // An issued invoice only.
     customer_eik?: string;
+    customer_vat_number?: string;
     customer_address?: string;
     payment_method?: 'cash' | 'bank_transfer' | 'card';
+    // The date of the tax event when it is not the issue date (YYYY-MM-DD).
+    tax_event_date?: string;
+    // The basis for lines at 0% VAT (a business registered for VAT).
+    vat_basis?: string;
     invoice_number?: string;
     // Issued in another program (scanned or typed) with its own number.
     external?: boolean;

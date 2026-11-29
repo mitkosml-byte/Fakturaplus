@@ -39,7 +39,10 @@ class RecurringInvoiceCreate(BaseModel):
     customer_id: Optional[str] = None
     customer_name: Optional[str] = Field(default=None, max_length=200)
     customer_eik: Optional[str] = Field(default=None, max_length=20)
+    customer_vat_number: Optional[str] = Field(default=None, max_length=20)
     customer_address: Optional[str] = Field(default=None, max_length=300)
+    # The basis for its lines at 0% VAT (a business registered for VAT).
+    vat_basis: Optional[str] = Field(default=None, max_length=300)
     items: Optional[List[BillingDocumentItem]] = Field(default=None, max_length=50)
     notes: Optional[str] = Field(default=None, max_length=1000)
     payment_method: Optional[Literal["cash", "bank_transfer", "card"]] = None
@@ -201,6 +204,7 @@ async def create_recurring_invoice(payload: RecurringInvoiceCreate, current_user
         fields = {
             "customer_id": source.get("customer_id"), "customer_name": source.get("customer_name"),
             "customer_eik": source.get("customer_eik"), "customer_address": source.get("customer_address"),
+            "customer_vat_number": source.get("customer_vat_number"), "vat_basis": source.get("vat_basis"),
             "items": source.get("items") or [], "notes": source.get("notes"),
             "payment_method": source.get("payment_method") or "bank_transfer",
             "location_id": source.get("location_id"),
@@ -222,6 +226,8 @@ async def create_recurring_invoice(payload: RecurringInvoiceCreate, current_user
         "customer_id": fields.get("customer_id"), "customer_name": fields["customer_name"].strip(),
         "customer_eik": (fields.get("customer_eik") or "").strip() or None,
         "customer_address": (fields.get("customer_address") or "").strip() or None,
+        "customer_vat_number": (fields.get("customer_vat_number") or "").strip().upper() or None,
+        "vat_basis": (fields.get("vat_basis") or "").strip() or None,
         "items": [BillingDocumentItem(**item).model_dump() if isinstance(item, dict) else item for item in fields["items"]],
         "notes": fields.get("notes"), "payment_method": fields.get("payment_method") or "bank_transfer",
         "day_of_month": int(fields.get("day_of_month") or today.day),
@@ -310,7 +316,8 @@ async def issue_recurring_invoice(template_id: str, current_user: User = Depends
     invoice = BillingDocumentCreate(
         doc_type=BillingDocumentType.INVOICE, customer_id=template.get("customer_id"),
         customer_name=template["customer_name"], customer_eik=template.get("customer_eik"),
-        customer_address=template.get("customer_address"),
+        customer_address=template.get("customer_address"), customer_vat_number=template.get("customer_vat_number"),
+        vat_basis=template.get("vat_basis"),
         items=[BillingDocumentItem(**{**item, "name": with_month(item.get("name"), month) or ""}) for item in template.get("items") or []],
         notes=with_month(template.get("notes"), month), issue_date=today.isoformat(),
         due_date=(today + timedelta(days=int(template.get("due_days") or 0))).isoformat() if paid_by_bank else None,

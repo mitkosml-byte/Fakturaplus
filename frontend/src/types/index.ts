@@ -747,8 +747,14 @@ export interface BillingDocument {
   receivable_id?: string | null;
   invoice_number?: string | null;
   customer_eik?: string | null;
+  // The customer's VAT number, when they are registered for VAT.
+  customer_vat_number?: string | null;
   customer_address?: string | null;
   payment_method?: 'cash' | 'bank_transfer' | 'card' | null;
+  // The date of the tax event (the supply) when it is not the issue date.
+  tax_event_date?: string | null;
+  // A business registered for VAT with a line at 0%: the basis it printed.
+  vat_basis?: string | null;
   amount_without_vat?: number;
   vat_amount?: number;
   vat_by_rate?: { rate: number; base: number; vat: number }[];

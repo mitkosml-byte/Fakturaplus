@@ -469,6 +469,8 @@ class ExportService:
         recipient_lines = [f"<b>Получател</b>", f"<b>{text(document.get('customer_name'))}</b>"]
         if document.get("customer_eik"):
             recipient_lines.append(f"ЕИК: {text(document.get('customer_eik'))}")
+        if document.get("customer_vat_number"):
+            recipient_lines.append(f"ДДС №: {text(document.get('customer_vat_number'))}")
         if document.get("customer_address"):
             recipient_lines.append(f"Адрес: {text(document.get('customer_address'))}")
         parties = Table(
@@ -526,19 +528,24 @@ class ExportService:
 
         method = document.get("payment_method")
         method_text = {"cash": "В брой", "card": "С карта", "bank_transfer": "По банков път"}.get(method or "", "По банков път")
-        elements.append(Paragraph(f"Дата на данъчното събитие: {day_text(document.get('issue_date'))}", normal_style))
-        if document.get("vat_exempt_basis"):
-            elements.append(Paragraph(f"Основание за неначисляване на ДДС: {text(document.get('vat_exempt_basis'))}", normal_style))
+        # The date of the tax event: the issue date unless the supply was on another.
+        tax_event = document.get("tax_event_date") or document.get("issue_date")
+        elements.append(Paragraph(f"Дата на данъчното събитие: {day_text(tax_event)}", normal_style))
+        # Why there is no VAT: a business not registered for it, or the basis
+        # a registered one gave for its lines at 0%.
+        basis = document.get("vat_exempt_basis") or document.get("vat_basis")
+        if basis:
+            elements.append(Paragraph(f"Основание за неначисляване на ДДС: {text(basis)}", normal_style))
         if credit_note:
             elements.append(Paragraph(f"Основание за издаване: {text(document.get('notes'))}", normal_style))
         else:
             elements.append(Paragraph(f"Начин на плащане: {method_text}", normal_style))
-        if method not in ("cash", "card") and not credit_note:
-            if company.get("bank_iban"):
-                bank = f" ({text(company.get('bank_name'))})" if company.get("bank_name") else ""
-                elements.append(Paragraph(f"IBAN: {text(company.get('bank_iban'))}{bank}", normal_style))
-            if document.get("due_date"):
-                elements.append(Paragraph(f"Срок за плащане: {day_text(document.get('due_date'))}", normal_style))
+        if method not in ("cash", "card") and not credit_note and company.get("bank_iban"):
+            bank = f" ({text(company.get('bank_name'))})" if company.get("bank_name") else ""
+            elements.append(Paragraph(f"IBAN: {text(company.get('bank_iban'))}{bank}", normal_style))
+        # By bank, or in cash later: by when.
+        if document.get("due_date") and not credit_note:
+            elements.append(Paragraph(f"Срок за плащане: {day_text(document.get('due_date'))}", normal_style))
         if document.get("notes") and not credit_note:
             elements.append(Paragraph(f"Бележки: {text(document.get('notes'))}", normal_style))
         elements.append(Spacer(1, 14 * mm))

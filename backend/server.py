@@ -2543,7 +2543,7 @@ class CustomerUpdate(BaseModel):
 
 async def remember_customer(
     company_id: Optional[str], scope: dict, user_id: str, name: Optional[str],
-    eik: Optional[str] = None, address: Optional[str] = None,
+    eik: Optional[str] = None, address: Optional[str] = None, vat_number: Optional[str] = None,
 ) -> Optional[str]:
     """The customer a document is to: found by EIK (else by name, case and
     punctuation aside), its missing EIK or address filled in from the
@@ -2554,7 +2554,8 @@ async def remember_customer(
         return None
     eik = (eik or "").strip() or None
     address = (address or "").strip() or None
-    customers = await db.customers.find(scope, {"_id": 0, "id": 1, "name": 1, "eik": 1, "address": 1}).to_list(ALL_ROWS)
+    vat_number = (vat_number or "").strip().upper() or None
+    customers = await db.customers.find(scope, {"_id": 0, "id": 1, "name": 1, "eik": 1, "address": 1, "vat_number": 1}).to_list(ALL_ROWS)
     found = None
     if eik:
         found = next((c for c in customers if eik_key(c.get("eik")) and eik_key(c.get("eik")) == eik_key(eik)), None)
@@ -2565,11 +2566,14 @@ async def remember_customer(
             None,
         )
     if found:
-        missing = {field: value for field, value in (("eik", eik), ("address", address)) if value and not found.get(field)}
+        missing = {
+            field: value for field, value in (("eik", eik), ("address", address), ("vat_number", vat_number))
+            if value and not found.get(field)
+        }
         if missing:
             await db.customers.update_one({"id": found["id"]}, {"$set": missing})
         return found["id"]
-    customer = Customer(user_id=user_id, company_id=company_id, name=name, eik=eik, address=address)
+    customer = Customer(user_id=user_id, company_id=company_id, name=name, eik=eik, address=address, vat_number=vat_number)
     await db.customers.insert_one(customer.model_dump())
     return customer.id
 
@@ -2738,14 +2742,24 @@ class BillingDocument(BaseModel):
     # them, how it is paid, the base and the VAT (total_amount is with VAT).
     invoice_number: Optional[str] = None
     customer_eik: Optional[str] = None
+    # The customer's VAT number (BG + EIK), when they are registered for VAT.
+    customer_vat_number: Optional[str] = None
     customer_address: Optional[str] = None
-    payment_method: Optional[str] = None  # cash | card (paid when issued) | bank_transfer (owed)
+    # card: paid when issued; cash: paid when issued, or owed by due_date;
+    # bank_transfer: owed by due_date.
+    payment_method: Optional[str] = None
+    # The date of the tax event (the supply), printed when it is not the
+    # issue date; the invoice counts on its issue date either way.
+    tax_event_date: Optional[str] = None
     amount_without_vat: float = 0
     vat_amount: float = 0
     vat_by_rate: List[Dict[str, Any]] = []
     # Set when the business is not registered for VAT: the invoice carries
     # no VAT and says why.
     vat_exempt_basis: Optional[str] = None
+    # A business registered for VAT with a line at 0%: the law it applies
+    # (e.g. чл. 53 ЗДДС for a supply within the EU), printed on the invoice.
+    vat_basis: Optional[str] = None
     cancelled: bool = False
     cancelled_at: Optional[datetime] = None
     # Issued in another program and entered here (scanned or typed): its own
@@ -2814,10 +2828,19 @@ class BillingDocumentCreate(BaseModel):
     items: List[BillingDocumentItem] = Field(min_length=1)
     notes: Optional[str] = None
     issue_date: Optional[str] = None
+    # An invoice: by when it is paid - by bank, or in cash later (cash with
+    # no due date is paid when issued; card always is). Left out by bank,
+    # INVOICE_TERM_DAYS after the issue date.
     due_date: Optional[str] = None
     customer_eik: Optional[str] = None
+    customer_vat_number: Optional[str] = Field(default=None, max_length=20)
     customer_address: Optional[str] = None
     payment_method: Optional[Literal["cash", "bank_transfer", "card"]] = None
+    # An invoice: the date of the tax event when it is not the issue date.
+    tax_event_date: Optional[str] = None
+    # An invoice of a business registered for VAT with a line at 0%: the
+    # basis for it, which the invoice must print.
+    vat_basis: Optional[str] = Field(default=None, max_length=300)
     # An invoice only: a number of the business's own to continue from (its
     # last one issued elsewhere + 1); left out, the next after the last one here.
     invoice_number: Optional[str] = Field(default=None, pattern=r"^\d{1,10}$")
