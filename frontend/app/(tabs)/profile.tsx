@@ -347,6 +347,19 @@ export default function ProfileScreen() {
       label: t('profile.category.accounting'),
       icon: 'calculator-outline',
       items: [
+        // Финансово здраве: the books checked for what an inspection would
+        // see - for whoever may see any of the figures the checks read.
+        ...((['view_statistics', 'add_revenue', 'manage_invoices', 'issue_invoices'] as const).some((right) => hasPermission(right))
+          ? [{
+              key: 'financialHealth',
+              title: t('health.title'),
+              subtitle: t('health.menuDesc'),
+              icon: 'shield-checkmark' as const,
+              iconBg: 'rgba(16, 185, 129, 0.15)',
+              iconColor: COLORS.success,
+              onPress: () => router.push('/financial-health'),
+            }]
+          : []),
         // One central hub for every history/records screen - previously
         // each one only existed scattered under its own Home stat card,
         // modal button, or menu item, with no single place that listed

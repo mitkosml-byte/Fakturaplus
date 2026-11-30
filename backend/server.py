@@ -4483,6 +4483,12 @@ async def _signal_payment_reminders(company_id, scope, current_user, visibility)
     return await payment_reminders_signal(company_id, scope, current_user)
 
 
+async def _signal_financial_health(company_id, scope, current_user, visibility) -> Optional[dict]:
+    """The books' health checks with something to fix (routers/financial_health)."""
+    from routers.financial_health import financial_health_signal
+    return await financial_health_signal(company_id, scope, current_user, visibility)
+
+
 async def _signal_deadlines(company_id, scope, current_user, visibility) -> Optional[dict]:
     """The owner's own deadlines, past or near (routers/deadlines)."""
     from routers.deadlines import deadlines_signal
@@ -5111,7 +5117,7 @@ _PROACTIVE_SIGNAL_BUILDERS = [
     _signal_vat_registration, _signal_recurring_expenses, _signal_payroll_rates_year,
     _signal_payments_this_week, _signal_backup, _signal_two_factor, _signal_cash_flow,
     _signal_accountant_pack, _signal_payment_reminders, _signal_recurring_invoices, _signal_margins,
-    _signal_deadlines, _signal_invoice_sums,
+    _signal_deadlines, _signal_invoice_sums, _signal_financial_health,
 ]
 
 # Signals about money at risk can only be put off for a few days, never
@@ -5136,7 +5142,7 @@ SIGNAL_MODULES: Dict[str, Tuple[str, ...]] = {
 }
 
 # A deadline the owner set is put off, never dismissed for good.
-SNOOZE_ONLY_SIGNALS = {"unpaid_invoices", "receivables", "scan_credits", "budget", "schedule_unpaid", "deadlines"}
+SNOOZE_ONLY_SIGNALS = {"unpaid_invoices", "receivables", "scan_credits", "budget", "schedule_unpaid", "deadlines", "financial_health"}
 SIGNAL_SNOOZE_DAYS = 3
 # A dismissed insight is looked at afresh after this long even if unchanged.
 SIGNAL_DISMISS_DAYS = 90
@@ -7621,6 +7627,8 @@ from routers import team_moments as team_moments_router
 app.include_router(team_moments_router.router)
 from routers import system_status as system_status_router
 app.include_router(system_status_router.router)
+from routers import financial_health as financial_health_router
+app.include_router(financial_health_router.router)
 
 _cors_origins_env = os.environ.get("CORS_ORIGINS", "")
 if _cors_origins_env:

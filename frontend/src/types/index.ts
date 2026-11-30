@@ -1601,6 +1601,63 @@ export interface ItemStatsResponse {
   price_trends: ItemStatistics[];
 }
 
+// Финансово здраве: the books checked for what the revenue agency's
+// analysis and the law look at (routers/financial_health).
+export type HealthStatus = 'ok' | 'warning' | 'critical';
+
+export interface CardOverTillItem {
+  date: string;
+  // A location's part of the day; null for the day's total.
+  location_id: string | null;
+  fiscal: number;
+  card: number;
+  excess: number;
+}
+
+export interface CashOverLimitItem {
+  // purchase_split: one supplier, one day, several bills under the limit.
+  kind: 'purchase' | 'purchase_split' | 'sale';
+  status: HealthStatus;
+  id: string | null;
+  date: string | null;
+  party: string;
+  number: string | null;
+  total: number;
+  cash: number;
+  invoices: number;
+}
+
+export interface SupplierEikItem {
+  supplier: string;
+  problem: 'missing' | 'invalid';
+  eik: string | null;
+  count: number;
+  last_date: string | null;
+  last_id: string | null;
+}
+
+export type HealthCheck =
+  | { key: 'card_over_till'; status: HealthStatus; count: number; items: CardOverTillItem[] }
+  | {
+      key: 'cash_below_zero';
+      status: HealthStatus;
+      count: number;
+      lowest: { date: string; balance: number } | null;
+      first_below: string | null;
+      balance_now: number;
+      // The cash counted by hand it starts from; null: from the first record.
+      counted: { date: string; cash: number } | null;
+    }
+  | { key: 'cash_over_limit'; status: HealthStatus; count: number; items: CashOverLimitItem[]; limit: number }
+  | { key: 'supplier_eik'; status: HealthStatus; count: number; items: SupplierEikItem[] };
+
+export interface FinancialHealth {
+  status: HealthStatus;
+  checks: HealthCheck[];
+  since: string;
+  cash_limit: number;
+}
+
 // The same product in another pack size, compared per kg / l / piece.
 export interface ItemOtherSize {
   item_name: string;

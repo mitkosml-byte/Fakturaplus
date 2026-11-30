@@ -4249,6 +4249,111 @@ export const translations: Translations = {
     bg: 'Няма артикули',
     en: 'No items',
   },
+  // Финансово здраве: the books checked for what the revenue agency's
+  // analysis and the law look at - why each matters and what to do.
+  'health.title': { bg: 'Финансово здраве', en: 'Financial health' },
+  'health.menuDesc': { bg: 'Грешки в записите, които биха привлекли проверка', en: 'Mistakes in the books that would draw an inspection' },
+  'health.intro': {
+    bg: 'Програмата сверява записаното така, както го чете анализът на НАП, за да откриеш грешката първи. Проверките се обновяват при всяко отваряне.',
+    en: "The program checks the books the way the revenue agency's analysis reads them, so you find a mistake first. The checks refresh every time you open them.",
+  },
+  'health.allOk': { bg: 'Записите изглеждат наред', en: 'The books look right' },
+  'health.someWarning': { bg: 'Има какво да провериш', en: 'Something to look at' },
+  'health.someCritical': { bg: 'Има какво да оправиш сега', en: 'Something to fix now' },
+  'health.checkedSince': {
+    bg: 'Касовият оборот, фактурите и плащанията от {date} насам',
+    en: 'The till, the invoices and the payments since {date}',
+  },
+  'health.countCritical': { bg: '{count} за оправяне', en: '{count} to fix' },
+  'health.countWarning': { bg: '{count} за проверка', en: '{count} to check' },
+  'health.countOk': { bg: '{count} наред', en: '{count} fine' },
+  'health.noAccess': {
+    bg: 'Нямаш достъп до цифрите, от които се правят проверките.',
+    en: 'You have no access to the figures the checks are made from.',
+  },
+  'health.why': { bg: 'Защо е важно', en: 'Why it matters' },
+  'health.fix': { bg: 'Какво да направиш', en: 'What to do' },
+  'health.footer': {
+    bg: 'Проверките гледат само записаното в програмата за последните 12 месеца. Те помагат да хванеш грешките навреме, но не заместват счетоводителя.',
+    en: 'The checks only look at what is in the program for the last 12 months. They help you catch mistakes in time - they do not replace an accountant.',
+  },
+  'health.dayOne': { bg: '1 ден', en: '1 day' },
+  'health.dayMany': { bg: '{count} дни', en: '{count} days' },
+  'health.paymentOne': { bg: '1 плащане', en: '1 payment' },
+  'health.paymentMany': { bg: '{count} плащания', en: '{count} payments' },
+  'health.openDay': { bg: 'Отвори деня', en: 'Open the day' },
+  'health.openInvoice': { bg: 'Отвори фактурата', en: 'Open the invoice' },
+  'health.openIssued': { bg: 'Издадени фактури', en: 'Issued invoices' },
+  'health.openCashFlow': { bg: 'Паричен поток', en: 'Cash flow' },
+
+  'health.card.title': { bg: 'Плащания с карта над касата', en: 'Card payments above the till' },
+  'health.card.ok': { bg: 'Няма ден, в който картата е повече от оборота на касата', en: "No day with card payments above the till's turnover" },
+  'health.card.found': { bg: '{days} с карта над оборота на касата', en: "{days} with card payments above the till's turnover" },
+  'health.card.item': { bg: 'Карта {card} · каса {fiscal}', en: 'Card {card} · till {fiscal}' },
+  'health.card.why': {
+    bg: 'Всяко плащане с карта трябва да мине през касовия апарат. Банката и НАП виждат плащанията с карта, затова карта над оборота на касата изглежда като плащания без касова бележка.',
+    en: "Every card payment has to go through the till. The bank and the revenue agency see card payments, so card payments above the till's turnover look like payments without a receipt.",
+  },
+  'health.card.fix': {
+    bg: 'Отвори деня и провери сумите - често е сгрешена цифра. Ако разликата е реална, например бакшиш, платен с карта, говори със счетоводителя как да се документира. Занапред всяко плащане с карта - с касова бележка.',
+    en: 'Open the day and check the amounts - often it is a typo. If the difference is real, a tip paid by card for example, ask your accountant how to document it. From now on, every card payment with a receipt.',
+  },
+
+  'health.cash.title': { bg: 'Каса под нулата', en: 'Cash book below zero' },
+  'health.cash.ok': { bg: 'Плащанията в брой се покриват от приетото в брой', en: 'Cash payments are covered by the cash taken in' },
+  'health.cash.found': { bg: 'Най-ниско {amount} на {date}', en: 'Lowest {amount} on {date}' },
+  'health.cash.since': { bg: 'Под нулата от {date}', en: 'Below zero since {date}' },
+  'health.cash.now': { bg: 'Сега: {amount}', en: 'Now: {amount}' },
+  'health.cash.fromCount': { bg: 'От наличността {amount} към {date}', en: 'From the {amount} counted on {date}' },
+  'health.cash.fromStart': { bg: 'От първия запис, с 0 € в касата', en: 'From the first record, with 0 € in the till' },
+  'health.cash.why': {
+    bg: 'В касата не може да има по-малко от нула. Когато записаните плащания в брой са повече от приетото в брой, при проверка това се тълкува като неотчетен оборот.',
+    en: 'A till cannot hold less than nothing. When the cash payments on record are more than the cash taken in, an inspection reads it as turnover not reported.',
+  },
+  'health.cash.fix': {
+    bg: 'Провери дали всички дни с оборот са въведени и дали плащанията на доставчици са с правилния начин на плащане - в брой или по банка. Ако в касата е имало пари преди първия запис, въведи наличността в „Паричен поток“.',
+    en: 'Check that every day with takings is entered and that supplier payments carry the right method - cash or bank. If there was money in the till before the first record, enter it under "Cash flow".',
+  },
+  'health.cash.limits': {
+    bg: 'Заплатите и парите, внесени в банката, не се виждат тук, затова това е най-многото, което може да има в касата.',
+    en: 'Wages and money taken to the bank are not seen here, so this is the most the till can hold.',
+  },
+
+  'health.limit.title': { bg: 'Плащане в брой над лимита', en: 'Cash payment over the limit' },
+  'health.limit.ok': { bg: 'Няма плащане в брой от {limit} нагоре', en: 'No cash payment of {limit} or more' },
+  'health.limit.found': { bg: '{payments} в брой над лимита', en: '{payments} in cash over the limit' },
+  'health.limit.purchase': { bg: 'Фактура № {number}', en: 'Invoice No. {number}' },
+  'health.limit.purchaseSplit': { bg: '{invoices} в един ден', en: '{invoices} on one day' },
+  'health.limit.sale': { bg: 'Издадена фактура № {number}', en: 'Issued invoice No. {number}' },
+  'health.limit.paidCash': { bg: 'В брой {cash} от {total}', en: '{cash} in cash of {total}' },
+  'health.limit.why': {
+    bg: 'Плащания от 10 000 лв. (5 112,92 €) нагоре, включително разделени на части по една сделка, се правят само по банков път. Така пише в Закона за ограничаване на плащанията в брой. Санкцията е 25% от плащането за физическо лице и 50% за фирма.',
+    en: 'Payments of 10,000 BGN (5,112.92 €) or more, including one deal split into parts, go only through a bank. That is the Act on Limiting Cash Payments. The penalty is 25% of the payment for a person and 50% for a business.',
+  },
+  'health.limit.fix': {
+    bg: 'Занапред такива суми плащай и приемай само по банков път, и когато са на части. За вече направените говори със счетоводителя.',
+    en: 'From now on, pay and take such amounts only through a bank, in parts too. For the ones already made, talk to your accountant.',
+  },
+  'health.limit.splitNote': {
+    bg: 'Няколко фактури от един доставчик, платени в брой в един ден, може да се приемат за едно разделено плащане.',
+    en: "Several invoices of one supplier paid in cash on one day may be taken as one payment split up.",
+  },
+
+  'health.eik.title': { bg: 'ЕИК на доставчици', en: "Suppliers' company ID" },
+  'health.eik.ok': { bg: 'Фактурите от доставчици са с верен ЕИК', en: 'Supplier invoices carry a valid company ID' },
+  'health.eik.found': { bg: '{invoices} без ЕИК или с грешен ЕИК', en: '{invoices} with no company ID or a wrong one' },
+  'health.eik.missing': { bg: 'Без ЕИК', en: 'No company ID' },
+  'health.eik.invalid': { bg: 'ЕИК {eik} не е верен', en: 'Company ID {eik} is not valid' },
+  'health.eik.last': { bg: 'последна от {date}', en: 'last on {date}' },
+  'health.eik.why': {
+    bg: 'Фактурата трябва да посочва доставчика точно. С липсващ или грешен ЕИК данъчният кредит по ДДС и разходът могат да не бъдат признати.',
+    en: 'An invoice has to name the supplier exactly. With a missing or wrong company ID, the VAT credit and the expense may not be recognised.',
+  },
+  'health.eik.fix': {
+    bg: 'Отвори фактурата и сравни ЕИК с хартиения документ. Ако и там е грешен, поискай нова фактура от доставчика.',
+    en: 'Open the invoice and compare the company ID with the paper. If it is wrong there too, ask the supplier for a new invoice.',
+  },
+
   // The items' ranking (Статистика > Артикули): five choices and the rows.
   'itemRank.byValue': { bg: 'Стойност', en: 'Value' },
   'itemRank.byQuantity': { bg: 'Количество', en: 'Quantity' },
