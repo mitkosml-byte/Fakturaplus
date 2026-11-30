@@ -1639,6 +1639,17 @@ export interface CashNearLimitItem {
   cash: number;
 }
 
+// A day whose figures differ from the daily report it was scanned from.
+export interface ZReportItem {
+  date: string;
+  location_id: string | null;
+  number: string | null;
+  fiscal: number;
+  z_total: number;
+  card: number;
+  z_card: number | null;
+}
+
 // An item bought more or less than usual per 1 000 € of sales.
 export interface MaterialItem {
   item: string;
@@ -1675,6 +1686,7 @@ interface TrendFigures extends Scored {
 
 export type HealthIndicator =
   | (Scored & { kind: 'check'; key: 'card_over_till'; status: HealthStatus; count: number; items: CardOverTillItem[] })
+  | (Scored & { kind: 'check'; key: 'z_report_mismatch'; status: HealthStatus; count: number; items: ZReportItem[]; compared: number })
   | (Scored & {
       kind: 'check';
       key: 'cash_below_zero';

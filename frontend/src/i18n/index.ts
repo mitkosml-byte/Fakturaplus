@@ -4304,6 +4304,20 @@ export const translations: Translations = {
   'health.openInvoice': { bg: 'Отвори фактурата', en: 'Open the invoice' },
   'health.openCashFlow': { bg: 'Паричен поток', en: 'Cash flow' },
 
+  'health.z.title': { bg: 'Разлика със Z-отчета', en: 'Difference from the Z report' },
+  'health.z.ok': { bg: 'Въведеният оборот съвпада със сканираните Z-отчети', en: 'What is entered matches the scanned Z reports' },
+  'health.z.found': { bg: '{days} с оборот, различен от Z-отчета', en: '{days} with figures off the Z report' },
+  'health.z.item': { bg: 'Въведено {fiscal} · по Z-отчета {z}', en: 'Entered {fiscal} · on the Z report {z}' },
+  'health.z.itemCard': { bg: 'Карта {card} · по Z-отчета {z}', en: 'Card {card} · on the Z report {z}' },
+  'health.z.why': {
+    bg: 'Касовият апарат подава данните си към НАП, затова въведеното за деня трябва да съвпада със Z-отчета.',
+    en: 'The till reports its figures to the revenue agency, so what is entered for the day has to match the Z report.',
+  },
+  'health.z.fix': {
+    bg: 'Отвори деня и сравни с хартиения Z-отчет. Поправи сгрешеното - въведената сума или разчетената от снимката.',
+    en: 'Open the day and compare with the paper Z report. Correct whichever is wrong - the amount entered or the one read from the photo.',
+  },
+
   'health.card.title': { bg: 'Плащания с карта над касата', en: 'Card payments above the till' },
   'health.card.ok': { bg: 'Няма ден, в който картата е повече от оборота на касата', en: "No day with card payments above the till's turnover" },
   'health.card.found': { bg: '{days} с карта над оборота на касата', en: "{days} with card payments above the till's turnover" },

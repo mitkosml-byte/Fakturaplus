@@ -346,3 +346,23 @@ def test_several_items_used_more_the_same_way(client):
     _bought_items(company_id, lambda period: {name: (160.0 if period < 3 else 100.0) for name in ("брашно", "олио", "сирене")})
     found = _check(_health(client, owner), "material_usage")
     assert found["count"] == 3 and found["level"] == 3
+
+
+def test_the_day_against_its_z_report(client):
+    _, _, owner = _company()
+    # No daily report kept: nothing to compare.
+    _day(client, owner, 4, fiscal=500, card=150)
+    assert _check(_health(client, owner), "z_report_mismatch") is None
+    # Saved from a scanned report: the same figures.
+    saved = client.post("/api/daily-revenue", headers=owner, json={
+        "date": _ago(3), "fiscal_revenue": 500, "card_revenue": 150,
+        "z_report": {"number": "0042", "total": 500, "card": 150, "cash": 350},
+    })
+    assert saved.status_code == 200, saved.text
+    found = _check(_health(client, owner), "z_report_mismatch")
+    assert found["level"] == 0 and found["compared"] == 1
+    # The day edited by hand afterwards: it no longer matches the report.
+    _day(client, owner, 3, fiscal=450, card=150)
+    found = _check(_health(client, owner), "z_report_mismatch")
+    assert found["level"] == 2
+    assert [(i["date"], i["fiscal"], i["z_total"], i["number"]) for i in found["items"]] == [(_ago(3), 450.0, 500.0, "0042")]

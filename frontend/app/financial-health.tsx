@@ -39,6 +39,7 @@ const LEVEL_COLOR: Record<RiskLevel, string> = {
 const LEVELS: RiskLevel[] = [0, 1, 2, 3, 4];
 
 const ICON: Record<IndicatorKey, IconName> = {
+  z_report_mismatch: 'receipt-outline',
   card_over_till: 'card-outline',
   cash_below_zero: 'cash-outline',
   cash_over_limit: 'swap-horizontal-outline',
@@ -52,6 +53,7 @@ const ICON: Record<IndicatorKey, IconName> = {
 };
 // Each indicator's texts: <prefix>.title and the rest by kind.
 const TEXTS: Record<IndicatorKey, string> = {
+  z_report_mismatch: 'health.z',
   card_over_till: 'health.card',
   cash_below_zero: 'health.cash',
   cash_over_limit: 'health.limit',
@@ -130,6 +132,7 @@ export default function FinancialHealthScreen() {
     const prefix = TEXTS[item.key];
     switch (item.key) {
       case 'card_over_till':
+      case 'z_report_mismatch':
         return item.status === 'ok'
           ? t(`${prefix}.ok`)
           : t(`${prefix}.found`).replace('{days}', plural(item.count, 'health.dayOne', 'health.dayMany'));
@@ -201,6 +204,29 @@ export default function FinancialHealthScreen() {
                 </Text>
               </View>
               <Text style={[styles.rowAmount, { color: COLORS.danger }]}>+{formatMoney(row.excess)}</Text>
+              <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />
+            </TouchableOpacity>
+          );
+        });
+      case 'z_report_mismatch':
+        return item.items.map((row) => {
+          const place = locationName(row.location_id);
+          return (
+            <TouchableOpacity key={`${row.date}-${row.location_id ?? ''}`} style={styles.row} onPress={() => openDay(row.date)}
+              accessibilityRole="button" accessibilityLabel={`${t('health.openDay')} ${fullDay(row.date)}`}>
+              <View style={styles.rowText}>
+                <Text style={styles.rowTitle}>
+                  {fullDay(row.date)}{place ? ` · ${place}` : ''}{row.number ? ` · Z ${row.number}` : ''}
+                </Text>
+                <Text style={styles.rowSub}>
+                  {t('health.z.item').replace('{fiscal}', formatMoney(row.fiscal)).replace('{z}', formatMoney(row.z_total))}
+                </Text>
+                {row.z_card != null && Math.abs(row.card - row.z_card) > 0.05 && (
+                  <Text style={styles.rowSub}>
+                    {t('health.z.itemCard').replace('{card}', formatMoney(row.card)).replace('{z}', formatMoney(row.z_card))}
+                  </Text>
+                )}
+              </View>
               <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />
             </TouchableOpacity>
           );

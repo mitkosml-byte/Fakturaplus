@@ -828,6 +828,16 @@ class DailyRevenue(BaseModel):
     # day's own fields stay its total.
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
+class ZReportSnapshot(BaseModel):
+    """The till's daily report as it was scanned for the day: kept beside
+    the day (z_reports, by location; "_" for none) so that what is entered
+    can be compared with what the till reported (routers/financial_health)."""
+    number: Optional[str] = Field(default=None, max_length=40)
+    total: float = Field(ge=0, le=100_000_000)
+    card: Optional[float] = Field(default=None, ge=0, le=100_000_000)
+    cash: Optional[float] = Field(default=None, ge=0, le=100_000_000)
+
+
 class DailyRevenueCreate(BaseModel):
     """A day's revenue as entered. A field left out (None) keeps what the
     day already holds - an Excel row with an empty "Бакшиш" cell, or a
@@ -843,6 +853,8 @@ class DailyRevenueCreate(BaseModel):
     vat_groups: Optional[List[VatGroupAmount]] = None
     # The figures are this location's for the day (routers/locations).
     location_id: Optional[str] = Field(default=None, max_length=64)
+    # The daily report the figures were read from, when they were scanned.
+    z_report: Optional[ZReportSnapshot] = None
 
 
 class PocketMoneyAdd(BaseModel):

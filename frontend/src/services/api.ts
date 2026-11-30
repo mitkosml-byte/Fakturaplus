@@ -614,7 +614,12 @@ class ApiService {
   // someone who may not see it, an empty import cell).
   // With a location: that location's part of the day; in a business with
   // locations, none named is what no location holds.
-  async createDailyRevenue(revenue: { date: string; fiscal_revenue?: number; pocket_money?: number; card_revenue?: number; vat_rate_percent?: number; vat_groups?: VatGroupAmount[]; location_id?: string | null }): Promise<DailyRevenue> {
+  async createDailyRevenue(revenue: {
+    date: string; fiscal_revenue?: number; pocket_money?: number; card_revenue?: number; vat_rate_percent?: number;
+    vat_groups?: VatGroupAmount[]; location_id?: string | null;
+    // The daily report the figures were scanned from, kept beside the day.
+    z_report?: { number: string | null; total: number; card: number | null; cash: number | null };
+  }): Promise<DailyRevenue> {
     return this.fetch('/daily-revenue', {
       method: 'POST',
       body: JSON.stringify(revenue),

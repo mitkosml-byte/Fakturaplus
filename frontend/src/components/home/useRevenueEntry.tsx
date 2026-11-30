@@ -144,8 +144,13 @@ export function useRevenueEntry({ defaultDate, onSaved, onImportHistory }: Optio
   // day's total, not something added to it). For another day than the
   // form's, it waits until that day is loaded, then fills it.
   const pendingZReportRef = useRef<ZReportResult | null>(null);
+  // The report the form's figures came from, for the day it was read for:
+  // saved with the day, so what is entered can be compared with what the
+  // till reported (Финансово здраве). Another day loaded forgets it.
+  const appliedZReportRef = useRef<{ date: string; report: ZReportResult } | null>(null);
   const [scanningReport, setScanningReport] = useState(false);
   const applyZReport = (report: ZReportResult) => {
+    appliedZReportRef.current = { date: report.date ?? format(revenueDate, 'yyyy-MM-dd'), report };
     setFiscalRevenue(report.fiscal_revenue > 0 ? report.fiscal_revenue.toFixed(2) : '');
     setCardRevenue(report.card_revenue != null && report.card_revenue > 0 ? report.card_revenue.toFixed(2) : '');
     // Several rates: the day by rate. One: that rate. None read: the form
@@ -206,6 +211,7 @@ export function useRevenueEntry({ defaultDate, onSaved, onImportHistory }: Optio
     if (!revenueModalVisible) return;
     let stale = false;
     (async () => {
+      appliedZReportRef.current = null;
       const existing = await fetchRevenueDay(revenueDate, revenueLocation);
       // Another day or location was picked meanwhile - its own load shows it.
       if (stale) return;
@@ -273,9 +279,21 @@ export function useRevenueEntry({ defaultDate, onSaved, onImportHistory }: Optio
       .map(([rate, value]) => ({ rate_percent: Number(rate), amount: Math.round(parseAmount(value) * 100) / 100 }))
       .filter((group) => group.amount > 0);
     setIsSubmitting(true);
+    const day = format(revenueDate, 'yyyy-MM-dd');
+    const scanned = appliedZReportRef.current?.date === day ? appliedZReportRef.current.report : null;
     try {
       await api.createDailyRevenue({
-        date: format(revenueDate, 'yyyy-MM-dd'),
+        date: day,
+        ...(scanned
+          ? {
+              z_report: {
+                number: scanned.report_number ?? null,
+                total: scanned.fiscal_revenue,
+                card: scanned.card_revenue ?? null,
+                cash: scanned.cash_revenue ?? null,
+              },
+            }
+          : {}),
         ...(revenueSplitByRate && vatGroups.length > 0
           ? { vat_groups: vatGroups }
           : { fiscal_revenue: fiscalTotal, vat_rate_percent: revenueVatRate, vat_groups: [] }),
@@ -285,6 +303,7 @@ export function useRevenueEntry({ defaultDate, onSaved, onImportHistory }: Optio
         card_revenue: parseAmount(cardRevenue),
         location_id: revenueLocation,
       });
+      appliedZReportRef.current = null;
       if (revenueLocation) rememberLocation(revenueLocation);
       setRevenueLocationPick(undefined);
       setRevenueModalVisible(false);

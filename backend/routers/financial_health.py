@@ -10,6 +10,9 @@ Two kinds of indicators, each with a score of 0-100 and one of five levels
 (services/risk_score):
 
 The checks of the records against what the law asks:
+- z_report_mismatch: a day whose figures differ from the till's daily
+  report it was scanned from - the till reports to the revenue agency, so
+  what is entered has to match it.
 - card_over_till: a day (or a location's part of it) whose card payments
   are more than the till's turnover. Every card payment needs a receipt,
   so it is a typo or card payments without one.
@@ -76,6 +79,8 @@ CASH_MARGIN = 50.0
 CASH_CRITICAL = 500.0
 # Card payments above the till on this many days is no longer a slip.
 CARD_DAYS_CRITICAL = 3
+# A day's figure off its daily report by more than this is a difference.
+Z_TOLERANCE = 0.05
 
 STATUS_ORDER = {"ok": 0, "warning": 1, "critical": 2}
 
@@ -121,6 +126,7 @@ PAID_IN_CASH: Dict[str, Any] = {"$or": [{"payment_method": "cash"}, {"payments.m
 
 # The indicators' names in the Home signal.
 CHECK_NAMES = {
+    "z_report_mismatch": ("разлика със Z-отчета", "a difference from the Z report"),
     "card_over_till": ("плащания с карта над касата", "card payments above the till"),
     "cash_below_zero": ("касата под нулата", "the cash book below zero"),
     "cash_over_limit": ("плащане в брой над лимита", "a cash payment over the limit"),
@@ -175,6 +181,37 @@ async def _card_over_till(scope: dict, since: date) -> dict:
     items.sort(key=lambda item: item["date"], reverse=True)
     status = "ok" if not items else "critical" if len(items) >= CARD_DAYS_CRITICAL else "warning"
     return {"key": "card_over_till", "status": status, "count": len(items), "items": items[:MAX_ITEMS]}
+
+
+async def _z_report_mismatch(scope: dict, since: date) -> Optional[dict]:
+    """The days whose figures differ from the daily report they were scanned
+    from. None while no report is kept - nothing to compare."""
+    days = await server.db.daily_revenue.find(
+        {"$and": [scope, {"date": {"$gte": since.isoformat()}}, {"z_reports": {"$exists": True}}]},
+        {"_id": 0, "date": 1, "fiscal_revenue": 1, "card_revenue": 1, "by_location": 1, "z_reports": 1},
+    ).to_list(ALL_ROWS)
+    compared = 0
+    items = []
+    for day in days:
+        parts = day.get("by_location") or {}
+        for key, report in (day.get("z_reports") or {}).items():
+            part = (day if not parts else None) if key == "_" else parts.get(key)
+            if not part or not isinstance(report, dict):
+                continue
+            compared += 1
+            fiscal, card = float(part.get("fiscal_revenue") or 0), float(part.get("card_revenue") or 0)
+            z_total, z_card = float(report.get("total") or 0), report.get("card")
+            if abs(fiscal - z_total) > Z_TOLERANCE or (z_card is not None and abs(card - float(z_card)) > Z_TOLERANCE):
+                items.append({
+                    "date": day["date"], "location_id": None if key == "_" else key, "number": report.get("number"),
+                    "fiscal": _money(fiscal), "z_total": _money(z_total), "card": _money(card),
+                    "z_card": _money(z_card) if z_card is not None else None,
+                })
+    if not compared:
+        return None
+    items.sort(key=lambda item: item["date"], reverse=True)
+    return {"key": "z_report_mismatch", "status": "ok" if not items else "warning", "count": len(items),
+            "items": items[:MAX_ITEMS], "compared": compared}
 
 
 def _cash_payments(invoice: dict) -> List[Tuple[date, float]]:
@@ -390,7 +427,7 @@ def _check_score(check: dict) -> float:
     key, status, count = check["key"], check["status"], int(check.get("count") or 0)
     if status == "ok":
         return 0.0
-    if key == "card_over_till":
+    if key in ("card_over_till", "z_report_mismatch"):
         return 45.0 if count == 1 else 58.0 if count == 2 else min(100.0, 80.0 + 4 * (count - CARD_DAYS_CRITICAL))
     if key == "cash_below_zero":
         return 85.0 if status == "critical" else 55.0
@@ -698,6 +735,9 @@ async def financial_health_for(company_id: Optional[str], scope: dict, user: Use
     indicators: List[dict] = []
     if "add_revenue" in granted or visibility["statistics"]:
         indicators.append(_scored(await _card_over_till(scope, since)))
+        z_reports = await _z_report_mismatch(scope, since)
+        if z_reports:
+            indicators.append(_scored(z_reports))
     if company_id and visibility["statistics"]:
         book = await _cash_below_zero(company_id, scope, since, today)
         if book:

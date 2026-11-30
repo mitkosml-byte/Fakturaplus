@@ -242,7 +242,7 @@ async def create_daily_revenue(revenue: DailyRevenueCreate, current_user: User =
     company_id, scope = await get_company_scope(current_user)
     day = _revenue_day(revenue.date)
     location_id = await require_location(company_id, revenue.location_id)
-    changes = {k: v for k, v in revenue.model_dump(exclude={"date", "location_id"}).items() if v is not None}
+    changes = {k: v for k, v in revenue.model_dump(exclude={"date", "location_id", "z_report"}).items() if v is not None}
     if not get_financial_visibility(current_user)["pocket_money"]:
         changes.pop("pocket_money", None)
     if location_id or await company_has_locations(company_id):
@@ -254,6 +254,7 @@ async def create_daily_revenue(revenue: DailyRevenueCreate, current_user: User =
             return {**part, **part_changes}
 
         saved = await _save_revenue_part(company_id, scope, current_user, day, location_id, change)
+        await _keep_z_report(scope, day, location_id, revenue.z_report)
         return _revenue_for_viewer(saved, current_user)
     held_groups: List[dict] = []
     if revenue.vat_groups is None and revenue.vat_rate_percent is None and "fiscal_revenue" in changes:
@@ -261,7 +262,19 @@ async def create_daily_revenue(revenue: DailyRevenueCreate, current_user: User =
         held_groups = list(held.get("vat_groups") or []) if held else []
     _apply_vat_groups(revenue, changes, held_groups)
     saved = await _save_revenue_day(company_id, scope, current_user, day, changes)
+    await _keep_z_report(scope, day, location_id, revenue.z_report)
     return _revenue_for_viewer(saved, current_user)
+
+
+async def _keep_z_report(scope: dict, day: str, location_id: Optional[str], report: Optional[ZReportSnapshot]) -> None:
+    """The daily report the day was saved from - by location, "_" for none -
+    kept beside it, to be compared with what is entered (a later edit of the
+    day leaves it as the till reported it)."""
+    if report is None:
+        return
+    await server.db.daily_revenue.update_one({**scope, "date": day}, {"$set": {
+        f"z_reports.{location_id or '_'}": {**report.model_dump(), "at": datetime.now(timezone.utc)},
+    }})
 
 
 @router.post("/daily-revenue/add-pocket", response_model=DailyRevenue)
