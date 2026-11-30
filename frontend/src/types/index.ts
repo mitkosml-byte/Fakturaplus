@@ -1601,9 +1601,13 @@ export interface ItemStatsResponse {
   price_trends: ItemStatistics[];
 }
 
-// Финансово здраве: the books checked for what the revenue agency's
-// analysis and the law look at (routers/financial_health).
+// Финансово здраве: an early warning when the financial picture strays
+// from ordinary business logic (routers/financial_health). A level is never
+// a finding of a breach - only how likely the books hold a mistake or an
+// inconsistency: 0 normal risk, 1 heightened attention, 2 a review
+// recommended, 3 high risk of an accounting mistake, 4 critical deviation.
 export type HealthStatus = 'ok' | 'warning' | 'critical';
+export type RiskLevel = 0 | 1 | 2 | 3 | 4;
 
 export interface CardOverTillItem {
   date: string;
@@ -1627,6 +1631,14 @@ export interface CashOverLimitItem {
   invoices: number;
 }
 
+export interface CashNearLimitItem {
+  id: string | null;
+  date: string;
+  party: string;
+  number: string | null;
+  cash: number;
+}
+
 export interface SupplierEikItem {
   supplier: string;
   problem: 'missing' | 'invalid';
@@ -1636,9 +1648,25 @@ export interface SupplierEikItem {
   last_id: string | null;
 }
 
-export type HealthCheck =
-  | { key: 'card_over_till'; status: HealthStatus; count: number; items: CardOverTillItem[] }
-  | {
+interface Scored {
+  score: number;
+  level: RiskLevel;
+}
+
+interface TrendFigures extends Scored {
+  kind: 'trend';
+  // The last 90 days, and the business's own normal of the year before.
+  value: number;
+  usual: number | null;
+  direction: 'up' | 'down';
+  // The last three 30-day periods, newest first.
+  recent: (number | null)[];
+}
+
+export type HealthIndicator =
+  | (Scored & { kind: 'check'; key: 'card_over_till'; status: HealthStatus; count: number; items: CardOverTillItem[] })
+  | (Scored & {
+      kind: 'check';
       key: 'cash_below_zero';
       status: HealthStatus;
       count: number;
@@ -1647,13 +1675,28 @@ export type HealthCheck =
       balance_now: number;
       // The cash counted by hand it starts from; null: from the first record.
       counted: { date: string; cash: number } | null;
-    }
-  | { key: 'cash_over_limit'; status: HealthStatus; count: number; items: CashOverLimitItem[]; limit: number }
-  | { key: 'supplier_eik'; status: HealthStatus; count: number; items: SupplierEikItem[] };
+    })
+  | (Scored & { kind: 'check'; key: 'cash_over_limit'; status: HealthStatus; count: number; items: CashOverLimitItem[]; limit: number })
+  | (Scored & { kind: 'check'; key: 'cash_near_limit'; status: HealthStatus; count: number; items: CashNearLimitItem[]; from: number; limit: number })
+  | (Scored & { kind: 'check'; key: 'supplier_eik'; status: HealthStatus; count: number; items: SupplierEikItem[] })
+  | (TrendFigures & { key: 'purchases_to_sales'; above_sales?: number })
+  | (TrendFigures & { key: 'card_share' })
+  | (TrendFigures & { key: 'tips_share' });
+
+// A figure whose history is still too short to know the business's normal.
+export interface LearningIndicator {
+  key: 'purchases_to_sales' | 'card_share' | 'tips_share';
+  kind: 'trend';
+  learning: true;
+  periods: number;
+  needed: number;
+}
 
 export interface FinancialHealth {
-  status: HealthStatus;
-  checks: HealthCheck[];
+  score: number;
+  level: RiskLevel;
+  indicators: HealthIndicator[];
+  learning: LearningIndicator[];
   since: string;
   cash_limit: number;
 }

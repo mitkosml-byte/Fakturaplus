@@ -4252,27 +4252,46 @@ export const translations: Translations = {
   // Финансово здраве: the books checked for what the revenue agency's
   // analysis and the law look at - why each matters and what to do.
   'health.title': { bg: 'Финансово здраве', en: 'Financial health' },
-  'health.menuDesc': { bg: 'Грешки в записите, които биха привлекли проверка', en: 'Mistakes in the books that would draw an inspection' },
+  'health.menuDesc': { bg: 'Ранно предупреждение за грешки и отклонения', en: 'An early warning of mistakes and deviations' },
   'health.intro': {
-    bg: 'Програмата сверява записаното така, както го чете анализът на НАП, за да откриеш грешката първи. Проверките се обновяват при всяко отваряне.',
-    en: "The program checks the books the way the revenue agency's analysis reads them, so you find a mistake first. The checks refresh every time you open them.",
+    bg: 'Като лампичките в колата: програмата следи финансовата картина и предупреждава, когато тя започне да се отклонява от нормалната бизнес логика. Така навреме проверяваш дали няма грешка, пропуск или неразбрано изискване. Обновява се при всяко отваряне.',
+    en: 'Like the lights on a car\'s dashboard: the program watches the financial picture and warns you when it starts to stray from ordinary business logic, so you check in time for a mistake, an omission or a requirement misunderstood. It refreshes every time you open it.',
   },
-  'health.allOk': { bg: 'Записите изглеждат наред', en: 'The books look right' },
-  'health.someWarning': { bg: 'Има какво да провериш', en: 'Something to look at' },
-  'health.someCritical': { bg: 'Има какво да оправиш сега', en: 'Something to fix now' },
-  'health.checkedSince': {
-    bg: 'Касовият оборот, фактурите и плащанията от {date} насам',
-    en: 'The till, the invoices and the payments since {date}',
+  'health.meaning': { bg: 'Какво означава', en: 'What it means' },
+  'health.whatToCheck': { bg: 'Какво да провериш', en: 'What to check' },
+  'health.accountant': { bg: 'Препоръчително е да прегледаш това със счетоводителя.', en: 'It is advisable to go over this with your accountant.' },
+  'health.learningTitle': { bg: 'Събират данни', en: 'Still learning' },
+  'health.learningItem': {
+    bg: 'Сравнението с историята на фирмата започва след още {months} месеца записи.',
+    en: "The comparison with the business's history starts after {months} more months of records.",
   },
-  'health.countCritical': { bg: '{count} за оправяне', en: '{count} to fix' },
-  'health.countWarning': { bg: '{count} за проверка', en: '{count} to check' },
-  'health.countOk': { bg: '{count} наред', en: '{count} fine' },
+  'health.byPeriod': { bg: 'По 30 дни: {values}', en: 'By 30 days: {values}' },
+
+  // The risk score: five levels - never a finding of a breach.
+  'risk.title': { bg: 'Риск във финансовата картина', en: 'Risk in the financial picture' },
+  'risk.score': { bg: 'Оценка {score} от 100', en: 'Score {score} of 100' },
+  'risk.level0': { bg: 'Нормален риск', en: 'Normal risk' },
+  'risk.level1': { bg: 'Повишено внимание', en: 'Heightened attention' },
+  'risk.level2': { bg: 'Препоръчителен преглед', en: 'A review recommended' },
+  'risk.level3': { bg: 'Висок риск от счетоводна грешка', en: 'High risk of an accounting mistake' },
+  'risk.level4': {
+    bg: 'Критично отклонение - препоръчителна незабавна проверка със счетоводител',
+    en: 'Critical deviation - a check with the accountant recommended now',
+  },
+  'risk.short0': { bg: 'Нормален', en: 'Normal' },
+  'risk.short1': { bg: 'Внимание', en: 'Attention' },
+  'risk.short2': { bg: 'Преглед', en: 'Review' },
+  'risk.short3': { bg: 'Висок риск', en: 'High risk' },
+  'risk.short4': { bg: 'Критично', en: 'Critical' },
+  'risk.disclaimer': {
+    bg: 'Цветовете не означават нарушение. Те показват вероятността финансовата картина да съдържа грешка или несъответствие, което с времето може да доведе до проверки, санкции или счетоводни проблеми.',
+    en: 'The colours do not mean a breach. They show how likely the financial picture is to hold a mistake or an inconsistency that in time could lead to inspections, penalties or accounting problems.',
+  },
+  'health.checkedSince': { bg: 'записите от {date} насам', en: 'records since {date}' },
   'health.noAccess': {
     bg: 'Нямаш достъп до цифрите, от които се правят проверките.',
     en: 'You have no access to the figures the checks are made from.',
   },
-  'health.why': { bg: 'Защо е важно', en: 'Why it matters' },
-  'health.fix': { bg: 'Какво да направиш', en: 'What to do' },
   'health.footer': {
     bg: 'Проверките гледат само записаното в програмата за последните 12 месеца. Те помагат да хванеш грешките навреме, но не заместват счетоводителя.',
     en: 'The checks only look at what is in the program for the last 12 months. They help you catch mistakes in time - they do not replace an accountant.',
@@ -4283,7 +4302,6 @@ export const translations: Translations = {
   'health.paymentMany': { bg: '{count} плащания', en: '{count} payments' },
   'health.openDay': { bg: 'Отвори деня', en: 'Open the day' },
   'health.openInvoice': { bg: 'Отвори фактурата', en: 'Open the invoice' },
-  'health.openIssued': { bg: 'Издадени фактури', en: 'Issued invoices' },
   'health.openCashFlow': { bg: 'Паричен поток', en: 'Cash flow' },
 
   'health.card.title': { bg: 'Плащания с карта над касата', en: 'Card payments above the till' },
@@ -4337,6 +4355,74 @@ export const translations: Translations = {
   'health.limit.splitNote': {
     bg: 'Няколко фактури от един доставчик, платени в брой в един ден, може да се приемат за едно разделено плащане.',
     en: "Several invoices of one supplier paid in cash on one day may be taken as one payment split up.",
+  },
+
+  'health.near.title': { bg: 'Плащания малко под лимита', en: 'Cash payments just under the limit' },
+  'health.near.ok': { bg: 'Няма повтарящи се плащания в брой малко под лимита', en: 'No repeated cash payments just under the limit' },
+  'health.near.found': { bg: '{payments} в брой между {from} и {limit}', en: '{payments} in cash between {from} and {limit}' },
+  'health.near.item': { bg: 'Фактура № {number} · {date}', en: 'Invoice No. {number} · {date}' },
+  'health.near.cash': { bg: 'В брой {cash}', en: '{cash} in cash' },
+  'health.near.why': {
+    bg: 'Повтарящи се плащания в брой малко под законовия лимит може да изглеждат като разделяне на едно по-голямо плащане.',
+    en: 'Cash payments just under the legal limit, again and again, can look like one larger payment split up.',
+  },
+  'health.near.fix': {
+    bg: 'По-големите суми е по-сигурно да минават по банков път. Прегледай със счетоводителя дали някое от тях не е част от една сделка.',
+    en: 'Larger amounts are safer through a bank. Go over with your accountant whether any of them is part of one deal.',
+  },
+
+  'health.purchases.title': { bg: 'Покупки спрямо продажбите', en: 'Purchases against sales' },
+  'health.purchases.found': { bg: 'Последните 90 дни: {value} от продажбите', en: 'Last 90 days: {value} of sales' },
+  'health.purchases.usual': { bg: 'обичайно за фирмата: {usual}', en: "the business's usual: {usual}" },
+  'health.purchases.aboveSales': {
+    bg: 'Покупките са повече от продажбите в {count} от последните три периода от 30 дни.',
+    en: 'Purchases are more than sales in {count} of the last three 30-day periods.',
+  },
+  'health.purchases.whyUp': {
+    bg: 'Покупките растат спрямо продажбите повече от обичайното за фирмата. Стоката, която влиза, трябва да излиза като продажби. Когато тази връзка се разкъса, картината престава да е логична.',
+    en: "Purchases are rising against sales more than the business's usual. What comes in has to go out as sales - when that link breaks, the picture stops making sense.",
+  },
+  'health.purchases.whyDown': {
+    bg: 'Покупките падат спрямо продажбите повече от обичайното за фирмата. Продажбите растат без съответни покупки.',
+    en: "Purchases are falling against sales more than the business's usual - sales are growing without the purchases behind them.",
+  },
+  'health.purchases.fixUp': {
+    bg: 'Провери дали всички дни и издадени фактури са въведени и дали някоя фактура от доставчик не е въведена два пъти или с грешна сума. Провери и дали няма брак, липси или промяна в цените. Брак и липси се отразяват с протокол.',
+    en: 'Check that every day and every invoice issued is entered, that no supplier invoice is in twice or with a wrong amount, and whether there is waste, shortage or a change of prices - waste and shortage with a record.',
+  },
+  'health.purchases.fixDown': {
+    bg: 'Провери дали всички фактури от доставчици са въведени и дали някои продажби не са въведени два пъти. Невъведена фактура разваля картината.',
+    en: 'Check that every supplier invoice is entered - an invoice not entered spoils the picture - and that no sales are in twice.',
+  },
+
+  'health.cardShare.title': { bg: 'Дял на плащанията с карта', en: 'Share of card payments' },
+  'health.cardShare.found': { bg: 'Последните 90 дни: {value} с карта', en: 'Last 90 days: {value} by card' },
+  'health.cardShare.whyUp': {
+    bg: 'Частта, платена с карта, расте рязко спрямо обичайното. Частта в брой намалява.',
+    en: 'The part paid by card is rising sharply against the usual - the cash part is shrinking.',
+  },
+  'health.cardShare.whyDown': {
+    bg: 'Частта, платена с карта, пада рязко спрямо обичайното.',
+    en: 'The part paid by card is falling sharply against the usual.',
+  },
+  'health.cardShare.fixUp': {
+    bg: 'Провери дали всички плащания в брой са маркирани на касата и въведени, и ги сравни със Z-отчетите. Рязък спад на парите в брой понякога е знак за липси в касата.',
+    en: 'Check that every cash payment is rung up and entered, against the Z reports. A sharp fall in cash is sometimes a sign of shortages in the till.',
+  },
+  'health.cardShare.fixDown': {
+    bg: 'Провери дали плащанията с карта са въведени правилно. Сравни ги със Z-отчетите и с постъпленията от ПОС в банката.',
+    en: 'Check that card payments are entered right - against the Z reports and the POS income at the bank.',
+  },
+
+  'health.tips.title': { bg: 'Дял на бакшиша', en: 'Share of tips' },
+  'health.tips.found': { bg: 'Последните 90 дни: {value} от всички приходи', en: 'Last 90 days: {value} of all takings' },
+  'health.tips.why': {
+    bg: 'Необичайно високият дял на доброволни бакшиши може да създаде несъответствие между приходите, разходите и цялостната финансова картина на бизнеса.',
+    en: "An unusually high share of voluntary tips can put the takings, the costs and the business's whole financial picture out of step.",
+  },
+  'health.tips.fix': {
+    bg: 'Доброволният бакшиш е пари на персонала, а не приход на фирмата. Плащанията за стоки и услуги се маркират на касата. Препоръчително е да прегледате начина на отчитане със счетоводителя си.',
+    en: 'Voluntary tips are the staff\'s money, not the business\'s takings, and payments for goods and services are rung up on the till. It is advisable to go over how they are recorded with your accountant.',
   },
 
   'health.eik.title': { bg: 'ЕИК на доставчици', en: "Suppliers' company ID" },

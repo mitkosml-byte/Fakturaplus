@@ -1,16 +1,19 @@
-"""Финансово здраве: the books checked for what the revenue agency's
-analysis and the law look at - card payments above the till, the cash book
-below zero, a cash payment over the legal limit, a supplier's ЕИК that is
-missing or wrong - each only for whoever may see the figures it is read
-from, and never from the turnover outside the till.
+"""Финансово здраве: an early warning when the financial picture strays
+from ordinary business logic - the checks of the records (card payments
+above the till, the cash book below zero, cash payments over or just under
+the legal limit, a supplier's ЕИК missing or wrong) and the figures against
+the business's own history (purchases against sales, the card share, the
+tips' share), each scored into one of five levels and only for whoever may
+see the figures it is read from.
 
 Invented business, suppliers, customers and amounts."""
 import asyncio
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 import server
-from services.business_calendar import today_local
+from services import risk_score as risk
+from services.business_calendar import day_start_utc, today_local
 from tests.test_whole_program_fixes import _company, _user
 
 
@@ -42,7 +45,42 @@ def _health(client, headers):
 
 
 def _check(health, key):
-    return next((check for check in health["checks"] if check["key"] == key), None)
+    return next((found for found in health["indicators"] + health["learning"] if found["key"] == key), None)
+
+
+def _till_days(company_id, owner_id, recent=None, back_to=450, fiscal=1200.0, card=360.0, tips=24.0):
+    """A till entry for every third day back to `back_to` days ago - ten in
+    each 30-day period; `recent(days ago)` gives the (fiscal, card, tips) of
+    the last 90 days instead."""
+    now = datetime.now(timezone.utc)
+    docs = []
+    for back in range(0, back_to, 3):
+        values = recent(back) if recent and back < 90 else (fiscal, card, tips)
+        if values is None:
+            continue
+        docs.append({
+            "id": uuid.uuid4().hex, "company_id": company_id, "user_id": owner_id, "date": _ago(back),
+            "fiscal_revenue": values[0], "card_revenue": values[1], "pocket_money": values[2],
+            "vat_rate_percent": 20.0, "vat_groups": [], "created_at": now,
+        })
+    asyncio.run(server.db.daily_revenue.insert_many(docs))
+
+
+def _monthly_purchases(company_id, owner_id, net_of):
+    """One purchase invoice in each 30-day period back to 450 days, its
+    amount without VAT `net_of(period)` (period 0: the last 30 days)."""
+    now = datetime.now(timezone.utc)
+    docs = []
+    for period in range(15):
+        net = net_of(period)
+        docs.append({
+            "id": uuid.uuid4().hex, "company_id": company_id, "user_id": owner_id, "supplier": "Доставки Проба ООД",
+            "supplier_eik": "131071587", "invoice_number": uuid.uuid4().hex[:8],
+            "date": day_start_utc(today_local() - timedelta(days=period * 30 + 10)),
+            "amount_without_vat": net, "vat_amount": round(net * 0.2, 2), "total_amount": round(net * 1.2, 2),
+            "payment_method": "bank_transfer", "is_paid": True, "paid_amount": round(net * 1.2, 2), "created_at": now,
+        })
+    asyncio.run(server.db.invoices.insert_many(docs))
 
 
 def test_card_payments_above_the_till(client):
@@ -129,7 +167,7 @@ def test_another_companys_records_never_show(client):
     _, _, owner = _company()
     _day(client, owner, 10, fiscal=400, card=100)
     health = _health(client, owner)
-    assert health["status"] == "ok" and all(check["status"] == "ok" for check in health["checks"])
+    assert health["level"] == 0 and all(found["level"] == 0 for found in health["indicators"])
 
 
 def test_each_check_for_whoever_may_see_its_figures(client):
@@ -137,22 +175,106 @@ def test_each_check_for_whoever_may_see_its_figures(client):
     _day(client, owner, 10, fiscal=300, card=450)
     _purchase(client, owner, 9, 6000)
     _, cashier = _user(company_id, "staff", ["add_revenue"], "Касиер")
-    assert [c["key"] for c in _health(client, cashier)["checks"]] == ["card_over_till"]
+    assert [c["key"] for c in _health(client, cashier)["indicators"]] == ["card_over_till"]
     # Rights that reach none of the figures: nothing to check.
     _, helper = _user(company_id, "staff", ["team_collaboration"], "Помощник")
     health = _health(client, helper)
-    assert health["status"] == "ok" and health["checks"] == []
+    assert health["level"] == 0 and health["indicators"] == [] and health["learning"] == []
 
 
-def test_the_turnover_outside_the_till_is_never_read(client):
+def test_the_checks_of_the_records_never_read_the_tips(client):
     _, _, owner = _company()
     for days_ago in range(20, 10, -1):
         _day(client, owner, days_ago, fiscal=100, card=20)
     _purchase(client, owner, 5, 1800)
-    before = _health(client, owner)
+    checks = lambda health: [i for i in health["indicators"] if i["kind"] == "check"]  # noqa: E731
+    before = checks(_health(client, owner))
     for days_ago in range(20, 10, -1):
         client.post("/api/daily-revenue", headers=owner, json={"date": _ago(days_ago), "pocket_money": 5000})
-    assert _health(client, owner) == before
+    assert checks(_health(client, owner)) == before
+
+
+def test_tips_far_from_what_tips_are_for_months(client):
+    company_id, owner_id, owner = _company()
+    # A year of tips at 2% of the takings, then 90 days at about 26%.
+    _till_days(company_id, owner_id, recent=lambda back: (1000.0, 300.0, 350.0))
+    tips = _check(_health(client, owner), "tips_share")
+    assert tips["level"] == 4 and tips["direction"] == "up"
+    assert round(tips["value"], 3) == 0.259 and round(tips["usual"], 3) == 0.02
+
+
+def test_one_odd_month_of_tips_counts_for_less(client):
+    company_id, owner_id, owner = _company()
+    _till_days(company_id, owner_id, recent=lambda back: (1000.0, 300.0, 350.0 if back < 30 else 24.0))
+    one_month = _check(_health(client, owner), "tips_share")
+    assert 0 < one_month["level"] < 4
+
+
+def test_tips_within_what_tips_are_are_at_most_a_review(client):
+    company_id, owner_id, owner = _company()
+    # From 2% to 7%: far from the business's own share, not from what tips are.
+    _till_days(company_id, owner_id, recent=lambda back: (1200.0, 360.0, 90.0))
+    tips = _check(_health(client, owner), "tips_share")
+    assert tips["level"] == 2
+
+
+def test_tips_only_for_whoever_may_see_them(client):
+    company_id, owner_id, _ = _company()
+    _till_days(company_id, owner_id, recent=lambda back: (1000.0, 300.0, 350.0))
+    _, manager = _user(company_id, "manager", ["view_statistics", "add_revenue"], "Управител")
+    found = _health(client, manager)
+    assert _check(found, "tips_share") is None and _check(found, "card_share") is not None
+
+
+def test_purchases_against_sales(client):
+    company_id, owner_id, owner = _company()
+    # Ten days of 1 200 € with VAT a period: 10 000 € without it. Purchases
+    # at 30% of that for a year, at 45% for the last 90 days.
+    _till_days(company_id, owner_id)
+    _monthly_purchases(company_id, owner_id, lambda period: 4500.0 if period < 3 else 3000.0)
+    found = _check(_health(client, owner), "purchases_to_sales")
+    assert found["direction"] == "up" and found["level"] == 3
+    assert round(found["usual"], 2) == 0.3 and round(found["value"], 2) == 0.45
+
+
+def test_the_card_share_moving_away_from_its_usual(client):
+    company_id, owner_id, owner = _company()
+    _till_days(company_id, owner_id, recent=lambda back: (1200.0, 1000.0, 24.0))
+    found = _check(_health(client, owner), "card_share")
+    # An indirect sign: at most orange.
+    assert found["direction"] == "up" and found["level"] == 3
+    # A steady share is the business's own normal.
+    company_id, owner_id, owner = _company()
+    _till_days(company_id, owner_id)
+    assert _check(_health(client, owner), "card_share")["level"] == 0
+
+
+def test_cash_payments_just_under_the_limit(client):
+    _, _, owner = _company()
+    for days_ago in (20, 50, 80):
+        _purchase(client, owner, days_ago, 4500, supplier="Строител Проба ООД", eik="123456786")
+    found = _check(_health(client, owner), "cash_near_limit")
+    assert found["count"] == 3 and found["level"] == 2
+    assert _check(_health(client, owner), "cash_over_limit")["level"] == 0
+
+
+def test_learning_while_the_history_is_short(client):
+    company_id, owner_id, owner = _company()
+    _till_days(company_id, owner_id, back_to=150)
+    found = _check(_health(client, owner), "card_share")
+    assert found["learning"] and found["periods"] < found["needed"]
+
+
+def test_the_score_and_its_levels():
+    assert [risk.level_of(score) for score in (0, 19, 20, 45, 60, 79, 80, 100)] == [0, 0, 1, 2, 3, 3, 4, 4]
+    # The worst indicator's score, raised a little by the others that call
+    # for a review too - at most one level's worth.
+    assert risk.combine([50, 45, 20]) == 56.75
+    assert risk.combine([50, 20, 0]) == 50
+    assert risk.combine([70, 60, 60]) == 79
+    assert risk.combine([]) == 0
+    # One deviating period of three counts for less than three.
+    assert risk.lasting([100, 0, 0]) < risk.lasting([100, 90, 80])
 
 
 def _signal(company_id, user_id):

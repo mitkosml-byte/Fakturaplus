@@ -16,7 +16,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { AmbientGlow } from '../src/components/AmbientGlow';
 import { AccessDenied, ScreenEnter } from '../src/components';
 import { api } from '../src/services/api';
-import type { FinancialHealth, HealthCheck, HealthStatus } from '../src/types';
+import type { FinancialHealth, HealthIndicator, LearningIndicator, RiskLevel } from '../src/types';
 import { useTranslation } from '../src/i18n';
 import { COLORS } from '../src/theme/colors';
 import { formatMoney } from '../src/utils/money';
@@ -25,43 +25,52 @@ import { useLocationsStore } from '../src/stores/locationsStore';
 const BACKGROUND_IMAGE = 'https://images.unsplash.com/photo-1571161535093-e7642c4bd0c8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjh8MHwxfHNlYXJjaHwzfHxjYWxtJTIwbmF0dXJlJTIwbGFuZHNjYXBlfGVufDB8fHxibHVlfDE3Njk3OTQ3ODF8MA&ixlib=rb-4.1.0&q=85';
 
 type IconName = keyof typeof Ionicons.glyphMap;
+type IndicatorKey = HealthIndicator['key'];
 
-const STATUS_COLOR: Record<HealthStatus, string> = {
-  ok: COLORS.success,
-  warning: COLORS.warning,
-  critical: COLORS.danger,
+// The five levels: green, blue, yellow, orange, red.
+const LEVEL_COLOR: Record<RiskLevel, string> = {
+  0: COLORS.success,
+  1: COLORS.info,
+  2: '#EAB308',
+  3: COLORS.orange,
+  4: COLORS.danger,
 };
-const STATUS_ICON: Record<HealthStatus, IconName> = {
-  ok: 'checkmark-circle',
-  warning: 'alert-circle',
-  critical: 'warning',
-};
-const CHECK_ICON: Record<HealthCheck['key'], IconName> = {
+const LEVELS: RiskLevel[] = [0, 1, 2, 3, 4];
+
+const ICON: Record<IndicatorKey, IconName> = {
   card_over_till: 'card-outline',
   cash_below_zero: 'cash-outline',
   cash_over_limit: 'swap-horizontal-outline',
+  cash_near_limit: 'git-compare-outline',
   supplier_eik: 'business-outline',
+  purchases_to_sales: 'cart-outline',
+  card_share: 'pie-chart-outline',
+  tips_share: 'heart-outline',
 };
-// Each check's texts: <prefix>.title / .ok / .found / .why / .fix.
-const TEXTS: Record<HealthCheck['key'], string> = {
+// Each indicator's texts: <prefix>.title and the rest by kind.
+const TEXTS: Record<IndicatorKey, string> = {
   card_over_till: 'health.card',
   cash_below_zero: 'health.cash',
   cash_over_limit: 'health.limit',
+  cash_near_limit: 'health.near',
   supplier_eik: 'health.eik',
+  purchases_to_sales: 'health.purchases',
+  card_share: 'health.cardShare',
+  tips_share: 'health.tips',
 };
 
 // "2026-11-12" as "12.11.2026".
 const fullDay = (text?: string | null) => (text ? text.split('-').reverse().join('.') : '');
 
-// Финансово здраве: the books checked the way the revenue agency's own
-// analysis reads them - card payments above the till, the cash book below
-// zero, a cash payment over the legal limit, a supplier's ЕИК missing or
-// wrong. Each check says what it found, why it matters and what to do,
-// with a way to the record to fix; the ones with something to fix open by
-// themselves. Read afresh every time the screen is opened.
+// Финансово здраве: an early warning, as the lights on a car's dashboard -
+// the financial picture's risk on five levels (never a finding of a breach,
+// only how likely the books hold a mistake or an inconsistency), and each
+// indicator with what it found, what it means, what to check and, from the
+// orange level, to go over it with the accountant. The ones that stray
+// open by themselves; read afresh every time the screen is opened.
 export default function FinancialHealthScreen() {
   const router = useRouter();
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const locations = useLocationsStore((state) => state.locations);
   const [health, setHealth] = useState<FinancialHealth | null>(null);
   const [loading, setLoading] = useState(true);
@@ -91,54 +100,91 @@ export default function FinancialHealthScreen() {
 
   if (denied) return <AccessDenied />;
 
-  const isOpen = (check: HealthCheck) => open[check.key] ?? check.status !== 'ok';
-  const toggle = (check: HealthCheck) => setOpen((prev) => ({ ...prev, [check.key]: !isOpen(check) }));
+  const isOpen = (item: HealthIndicator) => open[item.key] ?? item.level >= 2;
+  const toggle = (item: HealthIndicator) => setOpen((prev) => ({ ...prev, [item.key]: !isOpen(item) }));
   const plural = (count: number, one: string, many: string) =>
     count === 1 ? t(one) : t(many).replace('{count}', String(count));
+  // "26%", "2,5%" - a decimal only under 10%.
+  const percent = (share: number | null | undefined) => {
+    if (share == null) return '—';
+    const value = share * 100;
+    const text = value.toFixed(value < 10 && Math.round(value * 10) % 10 !== 0 ? 1 : 0);
+    return `${language === 'en' ? text : text.replace('.', ',')}%`;
+  };
   const locationName = (id: string | null) => (id ? locations.find((location) => location.id === id)?.name ?? null : null);
-
   const openDay = (date: string) => router.push(`/(tabs)?revenueDate=${date}`);
   const openInvoice = (id: string | null) => {
     if (id) router.push({ pathname: '/(tabs)/invoices', params: { invoiceId: id } });
   };
 
-  const summary = (check: HealthCheck): string => {
-    const prefix = TEXTS[check.key];
-    if (check.status === 'ok') {
-      return check.key === 'cash_over_limit'
-        ? t(`${prefix}.ok`).replace('{limit}', formatMoney(check.limit))
-        : t(`${prefix}.ok`);
-    }
-    switch (check.key) {
+  // The one line under an indicator's name.
+  const finding = (item: HealthIndicator): string => {
+    const prefix = TEXTS[item.key];
+    switch (item.key) {
       case 'card_over_till':
-        return t(`${prefix}.found`).replace('{days}', plural(check.count, 'health.dayOne', 'health.dayMany'));
+        return item.status === 'ok'
+          ? t(`${prefix}.ok`)
+          : t(`${prefix}.found`).replace('{days}', plural(item.count, 'health.dayOne', 'health.dayMany'));
       case 'cash_below_zero':
-        return t(`${prefix}.found`)
-          .replace('{amount}', formatMoney(check.lowest?.balance ?? 0))
-          .replace('{date}', fullDay(check.lowest?.date));
+        return item.status === 'ok'
+          ? t(`${prefix}.ok`)
+          : t(`${prefix}.found`).replace('{amount}', formatMoney(item.lowest?.balance ?? 0)).replace('{date}', fullDay(item.lowest?.date));
       case 'cash_over_limit':
-        return t(`${prefix}.found`).replace('{payments}', plural(check.count, 'health.paymentOne', 'health.paymentMany'));
+        return item.status === 'ok'
+          ? t(`${prefix}.ok`).replace('{limit}', formatMoney(item.limit))
+          : t(`${prefix}.found`).replace('{payments}', plural(item.count, 'health.paymentOne', 'health.paymentMany'));
+      case 'cash_near_limit':
+        return item.count < 2
+          ? t(`${prefix}.ok`)
+          : t(`${prefix}.found`)
+              .replace('{payments}', plural(item.count, 'health.paymentOne', 'health.paymentMany'))
+              .replace('{from}', formatMoney(item.from))
+              .replace('{limit}', formatMoney(item.limit));
       case 'supplier_eik':
-        return t(`${prefix}.found`).replace('{invoices}', plural(check.count, 'itemRank.invoiceOne', 'itemRank.invoiceMany'));
+        return item.status === 'ok'
+          ? t(`${prefix}.ok`)
+          : t(`${prefix}.found`).replace('{invoices}', plural(item.count, 'itemRank.invoiceOne', 'itemRank.invoiceMany'));
+      case 'purchases_to_sales':
+      case 'card_share':
+      case 'tips_share': {
+        const line = t(`${prefix}.found`).replace('{value}', percent(item.value));
+        return item.usual != null ? `${line} · ${t('health.purchases.usual').replace('{usual}', percent(item.usual))}` : line;
+      }
     }
   };
 
-  // What was found, row by row - a row opens the record to fix.
-  const renderFound = (check: HealthCheck) => {
-    switch (check.key) {
+  // What it means and what to check - by direction for the figures.
+  const meaning = (item: HealthIndicator) => {
+    const prefix = TEXTS[item.key];
+    if (item.key === 'purchases_to_sales' || item.key === 'card_share') {
+      return t(`${prefix}.${item.direction === 'down' ? 'whyDown' : 'whyUp'}`);
+    }
+    return t(`${prefix}.why`);
+  };
+  const whatToCheck = (item: HealthIndicator) => {
+    const prefix = TEXTS[item.key];
+    if (item.key === 'purchases_to_sales' || item.key === 'card_share') {
+      return t(`${prefix}.${item.direction === 'down' ? 'fixDown' : 'fixUp'}`);
+    }
+    return t(`${prefix}.fix`);
+  };
+
+  // What was found, row by row - a row opens the record to look at.
+  const renderFound = (item: HealthIndicator) => {
+    switch (item.key) {
       case 'card_over_till':
-        return check.items.map((item) => {
-          const place = locationName(item.location_id);
+        return item.items.map((row) => {
+          const place = locationName(row.location_id);
           return (
-            <TouchableOpacity key={`${item.date}-${item.location_id ?? ''}`} style={styles.item} onPress={() => openDay(item.date)}
-              accessibilityRole="button" accessibilityLabel={`${t('health.openDay')} ${fullDay(item.date)}`}>
-              <View style={styles.itemText}>
-                <Text style={styles.itemTitle}>{fullDay(item.date)}{place ? ` · ${place}` : ''}</Text>
-                <Text style={styles.itemSub}>
-                  {t('health.card.item').replace('{card}', formatMoney(item.card)).replace('{fiscal}', formatMoney(item.fiscal))}
+            <TouchableOpacity key={`${row.date}-${row.location_id ?? ''}`} style={styles.row} onPress={() => openDay(row.date)}
+              accessibilityRole="button" accessibilityLabel={`${t('health.openDay')} ${fullDay(row.date)}`}>
+              <View style={styles.rowText}>
+                <Text style={styles.rowTitle}>{fullDay(row.date)}{place ? ` · ${place}` : ''}</Text>
+                <Text style={styles.rowSub}>
+                  {t('health.card.item').replace('{card}', formatMoney(row.card)).replace('{fiscal}', formatMoney(row.fiscal))}
                 </Text>
               </View>
-              <Text style={[styles.itemAmount, { color: COLORS.danger }]}>+{formatMoney(item.excess)}</Text>
+              <Text style={[styles.rowAmount, { color: COLORS.danger }]}>+{formatMoney(row.excess)}</Text>
               <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />
             </TouchableOpacity>
           );
@@ -146,13 +192,13 @@ export default function FinancialHealthScreen() {
       case 'cash_below_zero':
         return (
           <View style={styles.facts}>
-            {!!check.first_below && (
-              <Text style={styles.fact}>{t('health.cash.since').replace('{date}', fullDay(check.first_below))}</Text>
+            {!!item.first_below && (
+              <Text style={styles.fact}>{t('health.cash.since').replace('{date}', fullDay(item.first_below))}</Text>
             )}
-            <Text style={styles.fact}>{t('health.cash.now').replace('{amount}', formatMoney(check.balance_now))}</Text>
+            <Text style={styles.fact}>{t('health.cash.now').replace('{amount}', formatMoney(item.balance_now))}</Text>
             <Text style={styles.factMuted}>
-              {check.counted
-                ? t('health.cash.fromCount').replace('{amount}', formatMoney(check.counted.cash)).replace('{date}', fullDay(check.counted.date))
+              {item.counted
+                ? t('health.cash.fromCount').replace('{amount}', formatMoney(item.counted.cash)).replace('{date}', fullDay(item.counted.date))
                 : t('health.cash.fromStart')}
             </Text>
             <Text style={styles.factMuted}>{t('health.cash.limits')}</Text>
@@ -165,84 +211,120 @@ export default function FinancialHealthScreen() {
       case 'cash_over_limit':
         return (
           <>
-            {check.items.map((item) => {
-              const what = item.kind === 'purchase_split'
-                ? t('health.limit.purchaseSplit').replace('{invoices}', plural(item.invoices, 'itemRank.invoiceOne', 'itemRank.invoiceMany'))
-                : t(item.kind === 'sale' ? 'health.limit.sale' : 'health.limit.purchase').replace('{number}', item.number || '—');
+            {item.items.map((row) => {
+              const what = row.kind === 'purchase_split'
+                ? t('health.limit.purchaseSplit').replace('{invoices}', plural(row.invoices, 'itemRank.invoiceOne', 'itemRank.invoiceMany'))
+                : t(row.kind === 'sale' ? 'health.limit.sale' : 'health.limit.purchase').replace('{number}', row.number || '—');
               return (
-                <TouchableOpacity key={`${item.kind}-${item.id}-${item.date}`} style={styles.item}
-                  onPress={() => (item.kind === 'sale' ? router.push('/billing-documents') : openInvoice(item.id))}
-                  accessibilityRole="button" accessibilityLabel={`${item.party}, ${what}`}>
-                  <View style={[styles.itemDot, { backgroundColor: STATUS_COLOR[item.status] }]} />
-                  <View style={styles.itemText}>
-                    <Text style={styles.itemTitle} numberOfLines={2}>{item.party}</Text>
-                    <Text style={styles.itemSub}>{what} · {fullDay(item.date)}</Text>
-                    <Text style={styles.itemSub}>
-                      {t('health.limit.paidCash').replace('{cash}', formatMoney(item.cash)).replace('{total}', formatMoney(item.total))}
+                <TouchableOpacity key={`${row.kind}-${row.id}-${row.date}`} style={styles.row}
+                  onPress={() => (row.kind === 'sale' ? router.push('/billing-documents') : openInvoice(row.id))}
+                  accessibilityRole="button" accessibilityLabel={`${row.party}, ${what}`}>
+                  <View style={styles.rowText}>
+                    <Text style={styles.rowTitle} numberOfLines={2}>{row.party}</Text>
+                    <Text style={styles.rowSub}>{what} · {fullDay(row.date)}</Text>
+                    <Text style={styles.rowSub}>
+                      {t('health.limit.paidCash').replace('{cash}', formatMoney(row.cash)).replace('{total}', formatMoney(row.total))}
                     </Text>
                   </View>
                   <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />
                 </TouchableOpacity>
               );
             })}
-            {check.items.some((item) => item.kind === 'purchase_split') && (
+            {item.items.some((row) => row.kind === 'purchase_split') && (
               <Text style={styles.factMuted}>{t('health.limit.splitNote')}</Text>
             )}
           </>
         );
+      case 'cash_near_limit':
+        return item.items.map((row) => (
+          <TouchableOpacity key={`${row.id}-${row.date}`} style={styles.row} onPress={() => openInvoice(row.id)}
+            accessibilityRole="button" accessibilityLabel={`${t('health.openInvoice')}: ${row.party}`}>
+            <View style={styles.rowText}>
+              <Text style={styles.rowTitle} numberOfLines={2}>{row.party}</Text>
+              <Text style={styles.rowSub}>
+                {t('health.near.item').replace('{number}', row.number || '—').replace('{date}', fullDay(row.date))}
+              </Text>
+              <Text style={styles.rowSub}>{t('health.near.cash').replace('{cash}', formatMoney(row.cash))}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />
+          </TouchableOpacity>
+        ));
       case 'supplier_eik':
-        return check.items.map((item) => (
-          <TouchableOpacity key={`${item.supplier}-${item.problem}`} style={styles.item} onPress={() => openInvoice(item.last_id)}
-            accessibilityRole="button" accessibilityLabel={`${t('health.openInvoice')}: ${item.supplier}`}>
-            <View style={styles.itemText}>
-              <Text style={styles.itemTitle} numberOfLines={2}>{item.supplier}</Text>
-              <Text style={styles.itemSub}>
-                {item.problem === 'missing' ? t('health.eik.missing') : t('health.eik.invalid').replace('{eik}', item.eik ?? '')}
-                {' · '}{plural(item.count, 'itemRank.invoiceOne', 'itemRank.invoiceMany')}
-                {item.last_date ? ` · ${t('health.eik.last').replace('{date}', fullDay(item.last_date))}` : ''}
+        return item.items.map((row) => (
+          <TouchableOpacity key={`${row.supplier}-${row.problem}`} style={styles.row} onPress={() => openInvoice(row.last_id)}
+            accessibilityRole="button" accessibilityLabel={`${t('health.openInvoice')}: ${row.supplier}`}>
+            <View style={styles.rowText}>
+              <Text style={styles.rowTitle} numberOfLines={2}>{row.supplier}</Text>
+              <Text style={styles.rowSub}>
+                {row.problem === 'missing' ? t('health.eik.missing') : t('health.eik.invalid').replace('{eik}', row.eik ?? '')}
+                {' · '}{plural(row.count, 'itemRank.invoiceOne', 'itemRank.invoiceMany')}
+                {row.last_date ? ` · ${t('health.eik.last').replace('{date}', fullDay(row.last_date))}` : ''}
               </Text>
             </View>
             <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />
           </TouchableOpacity>
         ));
+      case 'purchases_to_sales':
+      case 'card_share':
+      case 'tips_share':
+        return (
+          <View style={styles.facts}>
+            <Text style={styles.fact}>
+              {t('health.byPeriod').replace('{values}', item.recent.slice().reverse().map(percent).join(' → '))}
+            </Text>
+            {item.key === 'purchases_to_sales' && !!item.above_sales && (
+              <Text style={styles.factMuted}>{t('health.purchases.aboveSales').replace('{count}', String(item.above_sales))}</Text>
+            )}
+          </View>
+        );
     }
   };
 
-  const renderCheck = (check: HealthCheck) => {
-    const color = STATUS_COLOR[check.status];
-    const expanded = isOpen(check);
-    const prefix = TEXTS[check.key];
+  const hasFound = (item: HealthIndicator) =>
+    item.kind === 'trend' || (item.key === 'cash_near_limit' ? item.count >= 2 : item.status !== 'ok');
+
+  const renderIndicator = (item: HealthIndicator) => {
+    const color = LEVEL_COLOR[item.level];
+    const expanded = isOpen(item);
+    const prefix = TEXTS[item.key];
     return (
-      <View key={check.key} style={[styles.check, { borderColor: `${color}${check.status === 'ok' ? '33' : '66'}` }]}>
-        <TouchableOpacity style={styles.checkHead} onPress={() => toggle(check)} accessibilityRole="button"
-          accessibilityState={{ expanded }}>
-          <View style={[styles.checkIcon, { backgroundColor: `${color}22` }]}>
-            <Ionicons name={CHECK_ICON[check.key]} size={20} color={color} />
+      <View key={item.key} style={[styles.indicator, { borderColor: `${color}${item.level === 0 ? '33' : '66'}` }]}>
+        <TouchableOpacity style={styles.head} onPress={() => toggle(item)} accessibilityRole="button" accessibilityState={{ expanded }}>
+          <View style={[styles.headIcon, { backgroundColor: `${color}22` }]}>
+            <Ionicons name={ICON[item.key]} size={20} color={color} />
           </View>
-          <View style={styles.checkText}>
-            <Text style={styles.checkTitle}>{t(`${prefix}.title`)}</Text>
-            <Text style={[styles.checkSummary, check.status !== 'ok' && { color }]}>{summary(check)}</Text>
+          <View style={styles.headText}>
+            <Text style={styles.headTitle}>{t(`${prefix}.title`)}</Text>
+            <Text style={styles.headFinding}>{finding(item)}</Text>
           </View>
-          <Ionicons name={STATUS_ICON[check.status]} size={20} color={color} />
+          <View style={[styles.levelChip, { backgroundColor: `${color}26`, borderColor: `${color}88` }]}>
+            <Text style={[styles.levelChipText, { color }]}>{t(`risk.short${item.level}`)}</Text>
+          </View>
           <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={COLORS.textMuted} />
         </TouchableOpacity>
         {expanded && (
-          <View style={styles.checkBody}>
-            {check.status !== 'ok' && renderFound(check)}
+          <View style={styles.body}>
+            {hasFound(item) && renderFound(item)}
             <View style={styles.advice}>
               <View style={styles.adviceHead}>
                 <Ionicons name="information-circle-outline" size={16} color={COLORS.primaryLight} />
-                <Text style={styles.adviceTitle}>{t('health.why')}</Text>
+                <Text style={styles.adviceTitle}>{t('health.meaning')}</Text>
               </View>
-              <Text style={styles.adviceText}>{t(`${prefix}.why`)}</Text>
+              <Text style={styles.adviceText}>{meaning(item)}</Text>
             </View>
-            {check.status !== 'ok' && (
+            {item.level >= 1 && (
               <View style={styles.advice}>
                 <View style={styles.adviceHead}>
-                  <Ionicons name="construct-outline" size={16} color={COLORS.primaryLight} />
-                  <Text style={styles.adviceTitle}>{t('health.fix')}</Text>
+                  <Ionicons name="search-outline" size={16} color={COLORS.primaryLight} />
+                  <Text style={styles.adviceTitle}>{t('health.whatToCheck')}</Text>
                 </View>
-                <Text style={styles.adviceText}>{t(`${prefix}.fix`)}</Text>
+                <Text style={styles.adviceText}>{whatToCheck(item)}</Text>
+              </View>
+            )}
+            {item.level >= 3 && (
+              <View style={[styles.accountant, { borderColor: `${color}66` }]}>
+                <Ionicons name="people-outline" size={16} color={color} />
+                <Text style={styles.accountantText}>{t('health.accountant')}</Text>
               </View>
             )}
           </View>
@@ -251,48 +333,66 @@ export default function FinancialHealthScreen() {
     );
   };
 
-  const renderHero = (data: FinancialHealth) => {
-    const color = STATUS_COLOR[data.status];
-    const counts = (['critical', 'warning', 'ok'] as const)
-      .map((status) => ({ status, count: data.checks.filter((check) => check.status === status).length }))
-      .filter((entry) => entry.count > 0);
-    const countKey = { critical: 'health.countCritical', warning: 'health.countWarning', ok: 'health.countOk' } as const;
+  // The picture's level on the scale of five, its score, and what the
+  // colours mean - and do not.
+  const renderGauge = (data: FinancialHealth) => {
+    const color = LEVEL_COLOR[data.level];
     return (
       <LinearGradient
         colors={[`${color}38`, `${color}0F`, COLORS.surface]}
         locations={[0, 0.55, 1]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        style={[styles.hero, { borderColor: `${color}55` }]}
+        style={[styles.gauge, { borderColor: `${color}55` }]}
       >
-        <View style={styles.heroTop}>
-          <Ionicons name={data.status === 'ok' ? 'shield-checkmark' : STATUS_ICON[data.status]} size={34} color={color} />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.heroTitle}>
-              {t(data.status === 'ok' ? 'health.allOk' : data.status === 'warning' ? 'health.someWarning' : 'health.someCritical')}
-            </Text>
-            <Text style={styles.heroSub}>{t('health.checkedSince').replace('{date}', fullDay(data.since))}</Text>
-          </View>
+        <Text style={styles.gaugeCaption}>{t('risk.title')}</Text>
+        <View style={styles.gaugeTop}>
+          <View style={[styles.gaugeDot, { backgroundColor: color }]} />
+          <Text style={styles.gaugeLevel}>{t(`risk.level${data.level}`)}</Text>
         </View>
-        {counts.length > 0 && (
-          <View style={styles.heroCounts}>
-            {counts.map(({ status, count }) => (
-              <View key={status} style={[styles.countChip, { backgroundColor: `${STATUS_COLOR[status]}22` }]}>
-                <View style={[styles.countDot, { backgroundColor: STATUS_COLOR[status] }]} />
-                <Text style={[styles.countText, { color: STATUS_COLOR[status] }]}>
-                  {t(countKey[status]).replace('{count}', String(count))}
-                </Text>
-              </View>
-            ))}
-          </View>
-        )}
+        <View style={styles.scale} accessibilityLabel={`${t('risk.title')}: ${t(`risk.level${data.level}`)}`}>
+          {LEVELS.map((level) => (
+            <View
+              key={level}
+              style={[
+                styles.scaleStep,
+                { backgroundColor: LEVEL_COLOR[level], opacity: level === data.level ? 1 : 0.28 },
+                level === data.level && styles.scaleStepActive,
+              ]}
+            />
+          ))}
+        </View>
+        <View style={styles.scaleLabels}>
+          {LEVELS.map((level) => (
+            <Text key={level} style={[styles.scaleLabel, level === data.level && { color: 'white', fontWeight: '700' }]} numberOfLines={2}>
+              {t(`risk.short${level}`)}
+            </Text>
+          ))}
+        </View>
+        <Text style={styles.gaugeScore}>
+          {t('risk.score').replace('{score}', String(data.score))} · {t('health.checkedSince').replace('{date}', fullDay(data.since))}
+        </Text>
+        <Text style={styles.disclaimer}>{t('risk.disclaimer')}</Text>
       </LinearGradient>
     );
   };
 
-  // The ones to fix first, the ones in order last.
-  const ordered = (health?.checks ?? []).slice().sort(
-    (a, b) => ({ critical: 0, warning: 1, ok: 2 }[a.status] - { critical: 0, warning: 1, ok: 2 }[b.status])
+  const renderLearning = (items: LearningIndicator[]) => (
+    <View style={styles.learning}>
+      <View style={styles.adviceHead}>
+        <Ionicons name="hourglass-outline" size={16} color={COLORS.textSecondary} />
+        <Text style={styles.learningTitle}>{t('health.learningTitle')}</Text>
+      </View>
+      {items.map((item) => (
+        <View key={item.key} style={styles.learningRow}>
+          <Ionicons name={ICON[item.key]} size={16} color={COLORS.textMuted} />
+          <Text style={styles.learningText}>
+            <Text style={styles.learningName}>{t(`${TEXTS[item.key]}.title`)}: </Text>
+            {t('health.learningItem').replace('{months}', String(Math.max(1, item.needed - item.periods)))}
+          </Text>
+        </View>
+      ))}
+    </View>
   );
 
   return (
@@ -324,14 +424,15 @@ export default function FinancialHealthScreen() {
                     <Text style={styles.primaryButtonText}>{t('errorBoundary.retry')}</Text>
                   </TouchableOpacity>
                 </View>
-              ) : health.checks.length === 0 ? (
+              ) : health.indicators.length === 0 && health.learning.length === 0 ? (
                 <View style={styles.card}>
                   <Text style={styles.adviceText}>{t('health.noAccess')}</Text>
                 </View>
               ) : (
                 <>
-                  {renderHero(health)}
-                  {ordered.map(renderCheck)}
+                  {renderGauge(health)}
+                  {health.indicators.map(renderIndicator)}
+                  {health.learning.length > 0 && renderLearning(health.learning)}
                   <Text style={styles.footer}>{t('health.footer')}</Text>
                 </>
               )}
@@ -365,22 +466,28 @@ const styles = StyleSheet.create({
   title: { fontSize: 18, fontWeight: 'bold', color: 'white' },
   content: { flex: 1, padding: 16 },
   intro: { fontSize: 13, color: COLORS.textSecondary, lineHeight: 19, marginBottom: 14 },
-  hero: { borderRadius: 16, borderWidth: 1, padding: 16, marginBottom: 14 },
-  heroTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  heroTitle: { color: 'white', fontSize: 18, fontWeight: '800' },
-  heroSub: { color: COLORS.textSecondary, fontSize: 12, marginTop: 3, lineHeight: 17 },
-  heroCounts: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
-  countChip: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
-  countDot: { width: 7, height: 7, borderRadius: 4 },
-  countText: { fontSize: 12, fontWeight: '700' },
-  check: { backgroundColor: COLORS.surface, borderRadius: 14, borderWidth: 1, marginBottom: 10, overflow: 'hidden' },
-  checkHead: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 },
-  checkIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  checkText: { flex: 1, minWidth: 0 },
-  checkTitle: { color: 'white', fontSize: 15, fontWeight: '700' },
-  checkSummary: { color: COLORS.textSecondary, fontSize: 12, marginTop: 2, lineHeight: 17 },
-  checkBody: { paddingHorizontal: 12, paddingBottom: 12, gap: 8 },
-  item: {
+  gauge: { borderRadius: 16, borderWidth: 1, padding: 16, marginBottom: 14 },
+  gaugeCaption: { color: COLORS.textSecondary, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
+  gaugeTop: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8 },
+  gaugeDot: { width: 14, height: 14, borderRadius: 7 },
+  gaugeLevel: { flex: 1, color: 'white', fontSize: 18, fontWeight: '800', lineHeight: 24 },
+  scale: { flexDirection: 'row', gap: 4, marginTop: 14 },
+  scaleStep: { flex: 1, height: 10, borderRadius: 5 },
+  scaleStepActive: { height: 14, marginTop: -2, borderWidth: 2, borderColor: 'white' },
+  scaleLabels: { flexDirection: 'row', gap: 4, marginTop: 6 },
+  scaleLabel: { flex: 1, color: COLORS.textMuted, fontSize: 10, lineHeight: 13, textAlign: 'center' },
+  gaugeScore: { color: COLORS.textSecondary, fontSize: 12, marginTop: 12, lineHeight: 17 },
+  disclaimer: { color: COLORS.textMuted, fontSize: 12, marginTop: 8, lineHeight: 17, fontStyle: 'italic' },
+  indicator: { backgroundColor: COLORS.surface, borderRadius: 14, borderWidth: 1, marginBottom: 10, overflow: 'hidden' },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 },
+  headIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  headText: { flex: 1, minWidth: 0 },
+  headTitle: { color: 'white', fontSize: 15, fontWeight: '700' },
+  headFinding: { color: COLORS.textSecondary, fontSize: 12, marginTop: 2, lineHeight: 17 },
+  levelChip: { borderRadius: 999, borderWidth: 1, paddingHorizontal: 8, paddingVertical: 3 },
+  levelChipText: { fontSize: 11, fontWeight: '800' },
+  body: { paddingHorizontal: 12, paddingBottom: 12, gap: 8 },
+  row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -389,11 +496,10 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     paddingHorizontal: 10,
   },
-  itemDot: { width: 8, height: 8, borderRadius: 4 },
-  itemText: { flex: 1, minWidth: 0 },
-  itemTitle: { color: 'white', fontSize: 14, fontWeight: '600' },
-  itemSub: { color: COLORS.textSecondary, fontSize: 12, marginTop: 2, lineHeight: 16 },
-  itemAmount: { fontSize: 13, fontWeight: '700' },
+  rowText: { flex: 1, minWidth: 0 },
+  rowTitle: { color: 'white', fontSize: 14, fontWeight: '600' },
+  rowSub: { color: COLORS.textSecondary, fontSize: 12, marginTop: 2, lineHeight: 16 },
+  rowAmount: { color: 'white', fontSize: 13, fontWeight: '700' },
   facts: { backgroundColor: `${COLORS.background}CC`, borderRadius: 10, padding: 10, gap: 4 },
   fact: { color: 'white', fontSize: 13, fontWeight: '600' },
   factMuted: { color: COLORS.textMuted, fontSize: 12, lineHeight: 17 },
@@ -403,6 +509,13 @@ const styles = StyleSheet.create({
   adviceHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
   adviceTitle: { color: COLORS.primaryLight, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4 },
   adviceText: { color: COLORS.textSubtle, fontSize: 13, lineHeight: 19 },
+  accountant: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 10, borderWidth: 1, padding: 10 },
+  accountantText: { flex: 1, color: 'white', fontSize: 13, fontWeight: '600', lineHeight: 18 },
+  learning: { backgroundColor: COLORS.surface, borderRadius: 14, padding: 12, marginBottom: 10, gap: 6 },
+  learningTitle: { color: COLORS.textSecondary, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4 },
+  learningRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  learningText: { flex: 1, color: COLORS.textMuted, fontSize: 12, lineHeight: 17 },
+  learningName: { color: COLORS.textSecondary, fontWeight: '700' },
   card: { backgroundColor: COLORS.surface, borderRadius: 14, padding: 14 },
   footer: { color: COLORS.textMuted, fontSize: 12, lineHeight: 17, marginTop: 6, textAlign: 'center' },
   primaryButton: { backgroundColor: COLORS.primary, borderRadius: 12, padding: 13, alignItems: 'center', marginTop: 10 },

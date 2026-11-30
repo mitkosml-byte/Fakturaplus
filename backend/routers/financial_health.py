@@ -1,13 +1,15 @@
-"""Финансово здраве: the books checked for what the revenue agency's own
-analysis and the law look at, so a mistake is found here first - each
-check says what it found, the screen says why it matters and what to do.
+"""Финансово здраве: an early warning, as the lights on a car's dashboard -
+it comes on when the financial picture starts to stray from ordinary
+business logic, and says to look at it in time: a mistake, an omission, a
+rule not understood. A colour is never a finding of a breach, and nothing
+here says how to make a figure look different: each warning says what it
+means, what may cause it and what to check - and, from the orange level,
+to go over it with the accountant.
 
-Read only from what is on record: the till's turnover and its card part,
-the purchase invoices and how they were paid, the invoices issued and what
-customers paid. The turnover outside the till (pocket_money, "Бакшиш") is
-never read here - not as an input and not as a target: these checks are
-about the books being right, not about what is kept out of them.
+Two kinds of indicators, each with a score of 0-100 and one of five levels
+(services/risk_score):
 
+The checks of the records against what the law asks:
 - card_over_till: a day (or a location's part of it) whose card payments
   are more than the till's turnover. Every card payment needs a receipt,
   so it is a typo or card payments without one.
@@ -22,9 +24,25 @@ about the books being right, not about what is kept out of them.
   taken in cash - the bill's total counts, so one paid in parts too
   (ЗОПБ чл. 3) - and one supplier paid in cash past the limit on a single
   day across several invoices.
+- cash_near_limit: cash payments to suppliers just under that limit, again
+  and again - they can read as one payment split up.
 - supplier_eik: purchase invoices whose supplier's ЕИК is missing or fails
   its check digit - the VAT credit and the expense need the supplier named
   exactly.
+
+The figures against the business's own history (30-day periods: the last
+three against the year before them):
+- purchases_to_sales: purchases without VAT against sales without VAT (the
+  till and the invoices issued) - the food cost of a restaurant, the cost
+  of goods of a shop; and purchases above sales for months on end.
+- card_share: the card part of the till's turnover.
+- tips_share: the tips entered beside the till, as a share of all the
+  takings. Voluntary tips are the staff's money, not the business's sales:
+  a share far from what tips usually are - or from the business's own -
+  for months on end can leave the takings, the costs and the whole picture
+  out of step, and the warning says so and to go over how they are
+  recorded with the accountant. It is never a target and never a range to
+  keep to - only shown to whoever may see the tips.
 """
 import re
 from collections import defaultdict
@@ -32,6 +50,8 @@ from collections import defaultdict
 from fastapi import APIRouter
 from server import *
 import server
+from services import revenue_vat
+from services import risk_score as risk
 
 router = APIRouter(prefix="/api")
 
@@ -51,19 +71,54 @@ CARD_DAYS_CRITICAL = 3
 
 STATUS_ORDER = {"ok": 0, "warning": 1, "critical": 2}
 
+# The figures against the business's own history: periods of 30 days, the
+# last three (90 days) against the twelve before them.
+PERIOD_DAYS = 30
+RECENT_PERIODS = 3
+HISTORY_PERIODS = 12
+# A till period with fewer days entered says too little to judge.
+MIN_PERIOD_DAYS = 8
+# Voluntary tips are a small part of the takings - a tip is rarely more than
+# a tenth of a bill, and not every bill gets one: past TIPS_USUAL the share
+# starts to be unusual for tips, by TIPS_FAR it is far from what tips are.
+# A judgement of plausibility for the warning, never a target to keep to.
+TIPS_USUAL = 0.08
+TIPS_FAR = 0.30
+# A move away from the business's own share of tips alone is a hint - an
+# entry habit changed, say - worth at most a review; the levels above it
+# are for a share far from what tips are.
+TIPS_OWN_HISTORY_CAP = 55.0
+# The card share is an indirect sign - customers' habits change too: at
+# most the orange level.
+CARD_SHARE_CAP = 75.0
+# Cash payments this close under the limit, more than once in half a year.
+NEAR_LIMIT_SHARE = 0.8
+NEAR_LIMIT_DAYS = 180
+
 # A purchase invoice paid in cash, on the spot or in a payment. Every
 # condition here goes beside the company's scope with "$and": the scope is
 # an "$or" itself, and one merged into the same dict would replace it -
 # and read every company's records.
 PAID_IN_CASH: Dict[str, Any] = {"$or": [{"payment_method": "cash"}, {"payments.method": "cash"}]}
 
-# The checks' names in the Home signal.
+# The indicators' names in the Home signal.
 CHECK_NAMES = {
     "card_over_till": ("плащания с карта над касата", "card payments above the till"),
     "cash_below_zero": ("касата под нулата", "the cash book below zero"),
     "cash_over_limit": ("плащане в брой над лимита", "a cash payment over the limit"),
+    "cash_near_limit": ("плащания в брой малко под лимита", "cash payments just under the limit"),
     "supplier_eik": ("ЕИК на доставчици", "suppliers' company IDs"),
+    "purchases_to_sales": ("покупки спрямо продажбите", "purchases against sales"),
+    "card_share": ("дял на плащанията с карта", "the share of card payments"),
+    "tips_share": ("дял на бакшиша", "the share of tips"),
 }
+LEVEL_NAMES = (
+    ("Нормален риск", "Normal risk"),
+    ("Повишено внимание", "Heightened attention"),
+    ("Препоръчителен преглед", "A review recommended"),
+    ("Висок риск от счетоводна грешка", "High risk of an accounting mistake"),
+    ("Критично отклонение", "A critical deviation"),
+)
 
 
 def _worst(statuses) -> str:
@@ -309,27 +364,233 @@ async def _supplier_eik(scope: dict, since: date) -> dict:
             "count": sum(group["count"] for group in items), "items": items[:MAX_ITEMS]}
 
 
+def _check_score(check: dict) -> float:
+    """A check of the records on the 0-100 scale: a slip is worth a
+    review, a pattern or a breach of a rule a check with the accountant."""
+    key, status, count = check["key"], check["status"], int(check.get("count") or 0)
+    if status == "ok":
+        return 0.0
+    if key == "card_over_till":
+        return 45.0 if count == 1 else 58.0 if count == 2 else min(100.0, 80.0 + 4 * (count - CARD_DAYS_CRITICAL))
+    if key == "cash_below_zero":
+        return 85.0 if status == "critical" else 55.0
+    if key == "cash_over_limit":
+        return 85.0 if status == "critical" else 55.0
+    if key == "supplier_eik":
+        return 25.0 if count == 1 else 35.0 if count <= 3 else 45.0
+    return 50.0
+
+
+def _scored(check: dict) -> dict:
+    score = _check_score(check)
+    return {**check, "kind": "check", "score": round(score), "level": risk.level_of(score)}
+
+
+def _periods(today: date) -> List[Tuple[date, date]]:
+    """The 30-day periods back from today, newest first."""
+    periods = []
+    end = today
+    for _ in range(RECENT_PERIODS + HISTORY_PERIODS):
+        start = end - timedelta(days=PERIOD_DAYS - 1)
+        periods.append((start, end))
+        end = start - timedelta(days=1)
+    return periods
+
+
+async def _series(scope: dict, periods: List[Tuple[date, date]], purchases: bool) -> List[dict]:
+    """Each period's figures: the till's turnover (with and without VAT),
+    its card part, the tips beside it, the days entered - and, when asked,
+    the purchases and the invoices issued, without VAT."""
+    first, last = periods[-1][0], periods[0][1]
+    buckets = [{"fiscal": 0.0, "fiscal_net": 0.0, "card": 0.0, "tips": 0.0, "days": 0,
+                "purchases": 0.0, "issued": 0.0} for _ in periods]
+
+    def bucket(on: Optional[date]) -> Optional[dict]:
+        if on is None or on < first or on > last:
+            return None
+        return buckets[(last - on).days // PERIOD_DAYS]
+
+    days = await server.db.daily_revenue.find(
+        {"$and": [scope, {"date": {"$gte": first.isoformat(), "$lte": last.isoformat()}}]},
+        {"_id": 0, "date": 1, "fiscal_revenue": 1, "card_revenue": 1, "pocket_money": 1,
+         "vat_rate_percent": 1, "vat_groups": 1},
+    ).to_list(ALL_ROWS)
+    for day in days:
+        held = bucket(business_day(day.get("date")))
+        if held is None:
+            continue
+        fiscal = float(day.get("fiscal_revenue") or 0)
+        tips = float(day.get("pocket_money") or 0)
+        held["fiscal"] += fiscal
+        held["fiscal_net"] += fiscal - revenue_vat.vat_in(day)
+        held["card"] += float(day.get("card_revenue") or 0)
+        held["tips"] += tips
+        if fiscal > 0 or tips > 0:
+            held["days"] += 1
+    if purchases:
+        # Fixed assets are not the period's purchases; a credit note's
+        # negative amounts take its invoice's off.
+        invoices = await server.db.invoices.find(
+            {"$and": [scope, NOT_AN_ASSET, {"date": {"$gte": day_start_utc(first)}}]},
+            {"_id": 0, "date": 1, "amount_without_vat": 1, "total_amount": 1, "vat_amount": 1},
+        ).to_list(ALL_ROWS)
+        for invoice in invoices:
+            held = bucket(business_day(invoice.get("date")))
+            if held is not None:
+                held["purchases"] += invoice_net(invoice)
+        documents = await server.db.billing_documents.find(
+            {"$and": [scope, ISSUED_INVOICE_REVENUE, {"issue_date": {"$gte": first.isoformat()}}]},
+            {"_id": 0, "issue_date": 1, "amount_without_vat": 1},
+        ).to_list(ALL_ROWS)
+        for document in documents:
+            held = bucket(business_day(document.get("issue_date")))
+            if held is not None:
+                held["issued"] += float(document.get("amount_without_vat") or 0)
+    return buckets
+
+
+def _ratio(top: float, bottom: float) -> Optional[float]:
+    return top / bottom if bottom > 0 else None
+
+
+def _trend(key: str, recent: List[Optional[float]], history: List[Optional[float]], value: Optional[float],
+           min_spread: float, one_sided: bool = False) -> Optional[dict]:
+    """A figure of the last 90 days against the business's own normal of
+    the year before: how far it strays and for how long. None with nothing
+    recent to judge; "learning" while the history is too short."""
+    known = [share for share in recent if share is not None]
+    if value is None or not known:
+        return None
+    normal = risk.baseline([share for share in history if share is not None], min_spread=min_spread)
+    if normal is None:
+        return {"key": key, "kind": "trend", "learning": True,
+                "periods": sum(1 for share in history if share is not None), "needed": risk.MIN_HISTORY}
+    scores = []
+    for share in known:
+        z = risk.deviation(share, normal)
+        scores.append(0.0 if one_sided and z < 0 else risk.deviation_score(z))
+    score = risk.lasting(scores)
+    return {
+        "key": key, "kind": "trend", "score": round(score), "level": risk.level_of(score),
+        "value": round(value, 4), "usual": round(normal["median"], 4),
+        "direction": "up" if value >= normal["median"] else "down",
+        "recent": [round(share, 4) if share is not None else None for share in recent],
+    }
+
+
+def _purchases_to_sales(series: List[dict]) -> Optional[dict]:
+    recent, history = series[:RECENT_PERIODS], series[RECENT_PERIODS:]
+    ratio_of = lambda part: _ratio(part["purchases"], part["fiscal_net"] + part["issued"])  # noqa: E731
+    value = _ratio(sum(p["purchases"] for p in recent), sum(p["fiscal_net"] + p["issued"] for p in recent))
+    found = _trend("purchases_to_sales", [ratio_of(p) for p in recent], [ratio_of(p) for p in history],
+                   value, min_spread=0.03)
+    if found and not found.get("learning"):
+        # Buying more than is sold, for two of the last three periods, is out
+        # of step whatever the business's history.
+        above = sum(1 for share in found["recent"] if share is not None and share > 1.0)
+        if above >= 2 and found["score"] < 65:
+            found.update(score=65, level=risk.level_of(65))
+        found["above_sales"] = above
+    return found
+
+
+def _card_share(series: List[dict]) -> Optional[dict]:
+    recent, history = series[:RECENT_PERIODS], series[RECENT_PERIODS:]
+    share_of = lambda part: _ratio(part["card"], part["fiscal"]) if part["days"] >= MIN_PERIOD_DAYS else None  # noqa: E731
+    value = _ratio(sum(p["card"] for p in recent), sum(p["fiscal"] for p in recent))
+    found = _trend("card_share", [share_of(p) for p in recent], [share_of(p) for p in history], value, min_spread=0.03)
+    if found and not found.get("learning") and found["score"] > CARD_SHARE_CAP:
+        found.update(score=round(CARD_SHARE_CAP), level=risk.level_of(CARD_SHARE_CAP))
+    return found
+
+
+def _tips_plausibility(share: float) -> float:
+    return risk.clamp((share - TIPS_USUAL) / (TIPS_FAR - TIPS_USUAL) * 100)
+
+
+def _tips_share(series: List[dict]) -> Optional[dict]:
+    """The tips against all the takings: far from what tips usually are, or
+    from the business's own share, for months on end."""
+    recent, history = series[:RECENT_PERIODS], series[RECENT_PERIODS:]
+    if not any(part["tips"] > 0 for part in recent):
+        return None
+    share_of = lambda part: (  # noqa: E731
+        _ratio(part["tips"], part["fiscal"] + part["tips"]) if part["days"] >= MIN_PERIOD_DAYS else None
+    )
+    value = _ratio(sum(p["tips"] for p in recent), sum(p["fiscal"] + p["tips"] for p in recent))
+    shares = [share_of(p) for p in recent]
+    known = [share for share in shares if share is not None]
+    if value is None or not known:
+        return None
+    plausible = risk.lasting([_tips_plausibility(share) for share in known])
+    own = _trend("tips_share", shares, [share_of(p) for p in history], value, min_spread=0.01, one_sided=True)
+    usual = None
+    score = plausible
+    if own and not own.get("learning"):
+        score = max(score, min(own["score"], TIPS_OWN_HISTORY_CAP))
+        usual = own["usual"]
+    return {
+        "key": "tips_share", "kind": "trend", "score": round(score), "level": risk.level_of(score),
+        "value": round(value, 4), "usual": usual, "direction": "up",
+        "recent": [round(share, 4) if share is not None else None for share in shares],
+    }
+
+
+async def _cash_near_limit(scope: dict, today: date) -> dict:
+    since = today - timedelta(days=NEAR_LIMIT_DAYS)
+    floor = round(CASH_PAYMENT_LIMIT * NEAR_LIMIT_SHARE, 2)
+    invoices = await server.db.invoices.find(
+        {"$and": [scope, NOT_A_CREDIT_NOTE, PAID_IN_CASH, {"date": {"$gte": day_start_utc(since)}}]},
+        {"_id": 0, "id": 1, "date": 1, "supplier": 1, "invoice_number": 1, "total_amount": 1,
+         "payment_method": 1, "paid_amount": 1, "payments": 1},
+    ).to_list(ALL_ROWS)
+    items = []
+    for invoice in invoices:
+        for on, amount in _cash_payments(invoice):
+            if floor <= amount < CASH_PAYMENT_LIMIT - 0.005:
+                items.append({"id": invoice.get("id"), "date": on.isoformat(), "party": invoice.get("supplier") or "",
+                              "number": invoice.get("invoice_number"), "cash": _money(amount)})
+    items.sort(key=lambda item: item["date"], reverse=True)
+    count = len(items)
+    score = 0.0 if count < 2 else 45.0 if count == 2 else 55.0 if count == 3 else 70.0
+    return {"key": "cash_near_limit", "kind": "check", "status": "ok" if count < 2 else "warning",
+            "score": round(score), "level": risk.level_of(score), "count": count, "items": items[:MAX_ITEMS],
+            "from": floor, "limit": CASH_PAYMENT_LIMIT}
+
+
 async def financial_health_for(company_id: Optional[str], scope: dict, user: User) -> dict:
-    """The checks this viewer's rights reach - each needs the figures it is
-    read from (the till, the purchases, the invoices issued)."""
+    """The indicators this viewer's rights reach - each needs the figures it
+    is read from (the till, the purchases, the invoices issued, the tips) -
+    and the picture's score from them."""
     granted = set(user.permissions or [])
     visibility = get_financial_visibility(user)
     today = today_local()
     since = today - timedelta(days=WINDOW_DAYS)
-    checks: List[dict] = []
+    indicators: List[dict] = []
     if "add_revenue" in granted or visibility["statistics"]:
-        checks.append(await _card_over_till(scope, since))
+        indicators.append(_scored(await _card_over_till(scope, since)))
     if company_id and visibility["statistics"]:
         book = await _cash_below_zero(company_id, scope, since, today)
         if book:
-            checks.append(book)
+            indicators.append(_scored(book))
     purchases, sales = "manage_invoices" in granted, "issue_invoices" in granted
     if purchases or sales:
-        checks.append(await _cash_over_limit(scope, since, purchases, sales))
+        indicators.append(_scored(await _cash_over_limit(scope, since, purchases, sales)))
     if purchases:
-        checks.append(await _supplier_eik(scope, since))
+        indicators.append(await _cash_near_limit(scope, today))
+        indicators.append(_scored(await _supplier_eik(scope, since)))
+    if visibility["statistics"]:
+        series = await _series(scope, _periods(today), purchases=True)
+        trends = [_purchases_to_sales(series), _card_share(series)]
+        if visibility["pocket_money"]:
+            trends.append(_tips_share(series))
+        indicators.extend(trend for trend in trends if trend)
+    learning = [indicator for indicator in indicators if indicator.get("learning")]
+    scored = [indicator for indicator in indicators if not indicator.get("learning")]
+    scored.sort(key=lambda indicator: -indicator["score"])
+    score = risk.combine(indicator["score"] for indicator in scored)
     return {
-        "status": _worst(check["status"] for check in checks), "checks": checks,
+        "score": round(score), "level": risk.level_of(score), "indicators": scored, "learning": learning,
         "since": since.isoformat(), "cash_limit": CASH_PAYMENT_LIMIT,
     }
 
@@ -341,23 +602,21 @@ async def get_financial_health(current_user: User = Depends(get_current_user)):
 
 
 async def financial_health_signal(company_id, scope, current_user, visibility) -> Optional[dict]:
-    """On Home while a check has something to fix - it opens the screen."""
+    """On Home from the "review recommended" level up - it opens the screen."""
     if not company_id:
         return None
     health = await financial_health_for(company_id, scope, current_user)
-    problems = [check for check in health["checks"] if check["status"] != "ok"]
-    if not problems:
+    if health["level"] < 2:
         return None
-    critical = health["status"] == "critical"
-    bg = ", ".join(CHECK_NAMES[check["key"]][0] for check in problems)
-    en = ", ".join(CHECK_NAMES[check["key"]][1] for check in problems)
-    fingerprint = "|".join(
-        f"{check['key']}:{check['status']}:{check.get('count')}:{(check.get('lowest') or {}).get('date', '')}"
-        for check in problems
-    )
+    flagged = [indicator for indicator in health["indicators"] if indicator["level"] >= 2]
+    bg = ", ".join(CHECK_NAMES[indicator["key"]][0] for indicator in flagged)
+    en = ", ".join(CHECK_NAMES[indicator["key"]][1] for indicator in flagged)
+    label = LEVEL_NAMES[health["level"]]
+    fingerprint = "|".join(f"{indicator['key']}:{indicator['level']}" for indicator in flagged)
+    high = health["level"] >= 3
     return {
-        "key": "financial_health", "severity": "critical" if critical else "warning",
-        "priority": 86 if critical else 62, "title": tr("Финансово здраве", "Financial health"),
-        "detail": tr(f"За оправяне: {bg}.", f"To fix: {en}."),
+        "key": "financial_health", "severity": "critical" if high else "warning",
+        "priority": 86 if high else 62, "title": tr("Финансово здраве", "Financial health"),
+        "detail": tr(f"{label[0]}: {bg}.", f"{label[1]}: {en}."),
         "route": "/financial-health", "fingerprint": f"financial_health|{fingerprint}",
     }
