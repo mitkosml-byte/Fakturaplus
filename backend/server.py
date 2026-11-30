@@ -7161,6 +7161,9 @@ async def create_indexes():
         await db.bank_inflows.create_index([("company_id", 1), ("id", 1)])
         await db.bank_inflows.create_index([("company_id", 1), ("date", -1)])
         await db.bank_statement_spans.create_index([("company_id", 1)])
+        # Write-offs and stock counts (routers/stock_records).
+        await db.write_offs.create_index([("company_id", 1), ("date", -1)])
+        await db.stock_counts.create_index([("company_id", 1), ("date", -1)])
 
         # The morning push: one state doc per person (when it was last looked at)
         await db.daily_push_state.create_index([("user_id", 1)], unique=True)
@@ -7645,6 +7648,8 @@ from routers import system_status as system_status_router
 app.include_router(system_status_router.router)
 from routers import financial_health as financial_health_router
 app.include_router(financial_health_router.router)
+from routers import stock_records as stock_records_router
+app.include_router(stock_records_router.router)
 
 _cors_origins_env = os.environ.get("CORS_ORIGINS", "")
 if _cors_origins_env:

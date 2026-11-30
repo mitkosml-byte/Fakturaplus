@@ -4504,6 +4504,66 @@ export const translations: Translations = {
   },
   'health.openStatement': { bg: 'Банково извлечение', en: 'Bank statement' },
 
+  'health.writeOffs.title': { bg: 'Брак спрямо покупките', en: 'Write-offs against purchases' },
+  'health.writeOffs.found': {
+    bg: 'Последните 90 дни: брак {amount} · {value} от покупките',
+    en: 'Last 90 days: {amount} written off · {value} of purchases',
+  },
+  'health.writeOffs.why': {
+    bg: 'Бракът е необичайно висок спрямо покупките. Прекомерен брак или брак без протокол трудно се приема при проверка и може да не се признае за разход.',
+    en: 'Write-offs are unusually high against purchases. Too much waste, or waste without a record, is hard to accept in an inspection and may not count as a cost.',
+  },
+  'health.writeOffs.fix': {
+    bg: 'Провери причините: съхранение, срокове, поръчки по-големи от нужното. Всеки брак се документира с протокол, подписан от комисия. Счетоводителят казва кой брак е признат разход.',
+    en: 'Check the causes - storage, dates, orders larger than needed. Every write-off is documented with a record signed by a committee; the accountant tells which counts as a cost.',
+  },
+  'health.stock.title': { bg: 'Наличности спрямо покупките', en: 'Stock against purchases' },
+  'health.stock.found': {
+    bg: 'Инвентаризация от {date}: {months} месеца покупки на склад',
+    en: 'Stock count of {date}: {months} months of purchases on the shelves',
+  },
+  'health.stock.counted': { bg: 'Последна инвентаризация: {date}', en: 'Last stock count: {date}' },
+  'health.stock.stale': { bg: 'Последната инвентаризация е от {date}', en: 'The last stock count is from {date}' },
+  'health.stock.value': { bg: 'Наличност {value} · {counts} инвентаризации досега', en: 'Stock {value} · {counts} counts so far' },
+  'health.stock.why': {
+    bg: 'Наличностите са големи спрямо покупките. Те връзват пари, а при проверка трябва да съвпадат с документите. Инвентаризация обикновено се прави поне веднъж годишно, към края на годината.',
+    en: 'Stock is large against purchases. It ties up money, and in an inspection it has to match the documents. A stock count is usually made at least once a year, at its end.',
+  },
+  'health.stock.fix': {
+    bg: 'Сравни инвентаризацията с покупките и продажбите. Ако стоката не се движи, намали поръчките. Ако разликата е в записите, поправи я със счетоводителя. Ако последната инвентаризация е стара, направи нова.',
+    en: 'Compare the count with the purchases and the sales. If goods do not move, order less. If the difference is in the records, correct it with the accountant. If the last count is old, make a new one.',
+  },
+  'health.openStock': { bg: 'Брак и наличности', en: 'Write-offs and stock' },
+
+  'stock.title': { bg: 'Брак и наличности', en: 'Write-offs and stock' },
+  'stock.menuDesc': { bg: 'Протоколи за брак и инвентаризации', en: 'Write-off records and stock counts' },
+  'stock.tabWriteOffs': { bg: 'Брак', en: 'Write-offs' },
+  'stock.tabCounts': { bg: 'Инвентаризация', en: 'Stock counts' },
+  'stock.intro': {
+    bg: 'Записвай брака и инвентаризациите по доставна цена, без ДДС. „Финансово здраве“ ги сравнява с покупките.',
+    en: 'Record write-offs and stock counts at the purchase price, without VAT. Financial health compares them with the purchases.',
+  },
+  'stock.protocolHint': {
+    bg: 'Бракът се документира с протокол, подписан от комисия. Тук записваш какво пише в него.',
+    en: 'A write-off is documented with a record signed by a committee - here you note what it says.',
+  },
+  'stock.date': { bg: 'Дата', en: 'Date' },
+  'stock.item': { bg: 'Артикул', en: 'Item' },
+  'stock.quantity': { bg: 'Количество', en: 'Quantity' },
+  'stock.unit': { bg: 'Мярка', en: 'Unit' },
+  'stock.value': { bg: 'Стойност по доставна цена, без ДДС', en: 'Value at the purchase price, without VAT' },
+  'stock.stockValue': { bg: 'Стойност на наличността, без ДДС', en: 'Value of the stock, without VAT' },
+  'stock.reason': { bg: 'Причина', en: 'Reason' },
+  'stock.reasonHint': { bg: 'напр. изтекъл срок, развалена, счупена', en: 'e.g. past its date, spoiled, broken' },
+  'stock.note': { bg: 'Бележка (по избор)', en: 'Note (optional)' },
+  'stock.add': { bg: 'Запиши', en: 'Save' },
+  'stock.saved': { bg: 'Записано', en: 'Saved' },
+  'stock.fillWriteOff': { bg: 'Попълни артикул, количество, стойност и причина', en: 'Fill in the item, the quantity, the value and the reason' },
+  'stock.fillCount': { bg: 'Попълни стойността на наличността', en: 'Fill in the value of the stock' },
+  'stock.emptyWriteOffs': { bg: 'Още няма записан брак', en: 'No write-offs recorded yet' },
+  'stock.emptyCounts': { bg: 'Още няма инвентаризации', en: 'No stock counts yet' },
+  'stock.deleteConfirm': { bg: 'Да изтрия ли този запис?', en: 'Delete this record?' },
+
   'health.tips.title': { bg: 'Дял на бакшиша', en: 'Share of tips' },
   'health.tips.found': { bg: 'Последните 90 дни: {value} от всички приходи', en: 'Last 90 days: {value} of all takings' },
   'health.tips.why': {

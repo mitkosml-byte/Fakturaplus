@@ -360,6 +360,19 @@ export default function ProfileScreen() {
               onPress: () => router.push('/financial-health'),
             }]
           : []),
+        // Брак и наличности: write-off records and stock counts - kept by
+        // whoever handles the purchases.
+        ...(hasPermission('manage_invoices')
+          ? [{
+              key: 'stockRecords',
+              title: t('stock.title'),
+              subtitle: t('stock.menuDesc'),
+              icon: 'cube-outline' as const,
+              iconBg: 'rgba(249, 115, 22, 0.15)',
+              iconColor: COLORS.orange,
+              onPress: () => router.push('/stock-records'),
+            }]
+          : []),
         // One central hub for every history/records screen - previously
         // each one only existed scattered under its own Home stat card,
         // modal button, or menu item, with no single place that listed

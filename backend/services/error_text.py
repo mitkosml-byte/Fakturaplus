@@ -81,6 +81,7 @@ EXACT: Dict[str, str] = {
     'За обекта има въведени записи - затворете го вместо да го изтривате': 'This location has records - close it instead of deleting it',
     'Записът вече съществува': 'The record already exists',
     'Записът не е намерен': 'Record not found',
+    'Записът не може да е с бъдеща дата': 'A record cannot be dated in the future',
     'Започнете отначало - кодът изтече': 'Start again - the code has expired',
     'Заявката е твърде голяма за AI услугата.': 'The request is too large for the AI service.',
     'Заявката не е намерена': 'Request not found',

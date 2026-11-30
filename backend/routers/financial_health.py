@@ -53,6 +53,12 @@ three against the year before them):
   by card not documented.
 - bank_unexplained: money that came into the bank without a basis on
   record - no invoice paid by it, no customer's payment.
+- write_offs: the goods written off (Брак и наличности) against the
+  purchases - far from what is usual for waste, or from the business's
+  own share since it started keeping them.
+- stock_level: the stock last counted against what is bought - how many
+  months of purchases sit on the shelves - against the business's earlier
+  counts; and a count more than a year old.
 - tips_share: the tips entered beside the till, as a share of all the
   takings. Voluntary tips are the staff's money, not the business's sales:
   a share far from what tips usually are - or from the business's own -
@@ -140,6 +146,20 @@ CARD_SETTLEMENT = re.compile(
     r"\b(pos|пос|борика|borica|mypos|sumup|viva|paynetics|worldline|stripe|adyen)\b|картов|плащания с карт|card settlement",
     re.IGNORECASE,
 )
+# Write-offs: past WRITE_OFF_USUAL of the purchases the share starts to be
+# unusual for waste, by WRITE_OFF_FAR far from it; against the business's
+# own share alone, at most a review.
+WRITE_OFF_USUAL = 0.08
+WRITE_OFF_FAR = 0.30
+WRITE_OFF_OWN_CAP = 55.0
+# Stock: past STOCK_MONTHS_USUAL months of purchases on the shelves it
+# starts to be a lot, by STOCK_MONTHS_FAR far too much; a count older than
+# STOCK_STALE_DAYS is due again.
+STOCK_MONTHS_USUAL = 4.0
+STOCK_MONTHS_FAR = 10.0
+STOCK_OWN_CAP = 55.0
+STOCK_STALE_DAYS = 400
+STOCK_STALE_SCORE = 25.0
 # Cash payments this close under the limit, more than once in half a year.
 NEAR_LIMIT_SHARE = 0.8
 NEAR_LIMIT_DAYS = 180
@@ -164,6 +184,8 @@ CHECK_NAMES = {
     "profit_change": ("резки промени в печалбата", "sharp changes in profit"),
     "bank_card_vs_till": ("картовите постъпления спрямо касата", "card income at the bank against the till"),
     "bank_unexplained": ("постъпления без основание", "money in without a basis"),
+    "write_offs": ("брак спрямо покупките", "write-offs against purchases"),
+    "stock_level": ("наличности спрямо покупките", "stock against purchases"),
     "material_usage": ("разход на суровини и стоки", "use of materials and goods"),
 }
 LEVEL_NAMES = (
@@ -806,7 +828,8 @@ async def _bank_card_vs_till(company_id: str, scope: dict, periods: List[Tuple[d
     if not rows:
         return None
     score = risk.lasting(scores[:RECENT_PERIODS])
-    flagged = sum(1 for period_score in scores if period_score >= risk.LEVEL_FLOORS[1])
+    # The periods out of step - none while the whole is within the normal.
+    flagged = sum(1 for period_score in scores if period_score >= risk.LEVEL_FLOORS[1]) if score >= risk.LEVEL_FLOORS[1] else 0
     return {"key": "bank_card_vs_till", "kind": "check", "status": "ok" if not flagged else "warning",
             "score": round(score), "level": risk.level_of(score), "count": flagged, "items": rows}
 
@@ -862,6 +885,79 @@ async def _bank_unexplained(company_id: str, scope: dict, today: date) -> Option
         "items": [{"date": m.get("date"), "amount": _money(m.get("amount")), "counterparty": m.get("counterparty") or "",
                    "description": m.get("description") or ""} for m in loose[:BANK_SHOWN]],
     }
+
+
+async def _write_offs(scope: dict, periods: List[Tuple[date, date]], series: List[dict]) -> Optional[dict]:
+    """The write-offs against the purchases: far from what is usual for
+    waste, or from the business's own share since it started keeping them."""
+    first, last = periods[-1][0], periods[0][1]
+    kept = await server.db.write_offs.find(scope, {"_id": 0, "date": 1, "value": 1}).sort("date", 1).to_list(ALL_ROWS)
+    if not kept:
+        return None
+    started = business_day(kept[0].get("date"))
+    written = [0.0] * len(periods)
+    for row in kept:
+        on = business_day(row.get("date"))
+        if on and first <= on <= last:
+            written[(last - on).days // PERIOD_DAYS] += float(row.get("value") or 0)
+    purchases = [part["purchases"] for part in series]
+    shares = [_ratio(written[i], purchases[i]) for i in range(len(periods))]
+    recent = shares[:RECENT_PERIODS]
+    known = [share for share in recent if share is not None]
+    value = _ratio(sum(written[:RECENT_PERIODS]), sum(purchases[:RECENT_PERIODS]))
+    if value is None or not known:
+        return None
+    score = risk.lasting([risk.clamp((share - WRITE_OFF_USUAL) / (WRITE_OFF_FAR - WRITE_OFF_USUAL) * 100) for share in known])
+    # The business's own share, only from when it started keeping them.
+    kept_since = [shares[i] for i in range(RECENT_PERIODS, len(periods)) if started and periods[i][0] >= started]
+    normal = risk.baseline([share for share in kept_since if share is not None], min_spread=0.01)
+    usual = None
+    if normal:
+        own = risk.lasting([risk.deviation_score(z) if z > 0 else 0.0 for z in (risk.deviation(s, normal) for s in known)])
+        score = max(score, min(own, WRITE_OFF_OWN_CAP))
+        usual = round(normal["median"], 4)
+    return {"key": "write_offs", "kind": "trend", "score": round(score), "level": risk.level_of(score),
+            "value": round(value, 4), "usual": usual, "direction": "up",
+            "recent": [round(share, 4) if share is not None else None for share in recent],
+            "amount": _money(sum(written[:RECENT_PERIODS]))}
+
+
+async def _purchases_before(scope: dict, day: date) -> float:
+    """The purchases without VAT of the 90 days to a day."""
+    invoices = await server.db.invoices.find(
+        {"$and": [scope, NOT_AN_ASSET, {"date": {"$gte": day_start_utc(day - timedelta(days=89)), "$lte": day_start_utc(day)}}]},
+        {"_id": 0, "amount_without_vat": 1, "total_amount": 1, "vat_amount": 1},
+    ).to_list(ALL_ROWS)
+    return sum(invoice_net(invoice) for invoice in invoices)
+
+
+async def _stock_level(scope: dict, today: date) -> Optional[dict]:
+    """The stock last counted, as months of purchases on the shelves -
+    against the business's earlier counts - and a count long ago."""
+    counts = await server.db.stock_counts.find(scope, {"_id": 0, "date": 1, "value": 1}).sort("date", 1).to_list(ALL_ROWS)
+    if not counts:
+        return None
+    months: List[Optional[float]] = []
+    for count in counts:
+        on = business_day(count.get("date"))
+        bought = await _purchases_before(scope, on) if on else 0.0
+        months.append(float(count.get("value") or 0) / (bought / 3) if bought > 0 else None)
+    latest, latest_months = counts[-1], months[-1]
+    latest_day = business_day(latest.get("date"))
+    stale = bool(latest_day and (today - latest_day).days > STOCK_STALE_DAYS)
+    score = STOCK_STALE_SCORE if stale else 0.0
+    usual = None
+    if latest_months is not None:
+        score = max(score, risk.clamp((latest_months - STOCK_MONTHS_USUAL) / (STOCK_MONTHS_FAR - STOCK_MONTHS_USUAL) * 100))
+        normal = risk.baseline([m for m in months[:-1] if m is not None], min_spread=0.25)
+        if normal:
+            z = risk.deviation(latest_months, normal)
+            score = max(score, min(risk.deviation_score(z) if z > 0 else 0.0, STOCK_OWN_CAP))
+            usual = round(normal["median"], 2)
+    return {"key": "stock_level", "kind": "check", "status": "ok" if score < risk.LEVEL_FLOORS[1] else "warning",
+            "score": round(score), "level": risk.level_of(score), "count": 1 if score >= risk.LEVEL_FLOORS[1] else 0,
+            "months": round(latest_months, 2) if latest_months is not None else None, "usual": usual,
+            "date": latest.get("date"), "value": _money(latest.get("value")), "stale": stale, "counts": len(counts)}
 
 
 async def _cash_near_limit(scope: dict, today: date) -> dict:
@@ -924,6 +1020,9 @@ async def financial_health_for(company_id: Optional[str], scope: dict, user: Use
             if not any(bank) and not await server.db.bank_statement_spans.find_one({"company_id": company_id}):
                 # No statement read yet: say what would let the bank be compared.
                 trends.append({"key": "bank_card_vs_till", "kind": "trend", "learning": True, "needs": "statement"})
+        if purchases:
+            trends.append(await _write_offs(scope, periods, series))
+            trends.append(await _stock_level(scope, today))
         if visibility["pocket_money"]:
             trends.append(_tips_share(series))
         indicators.extend(trend for trend in trends if trend)

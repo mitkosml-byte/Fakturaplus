@@ -76,15 +76,17 @@ def deviation_score(z: float) -> float:
     return clamp((abs(z) - QUIET_Z) / (LOUD_Z - QUIET_Z) * 100)
 
 
-def lasting(scores: Sequence[float], threshold: float = 40.0) -> float:
+def lasting(scores: Sequence[float]) -> float:
     """How much a recent deviation counts by how long it lasts: the last
-    three periods' scores - one of three past the threshold counts for
-    less, two or three in full."""
-    if not scores:
+    three periods' scores - the worst counts in full when another period
+    strays about as far (at least half as much), for less when it stands
+    alone. A steady deviation, however small, is a pattern; one odd month a
+    hint."""
+    worst = max(scores, default=0.0)
+    if worst <= 0:
         return 0.0
-    past = sum(1 for score in scores if score >= threshold)
-    weight = 1.0 if past >= 2 else SINGLE_PERIOD_WEIGHT
-    return clamp(max(scores) * weight)
+    alike = sum(1 for score in scores if score >= worst * 0.5)
+    return clamp(worst * (1.0 if alike >= 2 else SINGLE_PERIOD_WEIGHT))
 
 
 def combine(scores: Iterable[float]) -> float:

@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 import { cookieOnlySession } from '../utils/tokenStorage';
 import { BusinessLocation, ClientErrorReport, SystemStatus, LocationComparison, Deadline, DeadlineInput, PriceList, PriceListEntry, PriceEntryInput, PurchaseItem, SoldItem, PaymentReminders, ReminderStage, RecurringInvoice, RecurringInvoiceInput, BankStatementApply, BankStatementApplyResult, BankStatementPreview, PickedFile, BreakEven, ZReportResult, AccountantPack, BillingOverview, BusinessModules, CashFlow, LoginChallenge, LoginSession, TwoFactorMethod, TwoFactorSetup, TwoFactorStatus, Invoice, DailyRevenue, VatGroupAmount, NonInvoiceExpense, OCRResult, Summary, ChartDataPoint, User, NotificationSettings, Company, Invitation, Employee, EmployeeCreate, PayrollRates, PayrollRateValues, PayrollBreakdown, PayrollEntry, FixedAsset, FixedAssetCreate, AssetCategoriesResponse, AssetsSummary, CompanyMembership, ImportEntity, ImportPreviewResult, ImportCommitResult, CalendarEvent, CalendarEventInput, CollabMember, ConversationSummary, Message, OwnerAction, UserActionResult, PersonalExpense, PersonalWalletEntry, PersonalWalletSummary, PersonalWalletCategory, ClosedDateException, PublicHoliday, HolidayWorkEntry, LeaveEntry, LeaveEntryInput, LeaveBalance, GettingStarted, HomeData, DayCardData, ScanBalance, ScanTransaction, ScanPackage, Customer, Receivable, BillingDocument, BusinessChatResponse, BusinessChatHistoryTurn, ProactiveSignal, WorkShift, WorkShiftCreate, ShiftOccurrence, ScheduleSummary, ShiftAdjustmentCreate, SchedulePaymentCreate, SchedulePayment, BatchPayRequest, BatchPayResultItem, TeamMemberProfile, TeamNote, TeamNoteCreate, TeamNotesResponse, ScheduleLeaveEntry, ReorderPlan,
 WeekdayRevenueStat, WeakDaySuggestion, StaffingEfficiencyStat, StaffingRebalanceSuggestion, InvoiceItemUpdate, InvoiceItemCreate,
-PayrollImportPreviewResponse, PayrollImportCommitEntry, PayrollImportCommitResult, ItemPriceHint, ProactiveSignalAction, ItemOtherSize, RelatedItems, InvoiceDraftCheck, RoiAnalysisDetail, RoiAdviceResponse, LinkableInvoice, BillingDocumentType, RecurringOverview, RecurringExpense, RecurringExpenseInput, RecurringOccurrence, CustomerInput, CustomerCard, FinancialHealth } from '../types';
+PayrollImportPreviewResponse, PayrollImportCommitEntry, PayrollImportCommitResult, ItemPriceHint, ProactiveSignalAction, ItemOtherSize, RelatedItems, InvoiceDraftCheck, RoiAnalysisDetail, RoiAdviceResponse, LinkableInvoice, BillingDocumentType, RecurringOverview, RecurringExpense, RecurringExpenseInput, RecurringOccurrence, CustomerInput, CustomerCard, FinancialHealth, WriteOff, StockCount } from '../types';
 import { useLanguageStore } from '../i18n';
 
 const API_URL = process.env.EXPO_PUBLIC_BACKEND_URL || '';
@@ -1328,6 +1328,31 @@ class ApiService {
   // Финансово здраве: the checks this viewer's rights reach.
   async getFinancialHealth(): Promise<FinancialHealth> {
     return this.fetch('/financial-health');
+  }
+
+  // Брак и наличности: write-offs and stock counts.
+  async getWriteOffs(): Promise<WriteOff[]> {
+    return this.fetch('/write-offs');
+  }
+
+  async createWriteOff(record: { date: string; item_name: string; quantity: number; unit: string; value: number; reason: string }): Promise<WriteOff> {
+    return this.fetch('/write-offs', { method: 'POST', body: JSON.stringify(record) });
+  }
+
+  async deleteWriteOff(id: string): Promise<{ message: string }> {
+    return this.fetch(`/write-offs/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
+
+  async getStockCounts(): Promise<StockCount[]> {
+    return this.fetch('/stock-counts');
+  }
+
+  async createStockCount(record: { date: string; value: number; note?: string | null }): Promise<StockCount> {
+    return this.fetch('/stock-counts', { method: 'POST', body: JSON.stringify(record) });
+  }
+
+  async deleteStockCount(id: string): Promise<{ message: string }> {
+    return this.fetch(`/stock-counts/${encodeURIComponent(id)}`, { method: 'DELETE' });
   }
 
   async getItemPriceHistory(itemName: string, supplier?: string): Promise<{

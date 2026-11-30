@@ -1650,6 +1650,27 @@ export interface ZReportItem {
   z_card: number | null;
 }
 
+// Брак и наличности: a write-off as its protocol has it, and a stock count -
+// both valued at the prices the goods were bought for, without VAT.
+export interface WriteOff {
+  id: string;
+  user_id: string;
+  date: string;
+  item_name: string;
+  quantity: number;
+  unit: string;
+  value: number;
+  reason: string;
+}
+
+export interface StockCount {
+  id: string;
+  user_id: string;
+  date: string;
+  value: number;
+  note: string | null;
+}
+
 // A 30-day period's card income at the bank against the till's card part.
 export interface BankCardItem {
   from: string;
@@ -1723,6 +1744,21 @@ export type HealthIndicator =
   | (TrendFigures & { key: 'tips_share' })
   // The profit per 30 days (an amount, not a share).
   | (TrendFigures & { key: 'profit_change' })
+  // The write-offs as a share of the purchases; `amount` of the last 90 days.
+  | (TrendFigures & { key: 'write_offs'; amount: number })
+  | (Scored & {
+      kind: 'check';
+      key: 'stock_level';
+      status: HealthStatus;
+      count: number;
+      // The stock last counted as months of purchases, and the business's usual.
+      months: number | null;
+      usual: number | null;
+      date: string;
+      value: number;
+      stale: boolean;
+      counts: number;
+    })
   | (Scored & { kind: 'check'; key: 'material_usage'; status: HealthStatus; count: number; items: MaterialItem[]; watched: number })
   | (Scored & { kind: 'check'; key: 'bank_card_vs_till'; status: HealthStatus; count: number; items: BankCardItem[] })
   | (Scored & { kind: 'check'; key: 'bank_unexplained'; status: HealthStatus; count: number; total: number; share: number; items: BankLooseItem[] });

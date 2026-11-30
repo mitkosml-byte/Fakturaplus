@@ -275,6 +275,8 @@ def test_the_score_and_its_levels():
     assert risk.combine([]) == 0
     # One deviating period of three counts for less than three.
     assert risk.lasting([100, 0, 0]) < risk.lasting([100, 90, 80])
+    # A steady deviation counts in full, however small.
+    assert risk.lasting([26, 26, 26]) == 26 and risk.lasting([0, 0, 0]) == 0
 
 
 def _signal(company_id, user_id):
@@ -416,3 +418,58 @@ def test_money_in_without_a_basis(client):
     # Read again: the same movements, kept once.
     assert client.post("/api/bank-statement/preview", headers=owner, files=statement).status_code == 200
     assert asyncio.run(server.db.bank_inflows.count_documents({"company_id": company_id})) == 96
+
+
+def test_write_offs_and_stock_counts_are_kept(client):
+    company_id, _, owner = _company()
+    made = client.post("/api/write-offs", headers=owner, json={
+        "date": _ago(2), "item_name": "Мляко прясно", "quantity": 12, "unit": "л", "value": 18.6, "reason": "Изтекъл срок",
+    })
+    assert made.status_code == 200, made.text
+    assert [(w["item_name"], w["value"]) for w in client.get("/api/write-offs", headers=owner).json()] == [("Мляко прясно", 18.6)]
+    counted = client.post("/api/stock-counts", headers=owner, json={"date": _ago(1), "value": 4200, "note": "Края на месеца"})
+    assert counted.status_code == 200, counted.text
+    # Not a day ahead; not for whoever does not handle the purchases.
+    ahead = client.post("/api/stock-counts", headers=owner, json={"date": (today_local() + timedelta(days=1)).isoformat(), "value": 1})
+    assert ahead.status_code == 400
+    _, cashier = _user(company_id, "staff", ["add_revenue"], "Касиер")
+    assert client.get("/api/write-offs", headers=cashier).status_code == 403
+    assert client.delete(f"/api/write-offs/{made.json()['id']}", headers=owner).status_code == 200
+    assert client.get("/api/write-offs", headers=owner).json() == []
+
+
+def _written_off(company_id, owner_id, value_of):
+    """A write-off in each of the last three 30-day periods of `value_of(period)` €."""
+    now = datetime.now(timezone.utc)
+    asyncio.run(server.db.write_offs.insert_many([{
+        "id": uuid.uuid4().hex, "company_id": company_id, "user_id": owner_id, "date": _ago(period * 30 + 5),
+        "item_name": "Зеленчуци", "quantity": 10, "unit": "кг", "value": value_of(period), "reason": "Развалени",
+        "created_at": now,
+    } for period in range(3)]))
+
+
+def test_write_offs_against_purchases(client):
+    company_id, owner_id, owner = _company()
+    _till_days(company_id, owner_id, back_to=150)
+    _monthly_purchases(company_id, owner_id, lambda period: 3000.0)
+    # A fifth of the purchases written off, for three periods.
+    _written_off(company_id, owner_id, lambda period: 600.0)
+    found = _check(_health(client, owner), "write_offs")
+    assert round(found["value"], 2) == 0.2 and found["amount"] == 1800.0
+    assert found["level"] == 2 and found["usual"] is None
+
+
+def test_stock_against_purchases(client):
+    company_id, owner_id, owner = _company()
+    _monthly_purchases(company_id, owner_id, lambda period: 3000.0)
+    # 24 000 € on the shelves against 3 000 € bought a month: 8 months.
+    client.post("/api/stock-counts", headers=owner, json={"date": _ago(0), "value": 24000})
+    found = _check(_health(client, owner), "stock_level")
+    assert found["months"] == 8.0 and found["level"] == 3
+
+
+def test_a_stock_count_long_ago(client):
+    company_id, _, owner = _company()
+    client.post("/api/stock-counts", headers=owner, json={"date": _ago(450), "value": 5000})
+    found = _check(_health(client, owner), "stock_level")
+    assert found["stale"] and found["level"] == 1

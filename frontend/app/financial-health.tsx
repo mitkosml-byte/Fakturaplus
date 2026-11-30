@@ -52,6 +52,8 @@ const ICON: Record<IndicatorKey, IconName> = {
   material_usage: 'basket-outline',
   bank_card_vs_till: 'card-outline',
   bank_unexplained: 'help-circle-outline',
+  write_offs: 'trash-outline',
+  stock_level: 'cube-outline',
 };
 // Each indicator's texts: <prefix>.title and the rest by kind.
 const TEXTS: Record<IndicatorKey, string> = {
@@ -68,6 +70,8 @@ const TEXTS: Record<IndicatorKey, string> = {
   material_usage: 'health.material',
   bank_card_vs_till: 'health.bankCard',
   bank_unexplained: 'health.bankLoose',
+  write_offs: 'health.writeOffs',
+  stock_level: 'health.stock',
 };
 
 // "2026-11-12" as "12.11.2026".
@@ -168,11 +172,22 @@ export default function FinancialHealthScreen() {
           ? t(`${prefix}.ok`)
           : t(`${prefix}.found`).replace('{periods}', plural(item.count, 'health.periodOne', 'health.periodMany'));
       case 'bank_unexplained':
-        return item.status === 'ok'
+        return item.count === 0
           ? t(`${prefix}.ok`)
           : t(`${prefix}.found`)
               .replace('{payments}', plural(item.count, 'health.paymentOne', 'health.paymentMany'))
               .replace('{total}', formatMoney(item.total));
+      case 'write_offs': {
+        const line = t(`${prefix}.found`).replace('{amount}', formatMoney(item.amount)).replace('{value}', percent(item.value));
+        return item.usual != null ? `${line} · ${t('health.purchases.usual').replace('{usual}', percent(item.usual))}` : line;
+      }
+      case 'stock_level': {
+        if (item.months == null) {
+          return t(item.stale ? `${prefix}.stale` : `${prefix}.counted`).replace('{date}', fullDay(item.date));
+        }
+        const line = t(`${prefix}.found`).replace('{date}', fullDay(item.date)).replace('{months}', amount(item.months));
+        return item.usual != null ? `${line} · ${t('health.purchases.usual').replace('{usual}', amount(item.usual))}` : line;
+      }
       case 'profit_change': {
         const line = t(`${prefix}.found`).replace('{value}', formatMoney(item.value));
         return item.usual != null ? `${line} · ${t('health.purchases.usual').replace('{usual}', formatMoney(item.usual))}` : line;
@@ -357,6 +372,28 @@ export default function FinancialHealthScreen() {
             <Text style={styles.rowAmount}>{formatMoney(row.amount)}</Text>
           </View>
         ));
+      case 'write_offs':
+      case 'stock_level':
+        return (
+          <View style={styles.facts}>
+            {item.key === 'write_offs' ? (
+              <Text style={styles.fact}>
+                {t('health.byPeriod').replace('{values}', item.recent.slice().reverse().map(percent).join(' → '))}
+              </Text>
+            ) : (
+              <>
+                <Text style={styles.fact}>
+                  {t('health.stock.value').replace('{value}', formatMoney(item.value)).replace('{counts}', String(item.counts))}
+                </Text>
+                {item.stale && <Text style={styles.factMuted}>{t('health.stock.stale').replace('{date}', fullDay(item.date))}</Text>}
+              </>
+            )}
+            <TouchableOpacity style={styles.linkButton} onPress={() => router.push('/stock-records')} accessibilityRole="button">
+              <Ionicons name="cube-outline" size={16} color={COLORS.primaryLight} />
+              <Text style={styles.linkButtonText}>{t('health.openStock')}</Text>
+            </TouchableOpacity>
+          </View>
+        );
       case 'profit_change':
         return (
           <View style={styles.facts}>
@@ -385,7 +422,7 @@ export default function FinancialHealthScreen() {
     item.kind === 'trend' ||
     (item.key === 'cash_near_limit'
       ? item.count >= 2
-      : item.key === 'material_usage' || item.key === 'bank_card_vs_till' || item.key === 'bank_unexplained'
+      : item.key === 'material_usage' || item.key === 'bank_card_vs_till' || item.key === 'bank_unexplained' || item.key === 'stock_level'
         ? item.count > 0
         : item.status !== 'ok');
 
