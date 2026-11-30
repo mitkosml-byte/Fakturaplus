@@ -4251,6 +4251,12 @@ export const translations: Translations = {
   },
   // Финансово здраве: the books checked for what the revenue agency's
   // analysis and the law look at - why each matters and what to do.
+  // Home in a period that has only just begun and holds nothing yet.
+  'home.newPeriod': {
+    bg: '{period} тепърва започва и още няма записи - затова всичко е на нула. Разходите, разпределени по дни (заплати, наем), вече текат, затова печалбата е леко на минус, докато не въведеш оборот. Нищо не е изчезнало.',
+    en: '{period} has only just begun and holds nothing yet - hence the zeros. The costs spread by day (salaries, rent) are already running, so the profit is a little below zero until takings are entered. Nothing is lost.',
+  },
+  'home.newPeriodBack': { bg: 'Към {period}', en: 'Go to {period}' },
   'health.title': { bg: 'Финансово здраве', en: 'Financial health' },
   'health.menuDesc': { bg: 'Ранно предупреждение за грешки и отклонения', en: 'An early warning of mistakes and deviations' },
   'health.intro': {

@@ -29,7 +29,7 @@ import { useSharedPeriod } from '../../src/utils/sharedPeriod';
 import { ScanCreditsBadge, useDirectionalReveal, CountUp, SkeletonStat, CelebrationGlow, MorningBriefingCard, LockedValue, LocationPicker } from '../../src/components';
 import { useLocationChoice, useLocationsStore } from '../../src/stores/locationsStore';
 import Animated from 'react-native-reanimated';
-import { PeriodState, getPeriodBounds, toApiDate } from '../../src/utils/periodRange';
+import { PeriodState, formatPeriodLabel, getPeriodBounds, toApiDate } from '../../src/utils/periodRange';
 import { COLORS } from '../../src/theme/colors';
 import { restrictedDataNote } from '../../src/utils/visibilityNote';
 import { useRevenueEntry } from '../../src/components/home/useRevenueEntry';
@@ -567,6 +567,30 @@ export default function HomeScreen() {
             <>
             <PeriodNavigator state={periodState} onChange={handlePeriodChange} />
             <PeriodSoFarNote summary={summary} />
+            {/* A period that has only just begun (the 1st of the month just
+                after midnight) holds nothing yet: everything reads 0 and the
+                costs spread by day (salaries, rent) already put the profit
+                below zero - which looks like the data were lost. Said so,
+                with the period before a tap away. */}
+            {summary && periodState.mode !== 'range' && periodState.offset === 0 && summary.invoice_count != null &&
+              summary.invoice_count === 0 && (summary.revenue_day_count ?? -1) === 0 && !(summary.issued_invoice_count ?? 0) && (() => {
+                const previous: PeriodState = { ...periodState, offset: 1 };
+                const label = (state: PeriodState) => formatPeriodLabel(state, getPeriodBounds(state), dateLocale);
+                return (
+                  <View style={styles.newPeriodNote}>
+                    <Ionicons name="calendar-clear-outline" size={18} color={COLORS.primaryLight} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.newPeriodText}>
+                        {t('home.newPeriod').replace('{period}', label(periodState).replace(/^./, (first) => first.toUpperCase()))}
+                      </Text>
+                      <TouchableOpacity onPress={() => handlePeriodChange(previous)} accessibilityRole="button" style={styles.newPeriodButton}>
+                        <Ionicons name="arrow-back" size={14} color={COLORS.primaryLight} />
+                        <Text style={styles.newPeriodButtonText}>{t('home.newPeriodBack').replace('{period}', label(previous))}</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                );
+              })()}
 
             <Animated.View style={periodReveal.style}>
               {/* The main numbers: invoices, the till, the tips, the profit -
@@ -835,6 +859,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   profitNote: { width: '100%', fontSize: 12, color: COLORS.textMuted, lineHeight: 17, marginTop: 8 },
+  newPeriodNote: {
+    flexDirection: 'row',
+    gap: 10,
+    backgroundColor: 'rgba(139, 92, 246, 0.10)',
+    borderColor: 'rgba(139, 92, 246, 0.35)',
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 12,
+  },
+  newPeriodText: { color: COLORS.textSubtle, fontSize: 13, lineHeight: 19 },
+  newPeriodButton: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8, alignSelf: 'flex-start' },
+  newPeriodButtonText: { color: COLORS.primaryLight, fontSize: 13, fontWeight: '700' },
   statsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
