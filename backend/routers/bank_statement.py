@@ -189,6 +189,10 @@ async def preview_bank_statement(request: Request, file: UploadFile = File(...),
     except statements.StatementError as error:
         raise HTTPException(status_code=400, detail=str(error))
     company_id, scope = await get_company_scope(current_user)
+    # The money that came in is kept, to compare with the till and with what
+    # is on record (routers/financial_health).
+    from routers.financial_health import keep_statement_inflows
+    await keep_statement_inflows(company_id, statement.transactions)
     first_day = min(t.date for t in statement.transactions)
     last_day = max(t.date for t in statement.transactions)
     documents = await _documents(scope, current_user, first_day, last_day)

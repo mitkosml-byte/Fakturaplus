@@ -7157,6 +7157,10 @@ async def create_indexes():
         await db.customers.create_index([("company_id", 1), ("name", 1)])
         await db.receivables.create_index([("company_id", 1), ("is_paid", 1), ("due_date", 1)])
         await db.billing_documents.create_index([("company_id", 1), ("created_at", -1)])
+        # The money in from the bank statements read (routers/financial_health).
+        await db.bank_inflows.create_index([("company_id", 1), ("id", 1)])
+        await db.bank_inflows.create_index([("company_id", 1), ("date", -1)])
+        await db.bank_statement_spans.create_index([("company_id", 1)])
 
         # The morning push: one state doc per person (when it was last looked at)
         await db.daily_push_state.create_index([("user_id", 1)], unique=True)

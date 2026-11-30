@@ -366,3 +366,53 @@ def test_the_day_against_its_z_report(client):
     found = _check(_health(client, owner), "z_report_mismatch")
     assert found["level"] == 2
     assert [(i["date"], i["fiscal"], i["z_total"], i["number"]) for i in found["items"]] == [(_ago(3), 450.0, 500.0, "0042")]
+
+
+def _bank_statement(days_back, settled, extra=()):
+    """A bank statement for the last `days_back` days: a card settlement each
+    day of `settled(days ago)` €, and `extra` rows of (days ago, amount,
+    counterparty, description) coming in."""
+    def day(back):
+        return (today_local() - timedelta(days=back)).strftime("%d.%m.%Y")
+
+    rows = ["Дата;Вальор;Сума;Дт/Кт;Наредител/Получател;Основание;Референция"]
+    rows += [f"{day(back)};{day(back)};{settled(back):.2f};Кт;БОРИКА АД;Сетълмент ПОС;POS{back:05d}"
+             for back in range(days_back - 1, -1, -1)]
+    rows += [f"{day(back)};{day(back)};{amount:.2f};Кт;{counterparty};{description};EX{back:05d}"
+             for back, amount, counterparty, description in extra]
+    text = "\r\n".join(rows) + "\r\n"
+    return {"file": ("izvlechenie.csv", text.encode("cp1251"), "text/csv")}
+
+
+def test_card_income_at_the_bank_against_the_till(client):
+    company_id, owner_id, owner = _company()
+    # 300 € by card every third day on the till: 3 000 € a period.
+    _till_days(company_id, owner_id, back_to=150, card=300.0)
+    # The bank brings 100 € a day: the same 3 000 € a period.
+    read = client.post("/api/bank-statement/preview", headers=owner, files=_bank_statement(95, lambda back: 100.0))
+    assert read.status_code == 200, read.text
+    found = _check(_health(client, owner), "bank_card_vs_till")
+    assert found["level"] == 0 and len(found["items"]) == 3
+
+
+def test_more_card_income_at_the_bank_than_on_the_till(client):
+    company_id, owner_id, owner = _company()
+    _till_days(company_id, owner_id, back_to=150, card=300.0)
+    read = client.post("/api/bank-statement/preview", headers=owner, files=_bank_statement(95, lambda back: 150.0))
+    assert read.status_code == 200, read.text
+    found = _check(_health(client, owner), "bank_card_vs_till")
+    assert found["level"] == 4 and round(found["items"][0]["excess"], 2) == 0.5
+
+
+def test_money_in_without_a_basis(client):
+    company_id, owner_id, owner = _company()
+    _till_days(company_id, owner_id, back_to=150, card=300.0)
+    statement = _bank_statement(95, lambda back: 100.0, extra=[(20, 2500.0, "Петров Проба", "превод")])
+    assert client.post("/api/bank-statement/preview", headers=owner, files=statement).status_code == 200
+    found = _check(_health(client, owner), "bank_unexplained")
+    assert [(i["amount"], i["counterparty"]) for i in found["items"]] == [(2500.0, "Петров Проба")]
+    # A fifth of what came in has no basis on record: a review.
+    assert found["level"] == 2 and found["count"] == 1
+    # Read again: the same movements, kept once.
+    assert client.post("/api/bank-statement/preview", headers=owner, files=statement).status_code == 200
+    assert asyncio.run(server.db.bank_inflows.count_documents({"company_id": company_id})) == 96

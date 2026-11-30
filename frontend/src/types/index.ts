@@ -1650,6 +1650,23 @@ export interface ZReportItem {
   z_card: number | null;
 }
 
+// A 30-day period's card income at the bank against the till's card part.
+export interface BankCardItem {
+  from: string;
+  to: string;
+  bank: number;
+  card: number;
+  excess: number;
+}
+
+// Money that came into the bank without a basis on record.
+export interface BankLooseItem {
+  date: string;
+  amount: number;
+  counterparty: string;
+  description: string;
+}
+
 // An item bought more or less than usual per 1 000 € of sales.
 export interface MaterialItem {
   item: string;
@@ -1706,15 +1723,19 @@ export type HealthIndicator =
   | (TrendFigures & { key: 'tips_share' })
   // The profit per 30 days (an amount, not a share).
   | (TrendFigures & { key: 'profit_change' })
-  | (Scored & { kind: 'check'; key: 'material_usage'; status: HealthStatus; count: number; items: MaterialItem[]; watched: number });
+  | (Scored & { kind: 'check'; key: 'material_usage'; status: HealthStatus; count: number; items: MaterialItem[]; watched: number })
+  | (Scored & { kind: 'check'; key: 'bank_card_vs_till'; status: HealthStatus; count: number; items: BankCardItem[] })
+  | (Scored & { kind: 'check'; key: 'bank_unexplained'; status: HealthStatus; count: number; total: number; share: number; items: BankLooseItem[] });
 
 // A figure whose history is still too short to know the business's normal.
 export interface LearningIndicator {
-  key: 'purchases_to_sales' | 'card_share' | 'tips_share' | 'profit_change' | 'material_usage';
+  key: 'purchases_to_sales' | 'card_share' | 'tips_share' | 'profit_change' | 'material_usage' | 'bank_card_vs_till';
   kind: 'trend';
   learning: true;
-  periods: number;
-  needed: number;
+  // What it waits for: a longer history, or a bank statement read.
+  periods?: number;
+  needed?: number;
+  needs?: 'statement';
 }
 
 export interface FinancialHealth {

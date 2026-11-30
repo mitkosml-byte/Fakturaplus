@@ -46,6 +46,13 @@ three against the year before them):
   per 1 000 € of sales - the 90 days against the business's own 90-day
   rates of the year before; a single item straying is a hint, several the
   same way a pattern.
+- bank_card_vs_till: the card payments that came into the bank (read from
+  the statements imported, by their description) against the till's card
+  part, for the 30-day periods the statements cover whole - more in the
+  bank than on the till is card payments without a receipt, or tips paid
+  by card not documented.
+- bank_unexplained: money that came into the bank without a basis on
+  record - no invoice paid by it, no customer's payment.
 - tips_share: the tips entered beside the till, as a share of all the
   takings. Voluntary tips are the staff's money, not the business's sales:
   a share far from what tips usually are - or from the business's own -
@@ -114,6 +121,25 @@ MATERIAL_ITEM_CAP = 55.0
 MATERIAL_MANY = 3
 MATERIAL_MANY_CAP = 70.0
 MATERIAL_SHOWN = 8
+# The bank: a card payment's money comes a day or two after the sale; what
+# the bank brings past the till's card part by up to BANK_EXCESS_FROM is
+# fees and timing, by BANK_EXCESS_FAR far out of step.
+SETTLEMENT_LAG_DAYS = 2
+BANK_EXCESS_FROM = 0.03
+BANK_EXCESS_FAR = 0.30
+# Money without a basis on record, by its share of all that came in:
+# from BANK_LOOSE_FROM a review; never more than BANK_LOOSE_CAP - a loan or
+# an owner's money is no mistake, only one to document.
+BANK_LOOSE_DAYS = 180
+BANK_LOOSE_FROM = 0.05
+BANK_LOOSE_FAR = 0.40
+BANK_LOOSE_CAP = 60.0
+BANK_SHOWN = 10
+# A card payment's settlement, by what the bank writes beside it.
+CARD_SETTLEMENT = re.compile(
+    r"\b(pos|пос|борика|borica|mypos|sumup|viva|paynetics|worldline|stripe|adyen)\b|картов|плащания с карт|card settlement",
+    re.IGNORECASE,
+)
 # Cash payments this close under the limit, more than once in half a year.
 NEAR_LIMIT_SHARE = 0.8
 NEAR_LIMIT_DAYS = 180
@@ -136,6 +162,8 @@ CHECK_NAMES = {
     "card_share": ("дял на плащанията с карта", "the share of card payments"),
     "tips_share": ("дял на бакшиша", "the share of tips"),
     "profit_change": ("резки промени в печалбата", "sharp changes in profit"),
+    "bank_card_vs_till": ("картовите постъпления спрямо касата", "card income at the bank against the till"),
+    "bank_unexplained": ("постъпления без основание", "money in without a basis"),
     "material_usage": ("разход на суровини и стоки", "use of materials and goods"),
 }
 LEVEL_NAMES = (
@@ -702,6 +730,140 @@ async def _material_usage(company_id: str, periods: List[Tuple[date, date]], ser
             "items": strays[:MATERIAL_SHOWN], "watched": min(len(regular), MATERIAL_ITEMS)}
 
 
+def is_card_settlement(counterparty: str, description: str) -> bool:
+    return bool(CARD_SETTLEMENT.search(f"{counterparty} {description}"))
+
+
+async def keep_statement_inflows(company_id: Optional[str], transactions: Sequence[Any]) -> None:
+    """The money that came in on a statement read - each movement once,
+    however often its statement is read - and the days it covers: what the
+    bank brought is compared with the till and with what is on record."""
+    if not company_id or not transactions:
+        return
+    now = datetime.now(timezone.utc)
+    for movement in transactions:
+        if movement.amount <= 0 or not movement.id:
+            continue
+        await server.db.bank_inflows.update_one({"company_id": company_id, "id": movement.id}, {"$set": {
+            "date": movement.date, "amount": round(float(movement.amount), 2), "counterparty": movement.counterparty or "",
+            "description": movement.description or "", "reference": movement.reference or "",
+            "card": is_card_settlement(movement.counterparty or "", movement.description or ""), "imported_at": now,
+        }}, upsert=True)
+    first, last = min(t.date for t in transactions), max(t.date for t in transactions)
+    await server.db.bank_statement_spans.update_one(
+        {"company_id": company_id, "from": first, "to": last}, {"$set": {"imported_at": now}}, upsert=True,
+    )
+
+
+async def _covered_days(company_id: str) -> List[Tuple[date, date]]:
+    """The days the statements read cover, merged."""
+    spans = await server.db.bank_statement_spans.find({"company_id": company_id}, {"_id": 0, "from": 1, "to": 1}).to_list(ALL_ROWS)
+    ranges = sorted((business_day(span.get("from")), business_day(span.get("to"))) for span in spans)
+    merged: List[Tuple[date, date]] = []
+    for start, end in ranges:
+        if start is None or end is None:
+            continue
+        if merged and start <= merged[-1][1] + timedelta(days=1):
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+    return merged
+
+
+def _whole(covered: List[Tuple[date, date]], start: date, end: date) -> bool:
+    return any(first <= start and end <= last for first, last in covered)
+
+
+async def _bank_card_vs_till(company_id: str, scope: dict, periods: List[Tuple[date, date]]) -> Optional[dict]:
+    """The card payments the bank brought against the till's card part - a
+    day or two earlier - for each period the statements cover whole."""
+    covered = await _covered_days(company_id)
+    whole = [(start, end) for start, end in periods if _whole(covered, start, end)]
+    if not whole:
+        return None
+    first, last = whole[-1][0], whole[0][1]
+    inflows = await server.db.bank_inflows.find(
+        {"company_id": company_id, "card": True, "date": {"$gte": first.isoformat(), "$lte": last.isoformat()}},
+        {"_id": 0, "date": 1, "amount": 1},
+    ).to_list(ALL_ROWS)
+    lag = timedelta(days=SETTLEMENT_LAG_DAYS)
+    days = await server.db.daily_revenue.find(
+        {"$and": [scope, {"date": {"$gte": (first - lag).isoformat(), "$lte": (last - lag).isoformat()}}]},
+        {"_id": 0, "date": 1, "card_revenue": 1},
+    ).to_list(ALL_ROWS)
+    rows: List[Dict[str, Any]] = []
+    scores: List[float] = []
+    for start, end in whole:
+        settled = sum(float(i.get("amount") or 0) for i in inflows if start.isoformat() <= i["date"] <= end.isoformat())
+        card = sum(float(d.get("card_revenue") or 0) for d in days
+                   if (start - lag).isoformat() <= d["date"] <= (end - lag).isoformat())
+        if settled <= 0 and card <= 0:
+            continue
+        excess = settled / card - 1 if card > 0 else 1.0
+        rows.append({"from": start.isoformat(), "to": end.isoformat(), "bank": _money(settled), "card": _money(card),
+                     "excess": round(excess, 4)})
+        scores.append(risk.clamp((excess - BANK_EXCESS_FROM) / (BANK_EXCESS_FAR - BANK_EXCESS_FROM) * 100))
+    if not rows:
+        return None
+    score = risk.lasting(scores[:RECENT_PERIODS])
+    flagged = sum(1 for period_score in scores if period_score >= risk.LEVEL_FLOORS[1])
+    return {"key": "bank_card_vs_till", "kind": "check", "status": "ok" if not flagged else "warning",
+            "score": round(score), "level": risk.level_of(score), "count": flagged, "items": rows}
+
+
+async def _bank_unexplained(company_id: str, scope: dict, today: date) -> Optional[dict]:
+    """Money in the bank without a basis on record: not a card payment, no
+    customer's payment recorded from it or of its amount near its day, no
+    invoice issued and paid by bank for it."""
+    covered = await _covered_days(company_id)
+    if not covered:
+        return None
+    since = (today - timedelta(days=BANK_LOOSE_DAYS)).isoformat()
+    inflows = await server.db.bank_inflows.find(
+        {"company_id": company_id, "date": {"$gte": since}}, {"_id": 0},
+    ).to_list(ALL_ROWS)
+    if not inflows:
+        return None
+    receivables = await server.db.receivables.find(
+        {"$and": [scope, {"payments.0": {"$exists": True}}]}, {"_id": 0, "payments": 1},
+    ).to_list(ALL_ROWS)
+    paid_in = [payment for receivable in receivables for payment in receivable.get("payments") or []
+               if payment.get("method") != "cash"]
+    recorded = {str(payment.get("bank_transaction")) for payment in paid_in if payment.get("bank_transaction")}
+    issued = await server.db.billing_documents.find(
+        {"$and": [scope, ISSUED_INVOICES, {"payment_method": "bank_transfer", "issue_date": {"$gte": since}}]},
+        {"_id": 0, "issue_date": 1, "total_amount": 1},
+    ).to_list(ALL_ROWS)
+
+    def explained(movement: dict) -> bool:
+        if movement.get("card") or movement.get("id") in recorded:
+            return True
+        on = business_day(movement.get("date"))
+        amount = float(movement.get("amount") or 0)
+        for payment in paid_in:
+            paid_on = business_day(payment.get("date"))
+            if paid_on and on and abs((paid_on - on).days) <= 3 and abs(float(payment.get("amount") or 0) - amount) <= 0.01:
+                return True
+        for document in issued:
+            issued_on = business_day(document.get("issue_date"))
+            if issued_on and on and 0 <= (on - issued_on).days <= 60 and abs(float(document.get("total_amount") or 0) - amount) <= 0.01:
+                return True
+        return False
+
+    loose = sorted((m for m in inflows if not explained(m)), key=lambda m: -float(m.get("amount") or 0))
+    total_in = sum(float(m.get("amount") or 0) for m in inflows)
+    loose_sum = sum(float(m.get("amount") or 0) for m in loose)
+    share = loose_sum / total_in if total_in > 0 else 0.0
+    score = min(BANK_LOOSE_CAP, risk.clamp((share - BANK_LOOSE_FROM) / (BANK_LOOSE_FAR - BANK_LOOSE_FROM) * 100))
+    return {
+        "key": "bank_unexplained", "kind": "check", "status": "ok" if score < risk.LEVEL_FLOORS[1] else "warning",
+        "score": round(score), "level": risk.level_of(score), "count": len(loose), "total": _money(loose_sum),
+        "share": round(share, 4),
+        "items": [{"date": m.get("date"), "amount": _money(m.get("amount")), "counterparty": m.get("counterparty") or "",
+                   "description": m.get("description") or ""} for m in loose[:BANK_SHOWN]],
+    }
+
+
 async def _cash_near_limit(scope: dict, today: date) -> dict:
     since = today - timedelta(days=NEAR_LIMIT_DAYS)
     floor = round(CASH_PAYMENT_LIMIT * NEAR_LIMIT_SHARE, 2)
@@ -756,6 +918,12 @@ async def financial_health_for(company_id: Optional[str], scope: dict, user: Use
             trends.append(await _material_usage(company_id, periods, series))
             if visibility["profit"]:
                 trends.append(await _profit_change(company_id, user, periods, series, visibility["payroll"]))
+        if company_id:
+            bank = [await _bank_card_vs_till(company_id, scope, periods), await _bank_unexplained(company_id, scope, today)]
+            trends.extend(bank)
+            if not any(bank) and not await server.db.bank_statement_spans.find_one({"company_id": company_id}):
+                # No statement read yet: say what would let the bank be compared.
+                trends.append({"key": "bank_card_vs_till", "kind": "trend", "learning": True, "needs": "statement"})
         if visibility["pocket_money"]:
             trends.append(_tips_share(series))
         indicators.extend(trend for trend in trends if trend)

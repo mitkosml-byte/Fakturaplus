@@ -4466,6 +4466,44 @@ export const translations: Translations = {
     en: 'If more is bought: check for waste, spoiled goods, shortages, quantities entered wrong or sales not entered. If less: check that every invoice is entered and whether the unit, the supplier or the recipe changed.',
   },
 
+  'health.bankCard.title': { bg: 'Картови постъпления спрямо касата', en: 'Card income at the bank against the till' },
+  'health.bankCard.ok': {
+    bg: 'Картовите постъпления в банката съвпадат с плащанията с карта в касата',
+    en: "The card income at the bank matches the till's card payments",
+  },
+  'health.bankCard.found': {
+    bg: '{periods} с повече картови постъпления в банката, отколкото в касата',
+    en: '{periods} with more card income at the bank than on the till',
+  },
+  'health.bankCard.item': { bg: 'Банка {bank} · каса {card}', en: 'Bank {bank} · till {card}' },
+  'health.bankCard.why': {
+    bg: 'Банката получава парите от всяко плащане с карта. Когато в банката влизат повече картови плащания, отколкото са маркирани в касата, картината показва плащания без касова бележка или бакшиш с карта, който не е документиран.',
+    en: 'The bank receives the money of every card payment. When more card payments come in than were rung up on the till, the picture shows payments without a receipt, or tips by card not documented.',
+  },
+  'health.bankCard.fix': {
+    bg: 'Сравни периода със Z-отчетите и провери дали всички плащания с карта са минали през касата. Ако разликата е бакшиш, платен с карта, говори със счетоводителя как да се документира. Постъпленията се разпознават по описанието в извлечението (ПОС, БОРИКА и подобни).',
+    en: 'Compare the period with the Z reports and check that every card payment went through the till. If the difference is tips paid by card, ask the accountant how to document them. Card income is recognised by the statement\'s description (POS, BORICA and the like).',
+  },
+  'health.periodOne': { bg: '1 период', en: '1 period' },
+  'health.periodMany': { bg: '{count} периода', en: '{count} periods' },
+
+  'health.bankLoose.title': { bg: 'Постъпления без основание', en: 'Money in without a basis' },
+  'health.bankLoose.ok': { bg: 'Постъпленията в банката имат основание в записите', en: 'The money in at the bank has a basis on record' },
+  'health.bankLoose.found': { bg: '{payments} без основание · общо {total}', en: '{payments} without a basis · {total} in all' },
+  'health.bankLoose.why': {
+    bg: 'Всяко постъпление в банката трябва да има основание: продажба с фактура, заем с договор, пари от собственика с документ или връщане от доставчик. Постъпление без основание е първото, за което се пита при проверка.',
+    en: "Every sum that comes into the bank needs a basis: a sale with an invoice, a loan with a contract, the owner's money with a document, a supplier's refund. Money without a basis is the first thing asked about in an inspection.",
+  },
+  'health.bankLoose.fix': {
+    bg: 'Провери какво е всяко постъпление. Ако е продажба, запиши плащането по фактурата. Ако е заем, пари от собственика или връщане, нека счетоводителят го осчетоводи с документ.',
+    en: "Check what each one is. A sale: record the payment against its invoice. A loan, the owner's money or a refund: let the accountant book it with its document.",
+  },
+  'health.learningStatement': {
+    bg: 'Качи банково извлечение, за да се сравнят банката, касата и записите.',
+    en: 'Read a bank statement to compare the bank with the till and the records.',
+  },
+  'health.openStatement': { bg: 'Банково извлечение', en: 'Bank statement' },
+
   'health.tips.title': { bg: 'Дял на бакшиша', en: 'Share of tips' },
   'health.tips.found': { bg: 'Последните 90 дни: {value} от всички приходи', en: 'Last 90 days: {value} of all takings' },
   'health.tips.why': {

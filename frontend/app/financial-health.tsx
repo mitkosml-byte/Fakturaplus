@@ -50,6 +50,8 @@ const ICON: Record<IndicatorKey, IconName> = {
   tips_share: 'heart-outline',
   profit_change: 'stats-chart-outline',
   material_usage: 'basket-outline',
+  bank_card_vs_till: 'card-outline',
+  bank_unexplained: 'help-circle-outline',
 };
 // Each indicator's texts: <prefix>.title and the rest by kind.
 const TEXTS: Record<IndicatorKey, string> = {
@@ -64,6 +66,8 @@ const TEXTS: Record<IndicatorKey, string> = {
   tips_share: 'health.tips',
   profit_change: 'health.profit',
   material_usage: 'health.material',
+  bank_card_vs_till: 'health.bankCard',
+  bank_unexplained: 'health.bankLoose',
 };
 
 // "2026-11-12" as "12.11.2026".
@@ -159,6 +163,16 @@ export default function FinancialHealthScreen() {
         return item.count === 0
           ? t(`${prefix}.ok`)
           : t(`${prefix}.found`).replace('{items}', plural(item.count, 'reorder.itemOne', 'reorder.itemMany'));
+      case 'bank_card_vs_till':
+        return item.count === 0
+          ? t(`${prefix}.ok`)
+          : t(`${prefix}.found`).replace('{periods}', plural(item.count, 'health.periodOne', 'health.periodMany'));
+      case 'bank_unexplained':
+        return item.status === 'ok'
+          ? t(`${prefix}.ok`)
+          : t(`${prefix}.found`)
+              .replace('{payments}', plural(item.count, 'health.paymentOne', 'health.paymentMany'))
+              .replace('{total}', formatMoney(item.total));
       case 'profit_change': {
         const line = t(`${prefix}.found`).replace('{value}', formatMoney(item.value));
         return item.usual != null ? `${line} · ${t('health.purchases.usual').replace('{usual}', formatMoney(item.usual))}` : line;
@@ -321,6 +335,28 @@ export default function FinancialHealthScreen() {
             </View>
           </View>
         ));
+      case 'bank_card_vs_till':
+        return item.items.map((row) => (
+          <View key={row.from} style={styles.row}>
+            <View style={styles.rowText}>
+              <Text style={styles.rowTitle}>{fullDay(row.from)} – {fullDay(row.to)}</Text>
+              <Text style={styles.rowSub}>
+                {t('health.bankCard.item').replace('{bank}', formatMoney(row.bank)).replace('{card}', formatMoney(row.card))}
+              </Text>
+            </View>
+            {row.excess > 0.005 && <Text style={[styles.rowAmount, { color: COLORS.danger }]}>+{percent(row.excess)}</Text>}
+          </View>
+        ));
+      case 'bank_unexplained':
+        return item.items.map((row) => (
+          <View key={`${row.date}-${row.amount}-${row.counterparty}`} style={styles.row}>
+            <View style={styles.rowText}>
+              <Text style={styles.rowTitle} numberOfLines={2}>{row.counterparty || '—'}</Text>
+              <Text style={styles.rowSub} numberOfLines={2}>{fullDay(row.date)}{row.description ? ` · ${row.description}` : ''}</Text>
+            </View>
+            <Text style={styles.rowAmount}>{formatMoney(row.amount)}</Text>
+          </View>
+        ));
       case 'profit_change':
         return (
           <View style={styles.facts}>
@@ -347,7 +383,11 @@ export default function FinancialHealthScreen() {
 
   const hasFound = (item: HealthIndicator) =>
     item.kind === 'trend' ||
-    (item.key === 'cash_near_limit' ? item.count >= 2 : item.key === 'material_usage' ? item.count > 0 : item.status !== 'ok');
+    (item.key === 'cash_near_limit'
+      ? item.count >= 2
+      : item.key === 'material_usage' || item.key === 'bank_card_vs_till' || item.key === 'bank_unexplained'
+        ? item.count > 0
+        : item.status !== 'ok');
 
   const renderIndicator = (item: HealthIndicator) => {
     const color = LEVEL_COLOR[item.level];
@@ -452,10 +492,20 @@ export default function FinancialHealthScreen() {
       {items.map((item) => (
         <View key={item.key} style={styles.learningRow}>
           <Ionicons name={ICON[item.key]} size={16} color={COLORS.textMuted} />
-          <Text style={styles.learningText}>
-            <Text style={styles.learningName}>{t(`${TEXTS[item.key]}.title`)}: </Text>
-            {t('health.learningItem').replace('{months}', String(Math.max(1, item.needed - item.periods)))}
-          </Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.learningText}>
+              <Text style={styles.learningName}>{t(`${TEXTS[item.key]}.title`)}: </Text>
+              {item.needs === 'statement'
+                ? t('health.learningStatement')
+                : t('health.learningItem').replace('{months}', String(Math.max(1, (item.needed ?? 4) - (item.periods ?? 0))))}
+            </Text>
+            {item.needs === 'statement' && (
+              <TouchableOpacity style={styles.linkButton} onPress={() => router.push('/bank-statement')} accessibilityRole="button">
+                <Ionicons name="document-text-outline" size={16} color={COLORS.primaryLight} />
+                <Text style={styles.linkButtonText}>{t('health.openStatement')}</Text>
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
       ))}
     </View>
