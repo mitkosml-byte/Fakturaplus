@@ -19,7 +19,8 @@ import { api } from '../src/services/api';
 import type { FinancialHealth, HealthIndicator, LearningIndicator, RiskLevel } from '../src/types';
 import { useTranslation } from '../src/i18n';
 import { COLORS } from '../src/theme/colors';
-import { formatMoney } from '../src/utils/money';
+import { formatAmount, formatMoney } from '../src/utils/money';
+import { itemTitle } from '../src/utils/priceAlert';
 import { useLocationsStore } from '../src/stores/locationsStore';
 
 const BACKGROUND_IMAGE = 'https://images.unsplash.com/photo-1571161535093-e7642c4bd0c8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjh8MHwxfHNlYXJjaHwzfHxjYWxtJTIwbmF0dXJlJTIwbGFuZHNjYXBlfGVufDB8fHxibHVlfDE3Njk3OTQ3ODF8MA&ixlib=rb-4.1.0&q=85';
@@ -46,6 +47,8 @@ const ICON: Record<IndicatorKey, IconName> = {
   purchases_to_sales: 'cart-outline',
   card_share: 'pie-chart-outline',
   tips_share: 'heart-outline',
+  profit_change: 'stats-chart-outline',
+  material_usage: 'basket-outline',
 };
 // Each indicator's texts: <prefix>.title and the rest by kind.
 const TEXTS: Record<IndicatorKey, string> = {
@@ -57,6 +60,8 @@ const TEXTS: Record<IndicatorKey, string> = {
   purchases_to_sales: 'health.purchases',
   card_share: 'health.cardShare',
   tips_share: 'health.tips',
+  profit_change: 'health.profit',
+  material_usage: 'health.material',
 };
 
 // "2026-11-12" as "12.11.2026".
@@ -111,6 +116,9 @@ export default function FinancialHealthScreen() {
     const text = value.toFixed(value < 10 && Math.round(value * 10) % 10 !== 0 ? 1 : 0);
     return `${language === 'en' ? text : text.replace('.', ',')}%`;
   };
+  // "16", "10,5" - an amount of an item.
+  const amount = (value: number) =>
+    Number.isInteger(value) ? formatAmount(value, 0) : formatAmount(value, 2).replace(/0$/, '');
   const locationName = (id: string | null) => (id ? locations.find((location) => location.id === id)?.name ?? null : null);
   const openDay = (date: string) => router.push(`/(tabs)?revenueDate=${date}`);
   const openInvoice = (id: string | null) => {
@@ -144,6 +152,14 @@ export default function FinancialHealthScreen() {
         return item.status === 'ok'
           ? t(`${prefix}.ok`)
           : t(`${prefix}.found`).replace('{invoices}', plural(item.count, 'itemRank.invoiceOne', 'itemRank.invoiceMany'));
+      case 'material_usage':
+        return item.count === 0
+          ? t(`${prefix}.ok`)
+          : t(`${prefix}.found`).replace('{items}', plural(item.count, 'reorder.itemOne', 'reorder.itemMany'));
+      case 'profit_change': {
+        const line = t(`${prefix}.found`).replace('{value}', formatMoney(item.value));
+        return item.usual != null ? `${line} · ${t('health.purchases.usual').replace('{usual}', formatMoney(item.usual))}` : line;
+      }
       case 'purchases_to_sales':
       case 'card_share':
       case 'tips_share': {
@@ -156,14 +172,14 @@ export default function FinancialHealthScreen() {
   // What it means and what to check - by direction for the figures.
   const meaning = (item: HealthIndicator) => {
     const prefix = TEXTS[item.key];
-    if (item.key === 'purchases_to_sales' || item.key === 'card_share') {
+    if (item.key === 'purchases_to_sales' || item.key === 'card_share' || item.key === 'profit_change') {
       return t(`${prefix}.${item.direction === 'down' ? 'whyDown' : 'whyUp'}`);
     }
     return t(`${prefix}.why`);
   };
   const whatToCheck = (item: HealthIndicator) => {
     const prefix = TEXTS[item.key];
-    if (item.key === 'purchases_to_sales' || item.key === 'card_share') {
+    if (item.key === 'purchases_to_sales' || item.key === 'card_share' || item.key === 'profit_change') {
       return t(`${prefix}.${item.direction === 'down' ? 'fixDown' : 'fixUp'}`);
     }
     return t(`${prefix}.fix`);
@@ -264,6 +280,29 @@ export default function FinancialHealthScreen() {
             <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />
           </TouchableOpacity>
         ));
+      case 'material_usage':
+        return item.items.map((row) => (
+          <View key={`${row.item}-${row.unit}`} style={styles.row}>
+            <Ionicons name={row.direction === 'up' ? 'arrow-up' : 'arrow-down'} size={16} color={LEVEL_COLOR[row.score >= 40 ? 2 : 1]} />
+            <View style={styles.rowText}>
+              <Text style={styles.rowTitle} numberOfLines={2}>{itemTitle(row.item)}</Text>
+              <Text style={styles.rowSub}>
+                {t('health.material.item')
+                  .replace('{recent}', amount(row.recent))
+                  .replace('{unit}', row.unit)
+                  .replace('{usual}', `${amount(row.usual)} ${row.unit}`)}
+              </Text>
+            </View>
+          </View>
+        ));
+      case 'profit_change':
+        return (
+          <View style={styles.facts}>
+            <Text style={styles.fact}>
+              {t('health.byPeriod').replace('{values}', item.recent.slice().reverse().map((v) => (v == null ? '—' : formatMoney(v, 0))).join(' → '))}
+            </Text>
+          </View>
+        );
       case 'purchases_to_sales':
       case 'card_share':
       case 'tips_share':
@@ -281,7 +320,8 @@ export default function FinancialHealthScreen() {
   };
 
   const hasFound = (item: HealthIndicator) =>
-    item.kind === 'trend' || (item.key === 'cash_near_limit' ? item.count >= 2 : item.status !== 'ok');
+    item.kind === 'trend' ||
+    (item.key === 'cash_near_limit' ? item.count >= 2 : item.key === 'material_usage' ? item.count > 0 : item.status !== 'ok');
 
   const renderIndicator = (item: HealthIndicator) => {
     const color = LEVEL_COLOR[item.level];

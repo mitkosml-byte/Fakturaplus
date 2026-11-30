@@ -4414,6 +4414,44 @@ export const translations: Translations = {
     en: 'Check that card payments are entered right - against the Z reports and the POS income at the bank.',
   },
 
+  'health.profit.title': { bg: 'Резки промени в печалбата', en: 'Sharp changes in profit' },
+  'health.profit.found': { bg: 'Последните 90 дни: {value} на 30 дни', en: 'Last 90 days: {value} per 30 days' },
+  'health.profit.whyDown': {
+    bg: 'Печалбата пада рязко спрямо обичайното за фирмата. Често причината е запис, който липсва или е сгрешен, а не реален спад.',
+    en: "Profit is falling sharply against the business's usual. Often the cause is a record missing or wrong rather than a real fall.",
+  },
+  'health.profit.whyUp': {
+    bg: 'Печалбата расте рязко спрямо обичайното за фирмата. Когато ръстът не е обясним, често липсват разходи, например невъведени фактури или заплати.',
+    en: "Profit is rising sharply against the business's usual. When the rise is not explained, costs are often missing - invoices or payroll not entered.",
+  },
+  'health.profit.fixDown': {
+    bg: 'Провери дали всички дни и издадени фактури са въведени, дали няма фактура, въведена два пъти, и дали няма еднократен голям разход. Ако спадът е реален, планирай паричния поток навреме.',
+    en: 'Check that every day and every invoice issued is entered, that no invoice is in twice, and whether there was a one-off large cost. If the fall is real, plan the cash flow in time.',
+  },
+  'health.profit.fixUp': {
+    bg: 'Провери дали всички фактури от доставчици и заплатите са въведени. Ако ръстът е реален, е добре счетоводителят да го види навреме заради данъците.',
+    en: 'Check that every supplier invoice and the payroll are entered. If the rise is real, it is good for the accountant to see it in time, for the taxes.',
+  },
+
+  'health.material.title': { bg: 'Разход на суровини и стоки', en: 'Use of materials and goods' },
+  'health.material.ok': {
+    bg: 'Основните артикули се купуват в обичайното количество спрямо продажбите',
+    en: 'The main items are bought in the usual amounts against sales',
+  },
+  'health.material.found': { bg: '{items} с необичаен разход спрямо продажбите', en: '{items} with unusual use against sales' },
+  'health.material.item': {
+    bg: '{recent} {unit} на 1 000 € продажби · обичайно {usual}',
+    en: '{recent} {unit} per 1,000 € of sales · usually {usual}',
+  },
+  'health.material.why': {
+    bg: 'Количеството, което се купува от тези артикули на всеки 1 000 € продажби, се отклонява от обичайното за фирмата.',
+    en: "The amount of these items bought for every 1,000 € of sales strays from the business's usual.",
+  },
+  'health.material.fix': {
+    bg: 'Ако се купува повече, провери за брак, развалена стока, липси, грешно въведени количества или невъведени продажби. Ако се купува по-малко, провери дали всички фактури са въведени и дали не е сменена мярката, доставчикът или рецептата.',
+    en: 'If more is bought: check for waste, spoiled goods, shortages, quantities entered wrong or sales not entered. If less: check that every invoice is entered and whether the unit, the supplier or the recipe changed.',
+  },
+
   'health.tips.title': { bg: 'Дял на бакшиша', en: 'Share of tips' },
   'health.tips.found': { bg: 'Последните 90 дни: {value} от всички приходи', en: 'Last 90 days: {value} of all takings' },
   'health.tips.why': {

@@ -294,3 +294,55 @@ def test_on_home_while_something_needs_fixing(client):
     signal = _signal(company_id, owner_id)
     assert signal["route"] == "/financial-health" and signal["severity"] == "critical"
     assert "плащане в брой над лимита" in signal["detail"]
+
+
+def test_a_sharp_change_in_profit(client):
+    company_id, owner_id, owner = _company()
+    # 10 000 € of sales without VAT and 3 000 € of purchases a period for a
+    # year; the last 90 days, half the sales on the same purchases.
+    _till_days(company_id, owner_id, recent=lambda back: (600.0, 180.0, 0.0))
+    _monthly_purchases(company_id, owner_id, lambda period: 3000.0)
+    found = _check(_health(client, owner), "profit_change")
+    assert found["direction"] == "down" and found["level"] == 4
+    assert found["usual"] == 7000.0 and found["value"] == 2000.0
+    # A steady profit is the business's own normal.
+    company_id, owner_id, owner = _company()
+    _till_days(company_id, owner_id)
+    _monthly_purchases(company_id, owner_id, lambda period: 3000.0)
+    assert _check(_health(client, owner), "profit_change")["level"] == 0
+
+
+def _bought_items(company_id, amounts):
+    """Price-history rows of items bought each 30-day period back to 450
+    days: `amounts(period)` gives {item: kg}."""
+    now = datetime.now(timezone.utc)
+    rows = []
+    for period in range(15):
+        for name, quantity in amounts(period).items():
+            rows.append({
+                "id": uuid.uuid4().hex, "company_id": company_id, "supplier": "Доставки Проба ООД", "item_name": name,
+                "raw_name": name, "unit_price": 1.5, "quantity": quantity, "unit": "кг", "invoice_id": uuid.uuid4().hex,
+                "invoice_number": "1", "invoice_date": day_start_utc(today_local() - timedelta(days=period * 30 + 5)),
+                "created_at": now,
+            })
+    asyncio.run(server.db.item_price_history.insert_many(rows))
+
+
+def test_one_item_used_more_against_sales(client):
+    company_id, owner_id, owner = _company()
+    _till_days(company_id, owner_id)
+    _bought_items(company_id, lambda period: {"брашно": 160.0 if period < 3 else 100.0, "захар": 50.0})
+    found = _check(_health(client, owner), "material_usage")
+    assert [(i["item"], i["direction"], i["unit"]) for i in found["items"]] == [("брашно", "up", "кг")]
+    # Ten days of 1 000 € a period: 10 kg per 1 000 € usually, 16 lately.
+    assert (found["items"][0]["usual"], found["items"][0]["recent"]) == (10.0, 16.0)
+    # One item straying is at most a review.
+    assert found["level"] == 2
+
+
+def test_several_items_used_more_the_same_way(client):
+    company_id, owner_id, owner = _company()
+    _till_days(company_id, owner_id)
+    _bought_items(company_id, lambda period: {name: (160.0 if period < 3 else 100.0) for name in ("брашно", "олио", "сирене")})
+    found = _check(_health(client, owner), "material_usage")
+    assert found["count"] == 3 and found["level"] == 3

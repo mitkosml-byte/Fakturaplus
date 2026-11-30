@@ -36,6 +36,13 @@ three against the year before them):
   till and the invoices issued) - the food cost of a restaurant, the cost
   of goods of a shop; and purchases above sales for months on end.
 - card_share: the card part of the till's turnover.
+- profit_change: the profit of each period (sales without VAT, less the
+  purchases, the payroll its viewer may see and the depreciation) against
+  the business's own - a sharp move either way is often a record missing.
+- material_usage: how much of each item the business buys most is bought
+  per 1 000 € of sales - the 90 days against the business's own 90-day
+  rates of the year before; a single item straying is a hint, several the
+  same way a pattern.
 - tips_share: the tips entered beside the till, as a share of all the
   takings. Voluntary tips are the staff's money, not the business's sales:
   a share far from what tips usually are - or from the business's own -
@@ -46,6 +53,7 @@ three against the year before them):
 """
 import re
 from collections import defaultdict
+from typing import Sequence
 
 from fastapi import APIRouter
 from server import *
@@ -91,6 +99,16 @@ TIPS_OWN_HISTORY_CAP = 55.0
 # The card share is an indirect sign - customers' habits change too: at
 # most the orange level.
 CARD_SHARE_CAP = 75.0
+# The profit's normal spread is at least this share of a period's sales.
+PROFIT_MIN_SPREAD = 0.05
+# The items bought most - and regularly - whose use against sales is read.
+MATERIAL_ITEMS = 15
+MATERIAL_MIN_PERIODS = 6
+# One item straying is at most a review; several the same way, up to orange.
+MATERIAL_ITEM_CAP = 55.0
+MATERIAL_MANY = 3
+MATERIAL_MANY_CAP = 70.0
+MATERIAL_SHOWN = 8
 # Cash payments this close under the limit, more than once in half a year.
 NEAR_LIMIT_SHARE = 0.8
 NEAR_LIMIT_DAYS = 180
@@ -111,6 +129,8 @@ CHECK_NAMES = {
     "purchases_to_sales": ("покупки спрямо продажбите", "purchases against sales"),
     "card_share": ("дял на плащанията с карта", "the share of card payments"),
     "tips_share": ("дял на бакшиша", "the share of tips"),
+    "profit_change": ("резки промени в печалбата", "sharp changes in profit"),
+    "material_usage": ("разход на суровини и стоки", "use of materials and goods"),
 }
 LEVEL_NAMES = (
     ("Нормален риск", "Normal risk"),
@@ -536,6 +556,115 @@ def _tips_share(series: List[dict]) -> Optional[dict]:
     }
 
 
+async def _profit_change(company_id: str, user: User, periods: List[Tuple[date, date]], series: List[dict],
+                         with_payroll: bool) -> Optional[dict]:
+    """Each period's profit from the books - sales without VAT, less the
+    purchases, the payroll (for whoever may see it) and the depreciation -
+    against the business's own."""
+    entries = []
+    if with_payroll:
+        entries = await server.db.payroll_entries.find(
+            simple_scope_query(company_id, user.user_id),
+            {"_id": 0, "period_month": 1, "period_year": 1, "total_employer_cost": 1, "counted_in_expenses": 1},
+        ).to_list(ALL_ROWS)
+    profits: List[Optional[float]] = []
+    sales_of: List[float] = []
+    for (start, end), part in zip(periods, series):
+        sales = part["fiscal_net"] + part["issued"]
+        sales_of.append(sales)
+        if sales <= 0:
+            profits.append(None)
+            continue
+        period = Period.parse(start.isoformat(), end.isoformat())
+        payroll = sum(
+            float(entry.get("total_employer_cost") or 0) * period.month_share(int(entry["period_year"]), int(entry["period_month"]))
+            for entry in entries if entry.get("counted_in_expenses") is not False
+        )
+        depreciation = await get_depreciation_cost_for_period(company_id, user.user_id, start.isoformat(), end.isoformat())
+        profits.append(sales - part["purchases"] - payroll - depreciation)
+    recent, history = profits[:RECENT_PERIODS], profits[RECENT_PERIODS:]
+    known = [profit for profit in recent if profit is not None]
+    if not known:
+        return None
+    usual_sales = [sales for sales in sales_of[RECENT_PERIODS:] if sales > 0]
+    floor = PROFIT_MIN_SPREAD * (sorted(usual_sales)[len(usual_sales) // 2] if usual_sales else 0.0)
+    found = _trend("profit_change", recent, history, sum(known) / len(known), min_spread=floor)
+    if found and not found.get("learning"):
+        found["value"] = round(found["value"], 2)
+        found["usual"] = round(found["usual"], 2)
+        found["recent"] = [round(profit, 2) if profit is not None else None for profit in recent]
+    return found
+
+
+def _rate(quantities: Sequence[float], sales: Sequence[float]) -> Optional[float]:
+    """An amount per 1 000 € of sales over the periods given."""
+    total = sum(sales)
+    return sum(quantities) / total * 1000 if total > 0 else None
+
+
+async def _material_usage(company_id: str, periods: List[Tuple[date, date]], series: List[dict]) -> Optional[dict]:
+    """How much of each item bought most is bought per 1 000 € of sales:
+    the last 90 days against the business's own 90-day rates of the year
+    before (a window moved 30 days at a time)."""
+    first, last = periods[-1][0], periods[0][1]
+    rows = await server.db.item_price_history.find(
+        {"company_id": company_id, "invoice_date": {"$gte": day_start_utc(first)}},
+        {"_id": 0, "item_name": 1, "quantity": 1, "unit": 1, "unit_price": 1, "invoice_date": 1},
+    ).to_list(ALL_ROWS)
+    if not rows:
+        return None
+    count = len(periods)
+    bought: Dict[Tuple[str, str], List[float]] = defaultdict(lambda: [0.0] * count)
+    value: Dict[Tuple[str, str], float] = defaultdict(float)
+    for row in rows:
+        on = business_day(row.get("invoice_date"))
+        if on is None or on < first or on > last:
+            continue
+        name = str(row.get("item_name") or "").strip()
+        quantity = float(row.get("quantity") or 0)
+        if not name or quantity <= 0:
+            continue
+        base = base_quantity(quantity, name, row.get("unit"))
+        key = (name, base[1]) if base else (name, normalize_unit(row.get("unit")))
+        bought[key][(last - on).days // PERIOD_DAYS] += base[0] if base else quantity
+        value[key] += quantity * float(row.get("unit_price") or 0)
+    sales = [part["fiscal_net"] + part["issued"] for part in series]
+    regular = [key for key in bought if sum(1 for amount in bought[key][RECENT_PERIODS:] if amount > 0) >= MATERIAL_MIN_PERIODS]
+    regular.sort(key=lambda key: -value[key])
+    strays = []
+    windows = 0
+    for key in regular[:MATERIAL_ITEMS]:
+        amounts = bought[key]
+        recent = _rate(amounts[:RECENT_PERIODS], sales[:RECENT_PERIODS])
+        history = [
+            _rate(amounts[start:start + RECENT_PERIODS], sales[start:start + RECENT_PERIODS])
+            for start in range(RECENT_PERIODS, count - RECENT_PERIODS + 1)
+        ]
+        normal = risk.baseline([rate for rate in history if rate is not None])
+        if normal is None or recent is None:
+            continue
+        windows = max(windows, normal["periods"])
+        z = risk.deviation(recent, normal)
+        score = min(risk.deviation_score(z), MATERIAL_ITEM_CAP)
+        if score >= risk.LEVEL_FLOORS[1]:
+            strays.append({"item": key[0], "unit": unit_label(key[1]), "recent": round(recent, 3),
+                           "usual": round(normal["median"], 3), "direction": "up" if z > 0 else "down",
+                           "score": round(score)})
+    if not regular:
+        return None
+    if windows == 0:
+        return {"key": "material_usage", "kind": "trend", "learning": True, "periods": 0, "needed": risk.MIN_HISTORY}
+    strays.sort(key=lambda stray: -stray["score"])
+    score = max((stray["score"] for stray in strays), default=0.0)
+    for direction in ("up", "down"):
+        same_way = [stray for stray in strays if stray["direction"] == direction and stray["score"] >= risk.LEVEL_FLOORS[2]]
+        if len(same_way) >= MATERIAL_MANY:
+            score = max(score, min(MATERIAL_MANY_CAP, max(stray["score"] for stray in same_way) + 15))
+    return {"key": "material_usage", "kind": "check", "status": "ok" if not strays else "warning",
+            "score": round(score), "level": risk.level_of(score), "count": len(strays),
+            "items": strays[:MATERIAL_SHOWN], "watched": min(len(regular), MATERIAL_ITEMS)}
+
+
 async def _cash_near_limit(scope: dict, today: date) -> dict:
     since = today - timedelta(days=NEAR_LIMIT_DAYS)
     floor = round(CASH_PAYMENT_LIMIT * NEAR_LIMIT_SHARE, 2)
@@ -580,8 +709,13 @@ async def financial_health_for(company_id: Optional[str], scope: dict, user: Use
         indicators.append(await _cash_near_limit(scope, today))
         indicators.append(_scored(await _supplier_eik(scope, since)))
     if visibility["statistics"]:
-        series = await _series(scope, _periods(today), purchases=True)
+        periods = _periods(today)
+        series = await _series(scope, periods, purchases=True)
         trends = [_purchases_to_sales(series), _card_share(series)]
+        if company_id:
+            trends.append(await _material_usage(company_id, periods, series))
+            if visibility["profit"]:
+                trends.append(await _profit_change(company_id, user, periods, series, visibility["payroll"]))
         if visibility["pocket_money"]:
             trends.append(_tips_share(series))
         indicators.extend(trend for trend in trends if trend)

@@ -1639,6 +1639,16 @@ export interface CashNearLimitItem {
   cash: number;
 }
 
+// An item bought more or less than usual per 1 000 € of sales.
+export interface MaterialItem {
+  item: string;
+  unit: string;
+  recent: number;
+  usual: number;
+  direction: 'up' | 'down';
+  score: number;
+}
+
 export interface SupplierEikItem {
   supplier: string;
   problem: 'missing' | 'invalid';
@@ -1681,11 +1691,14 @@ export type HealthIndicator =
   | (Scored & { kind: 'check'; key: 'supplier_eik'; status: HealthStatus; count: number; items: SupplierEikItem[] })
   | (TrendFigures & { key: 'purchases_to_sales'; above_sales?: number })
   | (TrendFigures & { key: 'card_share' })
-  | (TrendFigures & { key: 'tips_share' });
+  | (TrendFigures & { key: 'tips_share' })
+  // The profit per 30 days (an amount, not a share).
+  | (TrendFigures & { key: 'profit_change' })
+  | (Scored & { kind: 'check'; key: 'material_usage'; status: HealthStatus; count: number; items: MaterialItem[]; watched: number });
 
 // A figure whose history is still too short to know the business's normal.
 export interface LearningIndicator {
-  key: 'purchases_to_sales' | 'card_share' | 'tips_share';
+  key: 'purchases_to_sales' | 'card_share' | 'tips_share' | 'profit_change' | 'material_usage';
   kind: 'trend';
   learning: true;
   periods: number;
