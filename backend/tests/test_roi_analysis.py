@@ -13,6 +13,7 @@ import server
 from routers import roi_wallet
 from routers.roi_wallet import RoiAdvice, build_roi_analysis, get_roi_advice
 from services import forecast_service as fs
+from services.business_calendar import now_local
 
 PERMS = [
     "view_personal_investments", "view_profit", "view_statistics", "view_pocket_money", "view_off_book_expenses",
@@ -31,7 +32,7 @@ def _company():
 
 def _last_months(count):
     """The last `count` whole months, oldest first."""
-    now = datetime.now(timezone.utc)
+    now = now_local()
     return [fs._ym_add(now.year, now.month, -back) for back in range(count, 0, -1)]
 
 
@@ -103,7 +104,7 @@ def test_a_running_month_is_compared_on_the_same_days():
     months - not their whole totals, which made every month look like a
     fall in revenue until its last days."""
     company_id, user = _company()
-    now = datetime.now(timezone.utc)
+    now = now_local()
     months = _last_months(3) + [(now.year, now.month)]
 
     async def _run():

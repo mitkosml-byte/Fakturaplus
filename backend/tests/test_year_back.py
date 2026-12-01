@@ -14,16 +14,17 @@ import pytest
 
 import server
 from services import forecast_service as fs
+from services.business_calendar import now_local
 
 
 def _months_back(count):
     """The last `count` whole months, oldest first, as (year, month)."""
-    now = datetime.now(timezone.utc)
+    now = now_local()
     return [fs._ym_add(now.year, now.month, -back) for back in range(count, 0, -1)]
 
 
 def _next_month():
-    now = datetime.now(timezone.utc)
+    now = now_local()
     return fs._ym_add(now.year, now.month, 1)
 
 
@@ -37,7 +38,7 @@ def _series(monthly_value, months=30):
 
 
 def test_year_back_reading_is_confirmed_only_for_a_yearly_rhythm():
-    now = datetime.now(timezone.utc)
+    now = now_local()
     shape = _yearly_shape(peak_month=_next_month()[1])
     rhythm = _series(lambda y, m, i: 10000 * shape(y, m) * (1.004 ** i))
     analysis = fs._year_back_analysis(rhythm, now)
@@ -56,7 +57,7 @@ def test_forecast_reads_next_month_from_last_year_when_confirmed():
     """Revenue that peaks every year in the current month: the trend line
     through the rising last six months overshoots next month, the
     year-back reading has it right."""
-    now = datetime.now(timezone.utc)
+    now = now_local()
     shape = _yearly_shape(peak_month=now.month)
     series = _series(lambda y, m, i: 10000 * shape(y, m))
     year_back = fs._year_back_analysis(series, now)
@@ -141,7 +142,7 @@ def test_a_month_logged_on_a_few_days_is_unknown_not_a_weak_month():
 
     async def _run():
         await _seed_revenue(user, lambda y, m, i: 10000.0, skip_days_in=half_logged)
-        now = datetime.now(timezone.utc)
+        now = now_local()
         end = fs._month_start(now.year, now.month)
         start = fs._month_start(*months[0])
         scope = await server.forecast_service._company_scope(company_id)

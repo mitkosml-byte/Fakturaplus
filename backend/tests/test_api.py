@@ -12,10 +12,14 @@ rather than testing each endpoint in total isolation.
 import time
 from datetime import datetime
 
+from services.business_calendar import today_local
+
 from .conftest import auth_headers as h
 
 TS = int(time.time())
-CURRENT_MONTH = datetime.now().strftime("%Y-%m")
+# The month on the business's clock, as the program counts it - not the
+# server's UTC clock, still on the last month in the first hours of a new one.
+CURRENT_MONTH = today_local().strftime("%Y-%m")
 
 # Shared across test functions within this module, mirroring the shared
 # variables the original manual script used (owner_token, invoice_id, ...).
@@ -2097,7 +2101,7 @@ def test_weak_weekday_suggestion():
             upsert=True,
         )
         await server_module.db.daily_revenue.delete_many({"user_id": user_id})
-        today = server_module.datetime.now(tz.utc).date()
+        today = today_local()
 
         docs = []
         for i in range(56):
@@ -2161,7 +2165,7 @@ def test_staffing_rebalance_suggestion():
         )
         await server_module.db.daily_revenue.delete_many({"user_id": user_id})
         await server_module.db.work_shifts.delete_many({"company_id": company_id})
-        today = server_module.datetime.now(tz.utc).date()
+        today = today_local()
 
         revenue_by_weekday = {2: 50, 4: 300}  # Wednesday, Friday
         docs = []
@@ -2531,25 +2535,32 @@ def test_schedule_payments(client):
     asyncio.run(_make_pay_staff())
     staff = h(staff_token)
 
+    # A whole month still ahead: a month under way is summed only through
+    # today, so its later shifts would not count yet.
+    first = (today_local().replace(day=1) + timedelta(days=32)).replace(day=1)
+    following = (first + timedelta(days=32)).replace(day=1)
+    last = following - timedelta(days=1)
+    month = f"start_date={first}&end_date={last}"
+
     r = client.post("/api/schedule/shifts", headers=owner, json={
-        "user_id": staff_id, "date": "2026-12-01", "start_time": "09:00", "end_time": "17:00",
-        "repeat_pattern": "weekly", "repeat_until": "2026-12-15", "hourly_rate": 12,
+        "user_id": staff_id, "date": first.isoformat(), "start_time": "09:00", "end_time": "17:00",
+        "repeat_pattern": "weekly", "repeat_until": (first + timedelta(days=14)).isoformat(), "hourly_rate": 12,
     })
     assert r.status_code == 200, r.text
     # 3 weekly occurrences (1st, 8th, 15th) * 8h * 12 € = 288 €.
 
-    r = client.get("/api/statistics/summary?start_date=2026-12-01&end_date=2026-12-31", headers=owner)
+    r = client.get(f"/api/statistics/summary?{month}", headers=owner)
     assert r.status_code == 200
     baseline_expense = r.json()["total_expense"]
 
     # Staff can't mark their own schedule as paid.
     r = client.post("/api/schedule/payments", headers=staff, json={
-        "user_id": staff_id, "period_start": "2026-12-01", "period_end": "2026-12-31",
+        "user_id": staff_id, "period_start": first.isoformat(), "period_end": last.isoformat(),
     })
     assert r.status_code == 403
 
     r = client.post("/api/schedule/payments", headers=owner, json={
-        "user_id": staff_id, "period_start": "2026-12-01", "period_end": "2026-12-31",
+        "user_id": staff_id, "period_start": first.isoformat(), "period_end": last.isoformat(),
     })
     assert r.status_code == 200, r.text
     payment = r.json()
@@ -2557,30 +2568,32 @@ def test_schedule_payments(client):
     assert payment["amount"] == 288
 
     # The created expense is now counted in total business expense.
-    r = client.get("/api/statistics/summary?start_date=2026-12-01&end_date=2026-12-31", headers=owner)
+    r = client.get(f"/api/statistics/summary?{month}", headers=owner)
     assert round(r.json()["total_expense"], 2) == round(baseline_expense + 288, 2)
 
     # The same (overlapping) period can't be paid again.
     r = client.post("/api/schedule/payments", headers=owner, json={
-        "user_id": staff_id, "period_start": "2026-12-10", "period_end": "2026-12-20",
+        "user_id": staff_id, "period_start": (first + timedelta(days=9)).isoformat(),
+        "period_end": (first + timedelta(days=19)).isoformat(),
     })
     assert r.status_code == 409
 
     # A period with no scheduled hours is rejected.
     r = client.post("/api/schedule/payments", headers=owner, json={
-        "user_id": staff_id, "period_start": "2027-01-01", "period_end": "2027-01-31",
+        "user_id": staff_id, "period_start": following.isoformat(),
+        "period_end": ((following + timedelta(days=32)).replace(day=1) - timedelta(days=1)).isoformat(),
     })
     assert r.status_code == 400
 
     # Staff sees their own payment history.
-    r = client.get("/api/schedule/payments?start=2026-12-01&end=2026-12-31", headers=staff)
+    r = client.get(f"/api/schedule/payments?start={first}&end={last}", headers=staff)
     assert r.status_code == 200
     assert len(r.json()["payments"]) == 1
 
     # Undoing the payment removes the expense too - the numbers fully revert.
     r = client.delete(f"/api/schedule/payments/{payment['id']}", headers=owner)
     assert r.status_code == 200
-    r = client.get("/api/statistics/summary?start_date=2026-12-01&end_date=2026-12-31", headers=owner)
+    r = client.get(f"/api/statistics/summary?{month}", headers=owner)
     assert round(r.json()["total_expense"], 2) == round(baseline_expense, 2)
 
     r = client.delete(f"/api/schedule/payments/{payment['id']}", headers=owner)
@@ -2741,7 +2754,7 @@ def test_team_profile_and_notes(client):
     })
     assert r.status_code == 200, r.text
 
-    today_str = server_module.datetime.now(tz.utc).strftime("%Y-%m-%d")
+    today_str = today_local().isoformat()
     r = client.post("/api/schedule/shifts", headers=owner, json={
         "user_id": staff_id, "date": today_str, "start_time": "09:00", "end_time": "17:00", "hourly_rate": 10,
     })

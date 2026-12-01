@@ -506,6 +506,19 @@ def test_p3_an_asset_bought_on_an_invoice_is_expensed_once(client):
     assert round(again["total_expense"], 2) == round(before["total_expense"], 2)
 
 
+def _month_ahead(months):
+    """The first day of the month `months` ahead of the business's today -
+    a month no part of which has begun, whenever the suite runs."""
+    first = today_local().replace(day=1)
+    for _ in range(months):
+        first = (first + timedelta(days=32)).replace(day=1)
+    return first
+
+
+def _month_end(first):
+    return (first + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+
+
 def test_z1_z2_p5_schedule_wages_are_payroll_on_the_days_worked_and_double_pay_asks(client):
     company_id, owner_id, owner = _company()
     worker_id, _ = _user(company_id, "staff", [], "Работник")
@@ -519,76 +532,82 @@ def test_z1_z2_p5_schedule_wages_are_payroll_on_the_days_worked_and_double_pay_a
     _, manager_without_payroll = _user(
         company_id, "manager", sorted(set(server.ROLE_PERMISSIONS["manager"]) - {"view_off_book_expenses"}), "Управител 2",
     )
-    for day in ("2026-12-01", "2026-12-08", "2026-12-15"):
+    # A whole month still ahead - a month under way is summed only through
+    # today - and the month after it.
+    first, later = _month_ahead(1), _month_ahead(2)
+    last = _month_end(first)
+    worked = [(first + timedelta(days=k)).isoformat() for k in (0, 7, 14)]
+    for day in worked:
         client.post("/api/schedule/shifts", headers=owner, json={
             "user_id": worker_id, "date": day, "start_time": "09:00", "end_time": "17:00", "hourly_rate": 12,
         })
-    december = "start_date=2026-12-01&end_date=2026-12-31"
-    before = client.get(f"/api/statistics/summary?{december}", headers=owner).json()
+    month = f"start_date={first}&end_date={last}"
+    before = client.get(f"/api/statistics/summary?{month}", headers=owner).json()
 
     paid = client.post("/api/schedule/payments", headers=owner, json={
-        "user_id": worker_id, "period_start": "2026-12-01", "period_end": "2026-12-31",
+        "user_id": worker_id, "period_start": first.isoformat(), "period_end": last.isoformat(),
     })
     assert paid.status_code == 200, paid.text
     payment = paid.json()
     wages = asyncio.run(server.db.expenses.find({"schedule_payment_id": payment["id"]}, {"_id": 0}).to_list(None))
-    assert sorted((w["date"], w["amount"], w["kind"]) for w in wages) == [
-        ("2026-12-01", 96, "schedule_wages"), ("2026-12-08", 96, "schedule_wages"), ("2026-12-15", 96, "schedule_wages")]
+    assert sorted((w["date"], w["amount"], w["kind"]) for w in wages) == [(day, 96, "schedule_wages") for day in worked]
 
-    after = client.get(f"/api/statistics/summary?{december}", headers=owner).json()
+    after = client.get(f"/api/statistics/summary?{month}", headers=owner).json()
     assert round(after["total_payroll_cost"] - before["total_payroll_cost"], 2) == 288
     assert after["total_non_invoice_expenses"] == before["total_non_invoice_expenses"]
-    seen_by_manager = client.get(f"/api/statistics/summary?{december}", headers=manager).json()
+    seen_by_manager = client.get(f"/api/statistics/summary?{month}", headers=manager).json()
     assert round(seen_by_manager["total_expense"], 2) == round(after["total_expense"] - after["total_non_invoice_expenses"], 2)
-    seen_without_payroll = client.get(f"/api/statistics/summary?{december}", headers=manager_without_payroll).json()
+    seen_without_payroll = client.get(f"/api/statistics/summary?{month}", headers=manager_without_payroll).json()
     assert seen_without_payroll["total_payroll_cost"] is None
     assert round(seen_without_payroll["total_expense"], 2) == round(
         after["total_expense"] - after["total_non_invoice_expenses"] - after["total_payroll_cost"], 2)
-    # The chart's days carry them on the days worked (December is still
+    # The chart's days carry them on the days worked (the month is still
     # ahead, so read the chart's day costs directly).
-    by_day = asyncio.run(server.monthly_costs_by_day(company_id, owner_id, Period.parse("2026-12-01", "2026-12-31")))
-    assert (by_day["2026-12-08"]["wages"], by_day["2026-12-09"]["wages"]) == (96, 0)
-    assert by_day["2026-12-08"]["monthly"] == by_day["2026-12-09"]["monthly"]   # the month's share, the same each day
+    by_day = asyncio.run(server.monthly_costs_by_day(company_id, owner_id, Period.parse(first.isoformat(), last.isoformat())))
+    day_off = (first + timedelta(days=8)).isoformat()
+    assert (by_day[worked[1]]["wages"], by_day[day_off]["wages"]) == (96, 0)
+    assert by_day[worked[1]]["monthly"] == by_day[day_off]["monthly"]   # the month's share, the same each day
     assert round(sum(day["monthly"] + day["wages"] for day in by_day.values()), 2) == round(
         after["total_payroll_cost"] + after["total_depreciation_expense"], 2)
 
     # Not an off-book expense to list, edit or delete on its own.
-    listed = client.get("/api/expenses?start_date=2026-12-01&end_date=2026-12-31", headers=owner).json()
+    listed = client.get(f"/api/expenses?{month}", headers=owner).json()
     assert not any(e.get("kind") == "schedule_wages" for e in listed)
     assert client.delete(f"/api/expenses/{wages[0]['id']}", headers=owner).status_code == 409
     # Undoing the payment removes every day of it.
     assert client.delete(f"/api/schedule/payments/{payment['id']}", headers=owner).status_code == 200
     assert asyncio.run(server.db.expenses.count_documents({"schedule_payment_id": payment["id"]})) == 0
 
-    # The same person on formal payroll for December: paying the schedule
+    # The same person on formal payroll for that month: paying the schedule
     # too needs a yes, and so does a payroll month already paid by schedule.
     employee = client.post("/api/employees", headers=owner, json={
         "name": "Работник", "base_salary": 1100, "linked_user_id": worker_id,
     }).json()
     assert client.post("/api/payroll", headers=owner, json={
-        "employee_id": employee["id"], "period_month": 12, "period_year": 2026,
+        "employee_id": employee["id"], "period_month": first.month, "period_year": first.year,
     }).status_code == 200
     asked = client.post("/api/schedule/payments", headers=owner, json={
-        "user_id": worker_id, "period_start": "2026-12-01", "period_end": "2026-12-31",
+        "user_id": worker_id, "period_start": first.isoformat(), "period_end": last.isoformat(),
     })
-    assert asked.status_code == 428 and "12.2026" in asked.json()["detail"]
+    assert asked.status_code == 428 and f"{first.month:02d}.{first.year}" in asked.json()["detail"]
     confirmed = client.post("/api/schedule/payments", headers=owner, json={
-        "user_id": worker_id, "period_start": "2026-12-01", "period_end": "2026-12-31", "confirm_double_pay": True,
+        "user_id": worker_id, "period_start": first.isoformat(), "period_end": last.isoformat(), "confirm_double_pay": True,
     })
     assert confirmed.status_code == 200
-    january_paid = client.post("/api/schedule/shifts", headers=owner, json={
-        "user_id": worker_id, "date": "2027-01-05", "start_time": "09:00", "end_time": "13:00", "hourly_rate": 12,
+    later_paid = client.post("/api/schedule/shifts", headers=owner, json={
+        "user_id": worker_id, "date": (later + timedelta(days=4)).isoformat(), "start_time": "09:00", "end_time": "13:00",
+        "hourly_rate": 12,
     })
-    assert january_paid.status_code == 200
+    assert later_paid.status_code == 200
     client.post("/api/schedule/payments", headers=owner, json={
-        "user_id": worker_id, "period_start": "2027-01-01", "period_end": "2027-01-31",
+        "user_id": worker_id, "period_start": later.isoformat(), "period_end": _month_end(later).isoformat(),
     })
     payroll_asked = client.post("/api/payroll", headers=owner, json={
-        "employee_id": employee["id"], "period_month": 1, "period_year": 2027,
+        "employee_id": employee["id"], "period_month": later.month, "period_year": later.year,
     })
     assert payroll_asked.status_code == 428
     assert client.post("/api/payroll", headers=owner, json={
-        "employee_id": employee["id"], "period_month": 1, "period_year": 2027, "confirm_double_pay": True,
+        "employee_id": employee["id"], "period_month": later.month, "period_year": later.year, "confirm_double_pay": True,
     }).status_code == 200
 
 

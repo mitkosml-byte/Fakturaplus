@@ -8,7 +8,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 import server
-from services.business_calendar import today_local
+from services.business_calendar import now_local, today_local
 from routers.statistics import _missing_revenue_days, _weak_day_suggestion
 
 
@@ -83,7 +83,7 @@ def test_forecast_counts_only_complete_months():
     (it read as a collapse at the start of every month), and next month's
     forecast steps over it: 1400 + 2 x 100."""
     company_id, user = _new_company(["view_statistics"])
-    now = datetime.now(timezone.utc)
+    now = now_local()
 
     def month_back(k):
         y, m = server._ym_add(now.year, now.month, -k)
@@ -115,7 +115,7 @@ def test_forecast_counts_only_complete_months():
 def test_forecast_lookback_presets_are_whole_months():
     from services.forecast_service import _resolve_window
 
-    now = datetime.now(timezone.utc)
+    now = now_local()
     start, end = _resolve_window(90, None, None)
     assert end == datetime(now.year, now.month, 1, tzinfo=timezone.utc)
     assert start.day == 1 and (end.year * 12 + end.month) - (start.year * 12 + start.month) == 3
@@ -129,7 +129,7 @@ def test_partial_first_month_of_records_is_not_read_as_growth():
     """Invoices start on the 17th, four months ago: that month holds half a
     month of purchases. Counted, it reads as "+30% expenses" afterwards."""
     company_id, user = _new_company(["view_statistics"])
-    now = datetime.now(timezone.utc)
+    now = now_local()
 
     def _month(k, day):
         y, m = server._ym_add(now.year, now.month, -k)
