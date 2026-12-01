@@ -44,3 +44,25 @@ def client():
 
 def auth_headers(token: str) -> dict:
     return {"Authorization": f"Bearer {token}"}
+
+
+def pin_business_day(monkeypatch, day) -> None:
+    """Holds the business's clock at `day` (10:00 local) wherever the
+    program reads it - in every module that took today_local or now_local
+    from services.business_calendar, not only in server. Held in server
+    alone, a router reading its own copy still saw the real day, and the
+    test broke as the real calendar moved on."""
+    from datetime import datetime
+
+    from services import business_calendar
+
+    moment = datetime(day.year, day.month, day.day, 10, tzinfo=business_calendar.BUSINESS_TZ)
+    held = {
+        "today_local": (business_calendar.today_local, lambda: day),
+        "now_local": (business_calendar.now_local, lambda: moment),
+    }
+    for module in list(sys.modules.values()):
+        names = getattr(module, "__dict__", None) or {}
+        for name, (real, fake) in held.items():
+            if names.get(name) is real:
+                monkeypatch.setattr(module, name, fake)

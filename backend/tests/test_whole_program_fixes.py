@@ -886,13 +886,21 @@ def test_p4_a_credit_note_takes_purchases_and_vat_credit_down(client):
 
 def test_v3_an_issued_invoice_is_revenue_and_vat_on_its_day_and_owed_until_paid(client):
     company_id, _, owner = _company()
-    october = "start_date=2026-10-01&end_date=2026-10-31"
-    client.post("/api/daily-revenue", json={"date": "2026-10-02", "fiscal_revenue": 1200, "vat_rate_percent": 20}, headers=owner)
-    before = client.get(f"/api/statistics/summary?{october}", headers=owner).json()
+    # Last month: a whole one, and recent enough for the till's last 90
+    # days to show this business keeps it, whenever the suite runs.
+    first = (today_local().replace(day=1) - timedelta(days=1)).replace(day=1)
+    end = (first + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+
+    def day(n):
+        return first.replace(day=n).isoformat()
+
+    month = f"start_date={first}&end_date={end}"
+    client.post("/api/daily-revenue", json={"date": day(2), "fiscal_revenue": 1200, "vat_rate_percent": 20}, headers=owner)
+    before = client.get(f"/api/statistics/summary?{month}", headers=owner).json()
 
     issued = client.post("/api/billing-documents", headers=owner, json={
         "doc_type": "invoice", "customer_name": "Фирма & Син ООД", "customer_eik": "131071587",
-        "issue_date": "2026-10-10", "payment_method": "bank_transfer",
+        "issue_date": day(10), "payment_method": "bank_transfer",
         "items": [{"name": "Кетъринг", "quantity": 2, "unit_price": 100, "vat_rate": 20},
                   {"name": "Книги", "quantity": 1, "unit_price": 50, "vat_rate": 9}],
     })
@@ -900,9 +908,9 @@ def test_v3_an_issued_invoice_is_revenue_and_vat_on_its_day_and_owed_until_paid(
     issued = issued.json()
     assert issued["invoice_number"] == "0000000001"
     assert (issued["amount_without_vat"], issued["vat_amount"], issued["total_amount"]) == (250, 44.5, 294.5)
-    assert issued["due_date"] == "2026-10-24" and issued["receivable_id"]
+    assert issued["due_date"] == day(24) and issued["receivable_id"]
 
-    after = client.get(f"/api/statistics/summary?{october}", headers=owner).json()
+    after = client.get(f"/api/statistics/summary?{month}", headers=owner).json()
     # Income without VAT, the business being registered for it (P1-1).
     assert round(after["total_income"] - before["total_income"], 2) == 250
     assert round(after["fiscal_vat"] - before["fiscal_vat"], 2) == 44.5
@@ -910,7 +918,7 @@ def test_v3_an_issued_invoice_is_revenue_and_vat_on_its_day_and_owed_until_paid(
     assert after["total_issued_invoices"] == 294.5 and after["issued_invoice_count"] == 1
     assert after["total_fiscal_revenue"] == before["total_fiscal_revenue"]   # the till is the till
 
-    chart = client.get("/api/statistics/chart-data?start_date=2026-10-10&end_date=2026-10-10", headers=owner)
+    chart = client.get(f"/api/statistics/chart-data?start_date={day(10)}&end_date={day(10)}", headers=owner)
     assert chart.status_code == 200, chart.text
     points = chart.json()
     assert len(points) == 1 and abs(points[0]["income"] - 250) < 0.01, points
@@ -922,7 +930,7 @@ def test_v3_an_issued_invoice_is_revenue_and_vat_on_its_day_and_owed_until_paid(
 
     # Paid at issue: no receivable. Numbers follow on; a number of one's own to continue from.
     cash = client.post("/api/billing-documents", headers=owner, json={
-        "doc_type": "invoice", "customer_name": "Клиент", "issue_date": "2026-10-11", "payment_method": "cash",
+        "doc_type": "invoice", "customer_name": "Клиент", "issue_date": day(11), "payment_method": "cash",
         "items": [{"name": "Услуга", "quantity": 1, "unit_price": 10}],
     }).json()
     assert cash["invoice_number"] == "0000000002" and cash["receivable_id"] is None and cash["due_date"] is None
@@ -930,7 +938,7 @@ def test_v3_an_issued_invoice_is_revenue_and_vat_on_its_day_and_owed_until_paid(
     # (a fiscal receipt) and its money is in that day's till revenue (Д4).
     assert cash["in_till"] is True
     own = client.post("/api/billing-documents", headers=owner, json={
-        "doc_type": "invoice", "customer_name": "Клиент", "issue_date": "2026-10-12", "payment_method": "card",
+        "doc_type": "invoice", "customer_name": "Клиент", "issue_date": day(12), "payment_method": "card",
         "invoice_number": "155", "items": [{"name": "Услуга", "quantity": 1, "unit_price": 10}],
     }).json()
     assert own["invoice_number"] == "0000000155"
@@ -951,7 +959,7 @@ def test_v3_an_issued_invoice_is_revenue_and_vat_on_its_day_and_owed_until_paid(
     last = client.delete(f"/api/billing-documents/{own['id']}", headers=owner).json()
     assert last["cancelled"] is False
     assert asyncio.run(server.db.billing_documents.find_one({"id": own["id"]})) is None
-    final = client.get(f"/api/statistics/summary?{october}", headers=owner).json()
+    final = client.get(f"/api/statistics/summary?{month}", headers=owner).json()
     # Left: the cash invoice, already in its day's till - nothing counted twice.
     assert final["total_issued_invoices"] == 0 and round(final["total_income"] - before["total_income"], 2) == 0
 

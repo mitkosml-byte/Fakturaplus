@@ -9,6 +9,7 @@ from datetime import date
 import pytest
 
 import server
+from tests.conftest import pin_business_day
 from tests.test_whole_program_fixes import _company, _user, no_rate_limit  # noqa: F401 - a fixture
 
 TODAY = date(2026, 11, 17)
@@ -17,7 +18,7 @@ NOVEMBER = "start_date=2026-11-01&end_date=2026-11-30"
 
 @pytest.fixture
 def on_today(monkeypatch):
-    monkeypatch.setattr(server, "today_local", lambda: TODAY)
+    pin_business_day(monkeypatch, TODAY)
 
 
 def _location(client, headers, name, **fields):

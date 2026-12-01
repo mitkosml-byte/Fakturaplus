@@ -879,10 +879,11 @@ def test_roles_invitations_permissions(client):
 
     # Off-book expense (30) must not leak into the expense-forecast
     # aggregate for a viewer without view_off_book_expenses either.
-    r = client.get("/api/forecast/expenses", headers=owner)
+    september = "start_date=2026-09-01&end_date=2026-09-30"
+    r = client.get(f"/api/forecast/expenses?{september}", headers=owner)
     assert r.status_code == 200
     owner_hist = {e["month"]: e["amount"] for e in r.json()["historical"]}
-    r = client.get("/api/forecast/expenses", headers=staff)
+    r = client.get(f"/api/forecast/expenses?{september}", headers=staff)
     assert r.status_code == 200
     staff_hist = {e["month"]: e["amount"] for e in r.json()["historical"]}
     assert owner_hist.get("2026-09", 0) - staff_hist.get("2026-09", 0) == 30
@@ -890,12 +891,12 @@ def test_roles_invitations_permissions(client):
     # Revenue forecast must include pocket_money ("Джобче" - non-fiscal cash
     # revenue) for a viewer who can see it, same as get_summary's
     # total_income - and redact it the same way for one who can't.
-    r = client.get("/api/forecast/revenue", headers=owner)
+    r = client.get(f"/api/forecast/revenue?{september}", headers=owner)
     assert r.status_code == 200
     owner_rev_hist = {e["month"]: e["amount"] for e in r.json()["historical"]}
     # fiscal_revenue (100, without its VAT - Home's income, P1-1) + pocket_money (15)
     assert owner_rev_hist.get("2026-09", 0) == round(100 / 1.2 + 15, 2)
-    r = client.get("/api/forecast/revenue", headers=staff)
+    r = client.get(f"/api/forecast/revenue?{september}", headers=staff)
     assert r.status_code == 200
     staff_rev_hist = {e["month"]: e["amount"] for e in r.json()["historical"]}
     assert staff_rev_hist.get("2026-09", 0) == round(100 / 1.2, 2)  # pocket_money redacted
@@ -2637,23 +2638,33 @@ def test_batch_pay_run(client):
     asyncio.run(_make_batch_staff())
     staff = h(staff_token)
 
+    # Months still ahead whenever the suite runs, and paid by no other test
+    # here (this month's schedule is paid above, the next two months' too).
+    first = today_local().replace(day=1)
+    for _ in range(3):
+        first = (first + timedelta(days=32)).replace(day=1)
+    second = (first + timedelta(days=32)).replace(day=1)
+
+    def month_end(start):
+        return ((start + timedelta(days=32)).replace(day=1) - timedelta(days=1)).isoformat()
+
     r = client.post("/api/schedule/shifts", headers=owner, json={
-        "user_id": staff_id, "date": "2027-03-01", "start_time": "09:00", "end_time": "17:00",
-        "repeat_pattern": "weekly", "repeat_until": "2027-03-15", "hourly_rate": 10,
+        "user_id": staff_id, "date": first.isoformat(), "start_time": "09:00", "end_time": "17:00",
+        "repeat_pattern": "weekly", "repeat_until": (first + timedelta(days=14)).isoformat(), "hourly_rate": 10,
     })
     assert r.status_code == 200, r.text
     # 3 weekly occurrences * 8h * 10 € = 240 €.
 
     # Plain staff can't run a batch pay (manage_budget only).
     r = client.post("/api/pay-run/batch", headers=staff, json={
-        "payroll_entries": [{"employee_id": employee_id, "period_month": 3, "period_year": 2027}],
-        "schedule_payments": [{"user_id": staff_id, "period_start": "2027-03-01", "period_end": "2027-03-31"}],
+        "payroll_entries": [{"employee_id": employee_id, "period_month": first.month, "period_year": first.year}],
+        "schedule_payments": [{"user_id": staff_id, "period_start": first.isoformat(), "period_end": month_end(first)}],
     })
     assert r.status_code == 403
 
     r = client.post("/api/pay-run/batch", headers=owner, json={
-        "payroll_entries": [{"employee_id": employee_id, "period_month": 3, "period_year": 2027}],
-        "schedule_payments": [{"user_id": staff_id, "period_start": "2027-03-01", "period_end": "2027-03-31"}],
+        "payroll_entries": [{"employee_id": employee_id, "period_month": first.month, "period_year": first.year}],
+        "schedule_payments": [{"user_id": staff_id, "period_start": first.isoformat(), "period_end": month_end(first)}],
     })
     assert r.status_code == 200, r.text
     results = r.json()["results"]
@@ -2668,21 +2679,21 @@ def test_batch_pay_run(client):
     assert schedule_result["amount"] == 240
 
     # Both records genuinely exist now.
-    r = client.get("/api/payroll?year=2027&month=3", headers=owner)
+    r = client.get(f"/api/payroll?year={first.year}&month={first.month}", headers=owner)
     assert any(e["employee_id"] == employee_id for e in r.json())
-    r = client.get("/api/schedule/payments?start=2027-03-01&end=2027-03-31", headers=owner)
+    r = client.get(f"/api/schedule/payments?start={first}&end={month_end(first)}", headers=owner)
     assert len(r.json()["payments"]) == 1
 
     # Re-running the SAME payroll item fails (already exists this month),
     # but a NEW, non-overlapping schedule item in the same batch still
     # succeeds - one failure never blocks the rest.
     r = client.post("/api/schedule/shifts", headers=owner, json={
-        "user_id": staff_id, "date": "2027-04-01", "start_time": "09:00", "end_time": "13:00", "hourly_rate": 10,
+        "user_id": staff_id, "date": second.isoformat(), "start_time": "09:00", "end_time": "13:00", "hourly_rate": 10,
     })
     assert r.status_code == 200
     r = client.post("/api/pay-run/batch", headers=owner, json={
-        "payroll_entries": [{"employee_id": employee_id, "period_month": 3, "period_year": 2027}],
-        "schedule_payments": [{"user_id": staff_id, "period_start": "2027-04-01", "period_end": "2027-04-30"}],
+        "payroll_entries": [{"employee_id": employee_id, "period_month": first.month, "period_year": first.year}],
+        "schedule_payments": [{"user_id": staff_id, "period_start": second.isoformat(), "period_end": month_end(second)}],
     })
     assert r.status_code == 200, r.text
     results = r.json()["results"]

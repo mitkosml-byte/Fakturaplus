@@ -123,7 +123,7 @@ def test_every_module_gives_the_same_month(client):
         assert r.headers["X-Total-Count"] == "3" and r.headers["X-Total-Amount"] == "840.00"
 
     # Forecast history.
-    fc = client.get("/api/forecast/expenses?months_ahead=1&lookback_days=180", headers=headers).json()
+    fc = client.get(f"/api/forecast/expenses?months_ahead=1&start_date={OCT[0]}&end_date={OCT[1]}", headers=headers).json()
     assert {h["month"]: h["amount"] for h in fc["historical"]}["2026-10"] == pytest.approx(oct_["total_expense"])
 
     # ROI card.
