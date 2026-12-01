@@ -55,7 +55,10 @@ def margins_of(figures: Figures, tax_percent: float) -> Optional[Dict[str, Any]]
     if figures.sales <= 0:
         return None
     gross = figures.sales - figures.goods
-    operating = gross - figures.payroll - figures.recurring - figures.depreciation
+    # The one profit (server.period_profit): the sales and the costs each to
+    # the cent, then the difference - the same cent as Home's profit.
+    costs = figures.goods + figures.payroll + figures.recurring + figures.depreciation
+    operating = round(figures.sales, 2) - round(costs, 2)
     tax = max(operating, 0.0) * tax_percent / 100
     net = operating - tax
 

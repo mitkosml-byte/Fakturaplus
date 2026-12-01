@@ -538,9 +538,12 @@ async def period_costs(
         day = _record_day(record)
         if day is not None:
             paid_by_day[day.isoformat()] = paid_by_day.get(day.isoformat(), 0.0) + _amount(record, net_of_vat)
+    # Exact, not in cents: the one profit (server.period_profit) rounds its
+    # income and expense once, at the end - rounded here as well, a chart's
+    # days (their exact shares) came out a cent off its total on some days.
     return {
-        "paid": round(sum(_amount(record, net_of_vat) for record in paid.values()), 2),
-        "accrued": round(accrued, 2),
+        "paid": sum(_amount(record, net_of_vat) for record in paid.values()),
+        "accrued": accrued,
         "items": len(items),
         "paid_by_day": paid_by_day,
         "accrued_by_month": accrued_by_month,

@@ -3211,10 +3211,17 @@ async def period_profit(
     payroll = (period_sums["payroll_cost"] + payroll_to_come) if show_payroll else 0.0
     depreciation = period_sums["depreciation_cost"]
     expense = goods + payroll + recurring["accrued"] + depreciation
+    # Each total rounded once, at the end, and the profit is their
+    # difference: income - expense = profit to the cent wherever they are
+    # shown. Rounded apart, the shares of a month's costs by its days (rent
+    # 300 / 31 a day) left a cent between the profit and income - expense,
+    # and between a chart's days and its total, on half the days of a
+    # 31-day month.
+    income, expense = round(income, 2), round(expense, 2)
     return {
         "income": income,
         "expense": expense,
-        "profit": income - expense,
+        "profit": round(income - expense, 2),
         "vat_excluded": vat_registered,
         "goods": goods,
         "payroll": payroll,

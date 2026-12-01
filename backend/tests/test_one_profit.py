@@ -11,6 +11,8 @@ days of its month with the salaries not entered yet; the recurring costs
 Invented business, people and numbers."""
 import asyncio
 
+import pytest
+
 import server
 from routers.roi_wallet import _month_totals, _roi_month_data
 from services.business_calendar import Period
@@ -81,10 +83,13 @@ def test_one_profit_everywhere_for_a_business_registered_for_vat(client):
     assert summary["total_income"] == 1000.0                 # the till without its 200 € VAT
     expected_salary = summary["payroll_expected"]
     assert expected_salary > 0 and summary["total_payroll_cost"] == round(expected_salary, 2)
-    rent_by_days = round(300 * share, 2)
-    assert summary["total_expense"] == round(500 + rent_by_days + expected_salary, 2)
+    # Each part exact, each total rounded once (the expected salary is
+    # shown rounded, so the expense is known to a cent here).
+    rent_by_days = 300 * share
+    assert summary["total_expense"] == pytest.approx(500 + rent_by_days + expected_salary, abs=0.011)
     profit = summary["profit"]
-    assert profit == round(1000 - 500 - rent_by_days - expected_salary, 2)
+    # The profit is the income less the expense as shown, to the cent.
+    assert profit == round(summary["total_income"] - summary["total_expense"], 2)
 
     # The same profit on every screen.
     assert seen["margins"]["operating"]["profit"] == profit

@@ -65,11 +65,12 @@ def test_n1_from_the_business_data(client):
     payroll = server.calculate_payroll(1000, "gross", asyncio.run(server.get_payroll_rates_dict(company_id, pay.year, pay.month)))["total_employer_cost"]
     got = {(e["date"], e["kind"], e["label"], e["amount"], e["overdue"]) for e in flow["events"]}
     # This month's rent is to pay today - overdue when its day (the 28th) is
-    # already past, and then next month's comes within the 30 days too.
+    # already past. Next month's comes within the 30 days too whenever it
+    # falls on one of them: after the 28th, and every day of February.
     rent_due = today.replace(day=rent_day)
     rent = {(day(0), "recurring", "Наем", -900, rent_due < today)}
     next_rent = (today.replace(day=1) + timedelta(days=32)).replace(day=rent_day)
-    if rent_due < today and (next_rent - today).days <= 29:
+    if (next_rent - today).days <= 29:
         rent.add((next_rent.isoformat(), "recurring", "Наем", -900, False))
     assert got == {
         (day(0), "invoice", "Строй Депо", -300, True),        # overdue: to pay now
