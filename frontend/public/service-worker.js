@@ -24,7 +24,8 @@ self.addEventListener('push', (event) => {
   const options = {
     body: payload.body || '',
     icon: '/notification-icon.png',
-    badge: '/notification-icon.png',
+    // The status bar's small sign: one colour, the F+ mark's own shape.
+    badge: '/notification-badge.png',
     data: payload.data || {},
   };
 
