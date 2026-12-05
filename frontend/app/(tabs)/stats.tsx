@@ -14,6 +14,7 @@ import {
   Switch,
   TextInput,
   useWindowDimensions,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -30,7 +31,7 @@ import { Alert } from '../../src/utils/alert';
 import { Toast } from '../../src/utils/toast';
 import { downloadAndShareFile } from '../../src/utils/downloadFile';
 import { PeriodNavigator, PeriodSoFarNote } from '../../src/components/PeriodNavigator';
-import { ChipTabs, FadeIn, CountUp } from '../../src/components';
+import { ChipTabs, FadeIn, CountUp, EdgeScrollRow } from '../../src/components';
 import { getPeriodBounds, getComparablePrevious, toApiDate } from '../../src/utils/periodRange';
 import { useSharedPeriod } from '../../src/utils/sharedPeriod';
 import { differenceInCalendarDays } from 'date-fns/differenceInCalendarDays';
@@ -844,6 +845,7 @@ export default function StatsScreen() {
         <SafeAreaView style={styles.container} edges={['top']}>
           <Animated.ScrollView
             style={styles.scrollView}
+            contentContainerStyle={styles.scrollContent}
             onScroll={scrollHandler}
             scrollEventThrottle={16}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={COLORS.primary} />}
@@ -869,12 +871,7 @@ export default function StatsScreen() {
                 navigates away, it doesn't become a persistent "active"
                 state on this screen. */}
             {(hasPermission('view_statistics') || hasPermission('manage_budget')) && (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                style={styles.quickLinksRow}
-                contentContainerStyle={styles.quickLinksContent}
-              >
+              <EdgeScrollRow inset={SCREEN_INSET} style={styles.quickLinksRow} contentContainerStyle={styles.quickLinksContent}>
                 {hasPermission('manage_budget') && (
                   <TouchableOpacity style={styles.quickLinkChip} onPress={() => router.push('/budget')}>
                     <Ionicons name="wallet-outline" size={15} color={COLORS.primary} />
@@ -899,7 +896,7 @@ export default function StatsScreen() {
                     <Text style={styles.quickLinkChipText}>{t('assets.title')}</Text>
                   </TouchableOpacity>
                 )}
-              </ScrollView>
+              </EdgeScrollRow>
             )}
 
             {/* Tab Selector */}
@@ -2168,6 +2165,11 @@ export default function StatsScreen() {
   );
 }
 
+// How far the content sits from the screen's sides - as it always has: on
+// the web the scroll view's padding came twice (once on the pull-to-refresh
+// wrapper react-native-web puts around it), 16 on a phone's own app.
+const SCREEN_INSET = Platform.OS === 'web' ? 32 : 16;
+
 const styles = StyleSheet.create({
   backgroundImage: {
     flex: 1,
@@ -2181,7 +2183,12 @@ const styles = StyleSheet.create({
   },
   scrollView: {
     flex: 1,
-    padding: 16,
+  },
+  // The screen's padding on the content, not on the scroll view: the row of
+  // links above the tabs steps out of it to the screen's edges, which the
+  // scroll view's own padding would cut it off at.
+  scrollContent: {
+    padding: SCREEN_INSET,
   },
   header: {
     marginBottom: 20,
@@ -2224,6 +2231,7 @@ const styles = StyleSheet.create({
   },
   quickLinksContent: {
     alignItems: 'center',
+    gap: 8,
   },
   quickLinkChip: {
     flexDirection: 'row',
@@ -2233,7 +2241,6 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: 18,
     backgroundColor: COLORS.surface,
-    marginRight: 8,
     flexShrink: 0,
   },
   quickLinkChipText: {

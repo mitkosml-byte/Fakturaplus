@@ -13,6 +13,7 @@ export { BottomSheet } from './BottomSheet';
 export { ScanCreditsRing } from './ScanCreditsRing';
 export { StaggerReveal } from './StaggerReveal';
 export { ChipTabs } from './ChipTabs';
+export { EdgeScrollRow } from './EdgeScrollRow';
 export type { ChipTabOption } from './ChipTabs';
 export { useDirectionalReveal } from './DirectionalReveal';
 export { Expandable } from './Expandable';

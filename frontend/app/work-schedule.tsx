@@ -26,7 +26,7 @@ import { api } from '../src/services/api';
 import { ShiftOccurrence, ShiftRepeatPattern, ScheduleSummary, SchedulePayment, ScheduleLeaveEntry, LeaveType, PublicHoliday } from '../src/types';
 import { useTranslation } from '../src/i18n';
 import { useAuth } from '../src/contexts/AuthContext';
-import { AccessDenied, ScreenEnter, BottomSheet, Avatar, TeamMemberProfileSheet } from '../src/components';
+import { AccessDenied, ScreenEnter, BottomSheet, Avatar, TeamMemberProfileSheet, EdgeScrollRow } from '../src/components';
 import { COLORS, CHART_PALETTE } from '../src/theme/colors';
 import { formatAmount, formatMoney, readAmount } from '../src/utils/money';
 
@@ -659,7 +659,7 @@ export default function WorkScheduleScreen() {
               )}
 
               {canManage && (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+                <EdgeScrollRow style={{ marginBottom: 12 }}>
                   <View style={styles.chipRow}>
                     <TouchableOpacity
                       style={[styles.chip, !selectedUserId && styles.chipActive]}
@@ -677,7 +677,7 @@ export default function WorkScheduleScreen() {
                       </TouchableOpacity>
                     ))}
                   </View>
-                </ScrollView>
+                </EdgeScrollRow>
               )}
 
               {summary && (
