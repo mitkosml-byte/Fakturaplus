@@ -25,7 +25,7 @@ import { useAuth } from '../src/contexts/AuthContext';
 import { AccessDenied, ScreenEnter, LocationPicker } from '../src/components';
 import ExcelImportModal from '../src/components/ExcelImportModal';
 import PayrollPdfImportModal from '../src/components/PayrollPdfImportModal';
-import { COLORS } from '../src/theme/colors';
+import { COLORS, withAlpha } from '../src/theme/colors';
 import { formatAmount, formatMoney, parseAmount, readAmount } from '../src/utils/money';
 
 const emptyEmployeeForm = () => ({
@@ -897,7 +897,7 @@ const styles = StyleSheet.create({
   employeeCardMain: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10 },
   employeeAvatar: {
     width: 40, height: 40, borderRadius: 20,
-    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    backgroundColor: withAlpha(COLORS.primary, 0.15),
     alignItems: 'center', justifyContent: 'center',
   },
   employeeName: { fontSize: 16, fontWeight: '600', color: 'white' },

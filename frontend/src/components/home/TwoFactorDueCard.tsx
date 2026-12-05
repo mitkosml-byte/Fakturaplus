@@ -5,7 +5,7 @@ import { useRouter } from 'expo-router';
 import { format } from 'date-fns/format';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTranslation } from '../../i18n';
-import { COLORS } from '../../theme/colors';
+import { COLORS, withAlpha } from '../../theme/colors';
 
 // A second step at login is required of the owner and the accountant: until
 // its day, Home says by when, with a way straight to it. Gone once it is on.
@@ -35,7 +35,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: 'rgba(139, 92, 246, 0.45)',
+    borderColor: withAlpha(COLORS.primary, 0.45),
     paddingHorizontal: 16,
     paddingVertical: 14,
     marginBottom: 16,

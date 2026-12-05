@@ -12,7 +12,7 @@ import { locationName, useLocationsStore } from '../../stores/locationsStore';
 import { useTranslation } from '../../i18n';
 import { Invoice, PaymentMethod, VatTreatment, InvoiceDocumentType } from '../../types';
 import { Avatar } from '../Avatar';
-import { COLORS } from '../../theme/colors';
+import { COLORS, withAlpha } from '../../theme/colors';
 import { useAuth } from '../../contexts/AuthContext';
 import { useModules } from '../../stores/modulesStore';
 import { formatPercentChange, isPackSuspect, priceAlertMeaning } from '../../utils/priceAlert';
@@ -735,7 +735,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: 'rgba(139, 92, 246, 0.12)',
+    backgroundColor: withAlpha(COLORS.primary, 0.12),
     borderRadius: 12,
     padding: 12,
     marginBottom: 12,
@@ -935,7 +935,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 4,
     left: 4,
-    backgroundColor: 'rgba(15, 23, 42, 0.85)',
+    backgroundColor: withAlpha(COLORS.background, 0.85),
     borderRadius: 8,
     paddingHorizontal: 6,
     paddingVertical: 1,
@@ -949,7 +949,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 10,
-    backgroundColor: 'rgba(139, 92, 246, 0.12)',
+    backgroundColor: withAlpha(COLORS.primary, 0.12),
     borderRadius: 12,
     padding: 12,
     marginBottom: 16,
@@ -1022,7 +1022,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     color: COLORS.primary,
-    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    backgroundColor: withAlpha(COLORS.primary, 0.15),
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,

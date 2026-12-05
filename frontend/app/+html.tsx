@@ -1,6 +1,8 @@
 import type { PropsWithChildren } from 'react';
 import { ScrollViewStyleReset } from 'expo-router/html';
 import { COLORS } from '../src/theme/colors';
+import { PALETTES } from '../src/theme/palettes';
+import { THEME_STORAGE_KEY } from '../src/theme/activeTheme';
 
 // The web page around the app (the static web build only - this runs when
 // the pages are built, never in the browser). The page itself has the app's
@@ -8,6 +10,12 @@ import { COLORS } from '../src/theme/colors';
 // leave the page uncovered, the browser shows dark rather than a white band;
 // the phone browser's own bar takes the same colour.
 const pageStyle = `html, body { background-color: ${COLORS.background}; }`;
+
+// The person's own colour style (theme/palettes), kept on this device, is
+// on the page before the app has drawn - its background and the phone
+// browser's bar - not the program's own first.
+const backgrounds = Object.fromEntries(Object.entries(PALETTES).map(([key, palette]) => [key, palette.background]));
+const themeScript = `(function(){try{var b=${JSON.stringify(backgrounds)}[localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)})];if(!b)return;var s=document.createElement('style');s.textContent='html,body{background-color:'+b+';}';document.head.appendChild(s);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',b);}catch(e){}})();`;
 
 export default function Root({ children }: PropsWithChildren) {
   return (
@@ -28,6 +36,7 @@ export default function Root({ children }: PropsWithChildren) {
         <meta name="apple-mobile-web-app-title" content="Фактура+" />
         <ScrollViewStyleReset />
         <style dangerouslySetInnerHTML={{ __html: pageStyle }} />
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body>{children}</body>
     </html>

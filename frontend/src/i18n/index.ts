@@ -4570,6 +4570,43 @@ export const translations: Translations = {
   'stock.emptyCounts': { bg: 'Още няма инвентаризации', en: 'No stock counts yet' },
   'stock.deleteConfirm': { bg: 'Да изтрия ли този запис?', en: 'Delete this record?' },
 
+  // Външен вид: each person's own colour style (theme/palettes).
+  'appearance.title': { bg: 'Външен вид', en: 'Appearance' },
+  'appearance.intro': {
+    bg: 'Цветовете на програмата - само за теб. Важат на всяко устройство, на което влезеш, и не сменят нищо при другите от екипа.',
+    en: "The app's colours - for you only. They apply on every device you sign in on and change nothing for the rest of the team.",
+  },
+  'appearance.current': { bg: 'Сега', en: 'Current' },
+  'appearance.note': {
+    bg: 'Зеленото, червеното и жълтото означават едно и също във всеки стил: печалба, загуба, предупреждение.',
+    en: 'Green, red and amber mean the same in every style: profit, loss, a warning.',
+  },
+  'appearance.nextStart': {
+    bg: 'Стилът е запазен - ще се появи при следващото отваряне на приложението.',
+    en: 'The style is saved - it shows the next time the app is opened.',
+  },
+  'appearance.notKept': {
+    bg: 'Стилът е запазен към профила, но това устройство не позволява да се запомни тук.',
+    en: 'The style is saved to your account, but this device does not allow keeping it here.',
+  },
+  'appearance.saveError': { bg: 'Стилът не се запази. Опитай отново.', en: 'The style was not saved. Try again.' },
+  'appearance.theme.sky': { bg: 'Небето на деня', en: 'Sky of the day' },
+  'appearance.theme.skyDesc': {
+    bg: 'Цветовете следват часа - утро, ден, вечер и нощ.',
+    en: 'The colours follow the time of day - morning, day, evening and night.',
+  },
+  'appearance.theme.indigo': { bg: 'Нощно индиго', en: 'Night indigo' },
+  'appearance.theme.indigoDesc': { bg: 'Спокойно тъмносиньо-виолетово по всяко време.', en: 'Calm dark blue-violet, at any hour.' },
+  'appearance.theme.ocean': { bg: 'Океан', en: 'Ocean' },
+  'appearance.theme.oceanDesc': { bg: 'Тъмно синьо-зелено с тюркоазени бутони.', en: 'Deep blue-green with turquoise buttons.' },
+  'appearance.theme.sunset': { bg: 'Залез', en: 'Sunset' },
+  'appearance.theme.sunsetDesc': { bg: 'Топло лилаво-розово - най-цветното.', en: 'Warm purple and pink - the most colourful.' },
+  'appearance.theme.graphite': { bg: 'Графит', en: 'Graphite' },
+  'appearance.theme.graphiteDesc': {
+    bg: 'Неутрално тъмносиво със сини бутони - най-строгото.',
+    en: 'Neutral dark grey with blue buttons - the plainest.',
+  },
+
   'health.tips.title': { bg: 'Дял на бакшиша', en: 'Share of tips' },
   'health.tips.found': { bg: 'Последните 90 дни: {value} от всички приходи', en: 'Last 90 days: {value} of all takings' },
   'health.tips.why': {

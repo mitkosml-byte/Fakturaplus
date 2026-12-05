@@ -34,7 +34,7 @@ import { ROLE_DEFAULT_PERMISSIONS, ConfigurableRole } from '../src/utils/permiss
 // so it's handled as a distinct branch wherever ConfigurableRole drives UI.
 type PickableRole = ConfigurableRole | 'owner';
 import { PermissionsChecklist, ScreenEnter, BottomSheet, RoleBadge, PressableScale, Avatar } from '../src/components';
-import { COLORS } from '../src/theme/colors';
+import { COLORS, withAlpha } from '../src/theme/colors';
 
 const BACKGROUND_IMAGE = 'https://images.unsplash.com/photo-1571161535093-e7642c4bd0c8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjh8MHwxfHNlYXJjaHwzfHxjYWxtJTIwbmF0dXJlJTIwbGFuZHNjYXBlfGVufDB8fHxibHVlfDE3Njk3OTQ3ODF8MA&ixlib=rb-4.1.0&q=85';
 
@@ -759,7 +759,7 @@ const styles = StyleSheet.create({
   },
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.85)',
+    backgroundColor: withAlpha(COLORS.background, 0.85),
   },
   container: {
     flex: 1,
@@ -791,7 +791,7 @@ const styles = StyleSheet.create({
   },
   addButton: {
     padding: 8,
-    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    backgroundColor: withAlpha(COLORS.primary, 0.15),
     borderRadius: 8,
   },
   scrollView: {
@@ -808,7 +808,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   userCard: {
-    backgroundColor: 'rgba(30, 41, 59, 0.8)',
+    backgroundColor: withAlpha(COLORS.surface, 0.8),
     borderRadius: 12,
     padding: 16,
     marginBottom: 12,
@@ -1037,7 +1037,7 @@ const styles = StyleSheet.create({
   },
   roleOptionActive: {
     borderColor: COLORS.primary,
-    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    backgroundColor: withAlpha(COLORS.primary, 0.15),
   },
   roleOptionText: {
     fontSize: 14,
@@ -1117,7 +1117,7 @@ const styles = StyleSheet.create({
     gap: 8,
     padding: 12,
     paddingHorizontal: 20,
-    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    backgroundColor: withAlpha(COLORS.primary, 0.15),
     borderRadius: 12,
   },
   codeActionText: {

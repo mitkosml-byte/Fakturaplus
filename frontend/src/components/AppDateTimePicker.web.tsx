@@ -111,7 +111,7 @@ export default function AppDateTimePicker({
 const webInputStyle: React.CSSProperties = {
   backgroundColor: COLORS.background,
   color: 'white',
-  border: '1px solid #334155',
+  border: `1px solid ${COLORS.border}`,
   borderRadius: 10,
   padding: '12px 14px',
   fontSize: 16,

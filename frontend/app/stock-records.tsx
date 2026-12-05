@@ -20,7 +20,7 @@ import DateTimePickerModal from '../src/components/AppDateTimePicker';
 import { api } from '../src/services/api';
 import type { StockCount, WriteOff } from '../src/types';
 import { useTranslation } from '../src/i18n';
-import { COLORS } from '../src/theme/colors';
+import { COLORS, withAlpha } from '../src/theme/colors';
 import { formatAmount, formatMoney, readAmount } from '../src/utils/money';
 import { Alert } from '../src/utils/alert';
 import { Toast } from '../src/utils/toast';
@@ -297,7 +297,7 @@ export default function StockRecordsScreen() {
 
 const styles = StyleSheet.create({
   backgroundImage: { flex: 1 },
-  overlay: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.85)' },
+  overlay: { flex: 1, backgroundColor: withAlpha(COLORS.background, 0.85) },
   container: { flex: 1 },
   header: {
     flexDirection: 'row',

@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../contexts/AuthContext';
 import { useTranslation } from '../i18n';
-import { COLORS } from '../theme/colors';
+import { COLORS, withAlpha } from '../theme/colors';
 
 type Props = { id: string; icon: keyof typeof Ionicons.glyphMap; text: string };
 
@@ -48,9 +48,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: 'rgba(139, 92, 246, 0.12)',
+    backgroundColor: withAlpha(COLORS.primary, 0.12),
     borderWidth: 1,
-    borderColor: 'rgba(139, 92, 246, 0.35)',
+    borderColor: withAlpha(COLORS.primary, 0.35),
     borderRadius: 12,
     paddingVertical: 10,
     paddingHorizontal: 12,

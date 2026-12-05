@@ -24,7 +24,7 @@ import { Company } from '../src/types';
 import { useTranslation } from '../src/i18n';
 import { useAuth } from '../src/contexts/AuthContext';
 import { AccessDenied, ScreenEnter } from '../src/components';
-import { COLORS } from '../src/theme/colors';
+import { COLORS, withAlpha } from '../src/theme/colors';
 import { ModulesPicker } from '../src/components/ModulesPicker';
 import { useModulesStore, useModules } from '../src/stores/modulesStore';
 import { TeamMomentsSettings } from '../src/components/TeamMomentsSettings';
@@ -467,7 +467,7 @@ const styles = StyleSheet.create({
   },
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.85)',
+    backgroundColor: withAlpha(COLORS.background, 0.85),
   },
   container: {
     flex: 1,
@@ -506,14 +506,14 @@ const styles = StyleSheet.create({
   },
   infoCard: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    backgroundColor: withAlpha(COLORS.primary, 0.15),
     borderRadius: 12,
     padding: 16,
     marginBottom: 20,
     gap: 12,
     alignItems: 'flex-start',
     borderWidth: 1,
-    borderColor: 'rgba(139, 92, 246, 0.3)',
+    borderColor: withAlpha(COLORS.primary, 0.3),
   },
   infoText: {
     flex: 1,

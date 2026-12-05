@@ -20,7 +20,7 @@ import { Toast } from '../src/utils/toast';
 import { Haptics } from '../src/utils/haptics';
 import { api } from '../src/services/api';
 import { useTranslation } from '../src/i18n';
-import { COLORS } from '../src/theme/colors';
+import { COLORS, withAlpha } from '../src/theme/colors';
 
 const BACKGROUND_IMAGE = 'https://images.unsplash.com/photo-1571161535093-e7642c4bd0c8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjh8MHwxfHNlYXJjaHwzfHxjYWxtJTIwbmF0dXJlJTIwbGFuZHNjYXBlfGVufDB8fHxibHVlfDE3Njk3OTQ3ODF8MA&ixlib=rb-4.1.0&q=85';
 
@@ -94,7 +94,7 @@ export default function ForgotPasswordScreen() {
               {step === 'request' ? (
                 <View style={styles.section}>
                   <View style={styles.sectionHeader}>
-                    <View style={[styles.sectionIcon, { backgroundColor: 'rgba(139, 92, 246, 0.15)' }]}>
+                    <View style={[styles.sectionIcon, { backgroundColor: withAlpha(COLORS.primary, 0.15) }]}>
                       <Ionicons name="mail" size={24} color={COLORS.primary} />
                     </View>
                     <View style={styles.sectionTitleContainer}>
@@ -138,7 +138,7 @@ export default function ForgotPasswordScreen() {
               ) : (
                 <View style={styles.section}>
                   <View style={styles.sectionHeader}>
-                    <View style={[styles.sectionIcon, { backgroundColor: 'rgba(139, 92, 246, 0.15)' }]}>
+                    <View style={[styles.sectionIcon, { backgroundColor: withAlpha(COLORS.primary, 0.15) }]}>
                       <Ionicons name="key" size={24} color={COLORS.primary} />
                     </View>
                     <View style={styles.sectionTitleContainer}>
@@ -210,7 +210,7 @@ export default function ForgotPasswordScreen() {
 
 const styles = StyleSheet.create({
   backgroundImage: { flex: 1 },
-  overlay: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.85)' },
+  overlay: { flex: 1, backgroundColor: withAlpha(COLORS.background, 0.85) },
   container: { flex: 1 },
   header: {
     flexDirection: 'row',

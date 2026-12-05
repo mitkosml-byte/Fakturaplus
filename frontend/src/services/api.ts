@@ -263,6 +263,11 @@ class ApiService {
     return this.fetch('/auth/me');
   }
 
+  // The colour style of one's own app, kept with the account.
+  async setMyTheme(theme: string): Promise<{ theme: string }> {
+    return this.fetch('/auth/me/theme', { method: 'PUT', body: JSON.stringify({ theme }) });
+  }
+
   async forgotPassword(email: string): Promise<{ message: string }> {
     return this.fetch('/auth/forgot-password', {
       method: 'POST',

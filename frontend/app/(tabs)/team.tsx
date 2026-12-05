@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '../../src/contexts/AuthContext';
 import { useTranslation } from '../../src/i18n';
-import { COLORS } from '../../src/theme/colors';
+import { COLORS, withAlpha } from '../../src/theme/colors';
 import { useModules } from '../../src/stores/modulesStore';
 import { DayCard } from '../../src/components/home/DayCard';
 import { useDayCard } from '../../src/queries/useDayCard';
@@ -68,7 +68,7 @@ export default function TeamScreen() {
       title: t('profile.workSchedule'),
       subtitle: t('profile.workScheduleDesc'),
       icon: 'time' as const,
-      iconBg: 'rgba(139, 92, 246, 0.15)',
+      iconBg: withAlpha(COLORS.primary, 0.15),
       iconColor: COLORS.primary,
       route: '/work-schedule' as const,
     }] : []),
@@ -78,7 +78,7 @@ export default function TeamScreen() {
           title: t('profile.calendar'),
           subtitle: t('profile.calendarDesc'),
           icon: 'calendar' as const,
-          iconBg: 'rgba(139, 92, 246, 0.15)',
+          iconBg: withAlpha(COLORS.primary, 0.15),
           iconColor: COLORS.primary,
           route: '/calendar' as const,
         }]
@@ -174,7 +174,7 @@ const styles = StyleSheet.create({
   },
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.85)',
+    backgroundColor: withAlpha(COLORS.background, 0.85),
   },
   container: {
     flex: 1,

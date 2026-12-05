@@ -18,7 +18,7 @@ import { AccessDenied, ScreenEnter } from '../src/components';
 import { api } from '../src/services/api';
 import type { FinancialHealth, HealthIndicator, LearningIndicator, RiskLevel } from '../src/types';
 import { useTranslation } from '../src/i18n';
-import { COLORS } from '../src/theme/colors';
+import { COLORS, withAlpha } from '../src/theme/colors';
 import { formatAmount, formatMoney } from '../src/utils/money';
 import { itemTitle } from '../src/utils/priceAlert';
 import { useLocationsStore } from '../src/stores/locationsStore';
@@ -599,7 +599,7 @@ export default function FinancialHealthScreen() {
 
 const styles = StyleSheet.create({
   backgroundImage: { flex: 1 },
-  overlay: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.85)' },
+  overlay: { flex: 1, backgroundColor: withAlpha(COLORS.background, 0.85) },
   container: { flex: 1 },
   header: {
     flexDirection: 'row',
@@ -658,7 +658,7 @@ const styles = StyleSheet.create({
   factMuted: { color: COLORS.textMuted, fontSize: 12, lineHeight: 17 },
   linkButton: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginTop: 6, paddingVertical: 4 },
   linkButtonText: { color: COLORS.primaryLight, fontSize: 13, fontWeight: '700' },
-  advice: { backgroundColor: 'rgba(139, 92, 246, 0.08)', borderRadius: 10, padding: 10 },
+  advice: { backgroundColor: withAlpha(COLORS.primary, 0.08), borderRadius: 10, padding: 10 },
   adviceHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
   adviceTitle: { color: COLORS.primaryLight, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4 },
   adviceText: { color: COLORS.textSubtle, fontSize: 13, lineHeight: 19 },

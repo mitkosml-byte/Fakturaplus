@@ -16,7 +16,7 @@ import { router } from 'expo-router';
 import { useTranslation, useLanguageStore } from '../src/i18n';
 import { api } from '../src/services/api';
 import { ScreenEnter } from '../src/components';
-import { COLORS } from '../src/theme/colors';
+import { COLORS, withAlpha } from '../src/theme/colors';
 
 const BACKGROUND_IMAGE = 'https://images.unsplash.com/photo-1571161535093-e7642c4bd0c8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjh8MHwxfHNlYXJjaHwzfHxjYWxtJTIwbmF0dXJlJTIwbGFuZHNjYXBlfGVufDB8fHxibHVlfDE3Njk3OTQ3ODF8MA&ixlib=rb-4.1.0&q=85';
 
@@ -520,7 +520,7 @@ const styles = StyleSheet.create({
   },
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.85)',
+    backgroundColor: withAlpha(COLORS.background, 0.85),
   },
   container: {
     flex: 1,
@@ -581,7 +581,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     padding: 16,
-    backgroundColor: 'rgba(139, 92, 246, 0.1)',
+    backgroundColor: withAlpha(COLORS.primary, 0.1),
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
   },
@@ -627,7 +627,7 @@ const styles = StyleSheet.create({
     padding: 20,
     marginTop: 12,
     borderWidth: 1,
-    borderColor: 'rgba(139, 92, 246, 0.3)',
+    borderColor: withAlpha(COLORS.primary, 0.3),
   },
   feedbackHeader: {
     flexDirection: 'row',

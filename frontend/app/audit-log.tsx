@@ -19,7 +19,7 @@ import { Alert } from '../src/utils/alert';
 import { Toast } from '../src/utils/toast';
 import { Haptics } from '../src/utils/haptics';
 import { AccessDenied, ScreenEnter, AnimatedEmptyIcon, Avatar } from '../src/components';
-import { COLORS } from '../src/theme/colors';
+import { COLORS, withAlpha } from '../src/theme/colors';
 import { formatMoney } from '../src/utils/money';
 
 type ActionFilter = 'all' | 'create' | 'update' | 'delete' | 'export';
@@ -430,7 +430,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: 12,
     borderRadius: 8,
-    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    backgroundColor: withAlpha(COLORS.primary, 0.15),
   },
   restoreButtonText: {
     fontSize: 12,

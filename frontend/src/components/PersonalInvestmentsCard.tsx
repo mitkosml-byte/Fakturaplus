@@ -12,7 +12,7 @@ import { useTranslation, useLanguageStore } from '../i18n';
 import { useAuth } from '../contexts/AuthContext';
 import { PeriodState, getPeriodBounds } from '../utils/periodRange';
 import { getDescriptionSuggestions } from '../utils/expenseSuggestions';
-import { COLORS } from '../theme/colors';
+import { COLORS, withAlpha } from '../theme/colors';
 import { InfoButton } from './InfoButton';
 import { PersonalExpenseModal } from './home/PersonalExpenseModal';
 import { formatMoney, readAmount } from '../utils/money';
@@ -369,12 +369,12 @@ export function PersonalInvestmentsCard({ periodState }: Props) {
 const styles = StyleSheet.create({
   analysisHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   roiSection: {
-    backgroundColor: 'rgba(139, 92, 246, 0.1)',
+    backgroundColor: withAlpha(COLORS.primary, 0.1),
     borderRadius: 16,
     padding: 20,
     marginBottom: 32,
     borderWidth: 1,
-    borderColor: 'rgba(139, 92, 246, 0.3)',
+    borderColor: withAlpha(COLORS.primary, 0.3),
   },
   roiHeader: {
     marginBottom: 16,
@@ -421,7 +421,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
     padding: 8,
-    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    backgroundColor: withAlpha(COLORS.primary, 0.15),
     borderRadius: 8,
     flexShrink: 1,
   },
@@ -462,7 +462,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   aiInsights: {
-    backgroundColor: 'rgba(15, 23, 42, 0.6)',
+    backgroundColor: withAlpha(COLORS.background, 0.6),
     borderRadius: 10,
     padding: 14,
   },

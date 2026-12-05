@@ -5,7 +5,7 @@ import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api } from '../../services/api';
 import { useTranslation } from '../../i18n';
-import { COLORS } from '../../theme/colors';
+import { COLORS, withAlpha } from '../../theme/colors';
 import type { GettingStarted } from '../../types';
 
 type Props = {
@@ -103,7 +103,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: 'rgba(139, 92, 246, 0.35)',
+    borderColor: withAlpha(COLORS.primary, 0.35),
     paddingHorizontal: 16,
     paddingVertical: 12,
     marginBottom: 16,

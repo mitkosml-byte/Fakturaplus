@@ -9,7 +9,7 @@ import type { Locale } from 'date-fns';
 import DateTimePickerModal from '../AppDateTimePicker';
 import { useTranslation } from '../../i18n';
 import { useAuth } from '../../contexts/AuthContext';
-import { COLORS } from '../../theme/colors';
+import { COLORS, withAlpha } from '../../theme/colors';
 import { BottomSheet, PressableScale } from '..';
 import { formatAmount, formatMoney, parseAmount } from '../../utils/money';
 
@@ -396,7 +396,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 8,
-    backgroundColor: 'rgba(139, 92, 246, 0.12)',
+    backgroundColor: withAlpha(COLORS.primary, 0.12),
     borderRadius: 10,
     padding: 10,
     marginBottom: 16,
@@ -428,7 +428,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 10,
-    backgroundColor: 'rgba(139, 92, 246, 0.12)',
+    backgroundColor: withAlpha(COLORS.primary, 0.12),
   },
   quickButtonText: {
     flexShrink: 1,

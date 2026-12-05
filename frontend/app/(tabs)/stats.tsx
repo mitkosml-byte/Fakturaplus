@@ -48,7 +48,7 @@ import { PersonalInvestmentsCard } from '../../src/components/PersonalInvestment
 import { AlertSettingsModal } from '../../src/components/stats/AlertSettingsModal';
 import { SupplierCompareModal } from '../../src/components/stats/SupplierCompareModal';
 import { SupplierDetailModal } from '../../src/components/stats/SupplierDetailModal';
-import { COLORS } from '../../src/theme/colors';
+import { COLORS, withAlpha } from '../../src/theme/colors';
 import { restrictedDataNote } from '../../src/utils/visibilityNote';
 import Animated, { useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, interpolate, Extrapolation } from 'react-native-reanimated';
 import { formatAmount, formatMoney } from '../../src/utils/money';
@@ -2176,7 +2176,7 @@ const styles = StyleSheet.create({
   },
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.85)',
+    backgroundColor: withAlpha(COLORS.background, 0.85),
   },
   container: {
     flex: 1,
@@ -2199,7 +2199,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 12,
-    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    backgroundColor: withAlpha(COLORS.primary, 0.15),
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -2786,7 +2786,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 16,
-    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    backgroundColor: withAlpha(COLORS.primary, 0.15),
   },
   compareToggleActive: {
     backgroundColor: COLORS.primary,
@@ -2860,7 +2860,7 @@ const styles = StyleSheet.create({
     color: COLORS.success,
   },
   dependencyBadge: {
-    backgroundColor: '#8B5CF620',
+    backgroundColor: `${COLORS.primary}20`,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,

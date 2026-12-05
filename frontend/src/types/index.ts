@@ -18,6 +18,9 @@ export interface User {
   // this day (null when not required or already on), and whether it passed.
   two_factor_due_at?: string | null;
   two_factor_overdue?: boolean;
+  // The colour style the person chose for their own app (theme/palettes);
+  // null: the program's own, the sky of the day.
+  theme?: string | null;
   created_at: string;
 }
 

@@ -22,7 +22,7 @@ import { useTranslation } from '../src/i18n';
 import { useAuth } from '../src/contexts/AuthContext';
 import { AccessDenied, ScreenEnter, BottomSheet, Expandable, AnimatedEmptyIcon, ChipTabs, CountUp, SkeletonRow } from '../src/components';
 import DateTimePickerModal from '../src/components/AppDateTimePicker';
-import { COLORS } from '../src/theme/colors';
+import { COLORS, withAlpha } from '../src/theme/colors';
 import { toApiDate } from '../src/utils/periodRange';
 import { formatMoney, readAmount } from '../src/utils/money';
 
@@ -1046,7 +1046,7 @@ export default function PersonalExpensesHistoryScreen() {
 
 const styles = StyleSheet.create({
   backgroundImage: { flex: 1 },
-  overlay: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.85)' },
+  overlay: { flex: 1, backgroundColor: withAlpha(COLORS.background, 0.85) },
   container: { flex: 1 },
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   header: {

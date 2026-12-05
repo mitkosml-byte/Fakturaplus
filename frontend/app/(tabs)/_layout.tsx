@@ -181,7 +181,7 @@ export default function TabsLayout() {
             href: showScanTab ? undefined : null,
             tabBarIcon: ({ focused }) => (
               <AnimatedTabIcon focused={focused}>
-                <LinearGradient colors={['#A78BFA', '#7C3AED']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.scanButton}>
+                <LinearGradient colors={[COLORS.primarySoft, COLORS.primaryDark]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.scanButton}>
                   <Ionicons name="scan" size={28} color="white" />
                 </LinearGradient>
               </AnimatedTabIcon>

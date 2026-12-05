@@ -17,7 +17,7 @@ import { useTranslation } from '../src/i18n';
 import { downloadAndShareFile, NotLoggedInError } from '../src/utils/downloadFile';
 import { useAuth } from '../src/contexts/AuthContext';
 import { AccessDenied, ScreenEnter } from '../src/components';
-import { COLORS } from '../src/theme/colors';
+import { COLORS, withAlpha } from '../src/theme/colors';
 import { toApiDate } from '../src/utils/periodRange';
 
 export default function ExportScreen() {
@@ -90,7 +90,7 @@ export default function ExportScreen() {
 
           {/* The month's pack for the accountant: everything in one go */}
           <TouchableOpacity style={styles.exportCard} onPress={() => router.push('/accountant-pack')}>
-            <View style={[styles.iconContainer, { backgroundColor: 'rgba(139, 92, 246, 0.2)' }]}>
+            <View style={[styles.iconContainer, { backgroundColor: withAlpha(COLORS.primary, 0.2) }]}>
               <Ionicons name="briefcase" size={32} color={COLORS.primary} />
             </View>
             <View style={styles.cardContent}>
@@ -103,7 +103,7 @@ export default function ExportScreen() {
           {/* VAT Ledger Export */}
           <View style={styles.ledgerCard}>
             <View style={styles.ledgerHeader}>
-              <View style={[styles.iconContainer, { backgroundColor: 'rgba(139, 92, 246, 0.2)', marginRight: 12 }]}>
+              <View style={[styles.iconContainer, { backgroundColor: withAlpha(COLORS.primary, 0.2), marginRight: 12 }]}>
                 <Ionicons name="albums" size={28} color={COLORS.primary} />
               </View>
               <View style={styles.cardContent}>
@@ -247,7 +247,7 @@ const styles = StyleSheet.create({
     padding: 20,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#8B5CF640',
+    borderColor: `${COLORS.primary}40`,
   },
   ledgerHeader: {
     flexDirection: 'row',
@@ -328,7 +328,7 @@ const styles = StyleSheet.create({
   infoBox: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    backgroundColor: '#8B5CF620',
+    backgroundColor: `${COLORS.primary}20`,
     borderRadius: 12,
     padding: 16,
     marginTop: 24,

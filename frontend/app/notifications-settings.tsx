@@ -21,7 +21,7 @@ import { NotificationSettings } from '../src/types';
 import { useTranslation } from '../src/i18n';
 import { getPushStatus, enablePushNotifications, disablePushNotifications, needsHomeScreenForPush } from '../src/utils/pushNotifications';
 import { ScreenEnter } from '../src/components';
-import { COLORS } from '../src/theme/colors';
+import { COLORS, withAlpha } from '../src/theme/colors';
 
 const DAYS_OF_MONTH = Array.from({ length: 31 }, (_, i) => i + 1);
 // The hours the server accepts for the morning push (05:00-20:00).
@@ -226,7 +226,7 @@ export default function NotificationsSettingsScreen() {
 
             <View style={styles.section}>
               <View style={styles.sectionHeader}>
-                <View style={[styles.sectionIcon, { backgroundColor: 'rgba(139, 92, 246, 0.15)' }]}>
+                <View style={[styles.sectionIcon, { backgroundColor: withAlpha(COLORS.primary, 0.15) }]}>
                   <Ionicons name="calendar" size={24} color={COLORS.primary} />
                 </View>
                 <View style={styles.sectionTitleContainer}>
@@ -309,7 +309,7 @@ const styles = StyleSheet.create({
   },
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.85)',
+    backgroundColor: withAlpha(COLORS.background, 0.85),
   },
   container: {
     flex: 1,

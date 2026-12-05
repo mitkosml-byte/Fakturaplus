@@ -6,7 +6,7 @@ import { useTranslation } from '../i18n';
 import { useOnboardingStore } from '../stores/onboardingStore';
 import { useModulesStore } from '../stores/modulesStore';
 import { api } from '../services/api';
-import { COLORS } from '../theme/colors';
+import { COLORS, withAlpha } from '../theme/colors';
 import { ModalBlurBackdrop } from './ModalBlurBackdrop';
 
 // The first start (Л5): one question - "С какво работите?" - for the
@@ -144,13 +144,13 @@ const styles = StyleSheet.create({
     maxWidth: 400,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(139, 92, 246, 0.3)',
+    borderColor: withAlpha(COLORS.primary, 0.3),
   },
   iconCircle: {
     width: 60,
     height: 60,
     borderRadius: 30,
-    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    backgroundColor: withAlpha(COLORS.primary, 0.15),
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 14,
@@ -186,8 +186,8 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
   },
   choiceOn: {
-    borderColor: 'rgba(139, 92, 246, 0.6)',
-    backgroundColor: 'rgba(139, 92, 246, 0.08)',
+    borderColor: withAlpha(COLORS.primary, 0.6),
+    backgroundColor: withAlpha(COLORS.primary, 0.08),
   },
   choiceLabel: { color: COLORS.textSecondary, fontSize: 14, fontWeight: '600' },
   choiceLabelOn: { color: 'white' },

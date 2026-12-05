@@ -37,7 +37,7 @@ import { detectPackMultiple, formatEur, priceAlertMeaning } from '../../src/util
 import { format } from 'date-fns/format';
 import { parse } from 'date-fns/parse';
 import { useTranslation, useLanguageStore } from '../../src/i18n';
-import { COLORS } from '../../src/theme/colors';
+import { COLORS, withAlpha } from '../../src/theme/colors';
 import { toApiDate } from '../../src/utils/periodRange';
 import { formatAmount, formatMoney, parseAmount, readAmount } from '../../src/utils/money';
 import { DraftCheckCard, headerProblemText, linesProblemText } from '../../src/components/scan/DraftCheckCard';
@@ -1904,7 +1904,7 @@ const styles = StyleSheet.create({
   },
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.85)',
+    backgroundColor: withAlpha(COLORS.background, 0.85),
   },
   container: {
     flex: 1,
@@ -1971,7 +1971,7 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    backgroundColor: withAlpha(COLORS.primary, 0.15),
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 16,
@@ -2037,7 +2037,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 4,
     left: 4,
-    backgroundColor: 'rgba(15, 23, 42, 0.85)',
+    backgroundColor: withAlpha(COLORS.background, 0.85),
     borderRadius: 8,
     paddingHorizontal: 6,
     paddingVertical: 1,
@@ -2079,7 +2079,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: 'rgba(139, 92, 246, 0.12)',
+    backgroundColor: withAlpha(COLORS.primary, 0.12),
     borderRadius: 10,
     paddingVertical: 10,
   },
@@ -2212,7 +2212,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 8,
-    backgroundColor: 'rgba(139, 92, 246, 0.12)',
+    backgroundColor: withAlpha(COLORS.primary, 0.12),
     borderRadius: 10,
     padding: 12,
     marginTop: 10,
@@ -2323,7 +2323,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 8,
-    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    backgroundColor: withAlpha(COLORS.primary, 0.15),
   },
   addItemButtonText: {
     color: COLORS.primary,

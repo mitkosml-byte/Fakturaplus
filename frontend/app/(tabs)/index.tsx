@@ -30,7 +30,7 @@ import { ScanCreditsBadge, useDirectionalReveal, CountUp, SkeletonStat, Celebrat
 import { useLocationChoice, useLocationsStore } from '../../src/stores/locationsStore';
 import Animated from 'react-native-reanimated';
 import { PeriodState, formatPeriodLabel, getPeriodBounds, toApiDate } from '../../src/utils/periodRange';
-import { COLORS } from '../../src/theme/colors';
+import { COLORS, withAlpha } from '../../src/theme/colors';
 import { restrictedDataNote } from '../../src/utils/visibilityNote';
 import { useRevenueEntry } from '../../src/components/home/useRevenueEntry';
 import { ExpenseModal } from '../../src/components/home/ExpenseModal';
@@ -411,7 +411,7 @@ export default function HomeScreen() {
     }] : []),
     ...(usesBilling && hasPermission('issue_invoices') ? [{
       key: 'invoice', label: t('home.actionInvoice'), hint: t('home.actionInvoiceHint'), icon: 'document-text' as const, color: COLORS.primary,
-      gradient: ['#A78BFA', '#7C3AED'] as [string, string],
+      gradient: [COLORS.primarySoft, COLORS.primaryDark] as [string, string],
       onPress: () => router.push({ pathname: '/billing-documents', params: { new: 'invoice' } }),
     }] : []),
   ];
@@ -839,7 +839,7 @@ const styles = StyleSheet.create({
   },
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.85)',
+    backgroundColor: withAlpha(COLORS.background, 0.85),
   },
   container: {
     flex: 1,
@@ -862,8 +862,8 @@ const styles = StyleSheet.create({
   newPeriodNote: {
     flexDirection: 'row',
     gap: 10,
-    backgroundColor: 'rgba(139, 92, 246, 0.10)',
-    borderColor: 'rgba(139, 92, 246, 0.35)',
+    backgroundColor: withAlpha(COLORS.primary, 0.10),
+    borderColor: withAlpha(COLORS.primary, 0.35),
     borderWidth: 1,
     borderRadius: 14,
     padding: 12,
@@ -899,7 +899,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: 'rgba(139, 92, 246, 0.35)',
+    borderColor: withAlpha(COLORS.primary, 0.35),
     paddingLeft: 14,
     paddingRight: 8,
     marginBottom: 16,

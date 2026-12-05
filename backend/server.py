@@ -469,6 +469,9 @@ class User(BaseModel):
     # email_is_verified); and whether an invitation waits for that.
     email_verified: bool = True
     invite_pending: bool = False
+    # The colour style the person chose for their own app (Акаунт → Външен
+    # вид) - one of APP_THEMES; none: the program's own, the sky of the day.
+    theme: Optional[str] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class UserSession(BaseModel):
@@ -494,6 +497,15 @@ class ChangePassword(BaseModel):
 
 class DeleteAccountRequest(BaseModel):
     password: Optional[str] = None  # Не се изисква, ако акаунтът все още няма парола (напр. Google вход)
+
+# The colour styles a person can choose for their own app - the frontend's
+# theme/palettes. Each person's own: it changes nobody else's app.
+APP_THEMES = ("sky", "indigo", "ocean", "sunset", "graphite")
+
+
+class UpdateThemeRequest(BaseModel):
+    theme: Literal["sky", "indigo", "ocean", "sunset", "graphite"]
+
 
 class UpdatePictureRequest(BaseModel):
     picture: Optional[str] = None  # data: URI base64, same convention as invoice/asset/payroll images - null clears it
@@ -1165,6 +1177,9 @@ def sanitize_user(user_doc: dict) -> dict:
     user_doc["two_factor_overdue"] = bool(due and datetime.now(timezone.utc) >= due)
     user_doc["email_verified"] = email_is_verified(user_doc)
     user_doc["invite_pending"] = bool(user_doc.pop("pending_invitation_code", None))
+    # The person's colour style, chosen or not: the app on a device they
+    # sign in on follows it.
+    user_doc.setdefault("theme", None)
     role = user_doc.get("role", "staff")
     if not user_doc.get("permissions"):
         user_doc["permissions"] = resolve_permissions(role, None)

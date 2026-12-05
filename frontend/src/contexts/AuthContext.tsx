@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, ReactNode, useMemo } from 
 import { useAuthStore } from '../stores/authStore';
 import { User } from '../types';
 import type { Permission } from '../utils/permissions';
+import { followAccountTheme } from '../theme/activeTheme';
 
 // Role hierarchy: owner > manager > staff. "accountant" sits outside this
 // hierarchy - an external, cross-company role rather than a rung on it.
@@ -36,6 +37,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     checkAuth();
   }, []);
+
+  // The person's own colour style (Акаунт → Външен вид) comes along to
+  // whichever device they sign in on.
+  const userId = user?.user_id;
+  const userTheme = user?.theme;
+  useEffect(() => {
+    if (userId && userTheme !== undefined) followAccountTheme(userTheme);
+  }, [userId, userTheme]);
 
   // Role-based permission helpers
   const roleHelpers = useMemo(() => {

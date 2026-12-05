@@ -30,7 +30,7 @@ import { useTranslation } from '../src/i18n';
 import { useAuth } from '../src/contexts/AuthContext';
 import { AccessDenied, ScreenEnter, BottomSheet, ChipTabs } from '../src/components';
 import { useLocationsStore } from '../src/stores/locationsStore';
-import { COLORS } from '../src/theme/colors';
+import { COLORS, withAlpha } from '../src/theme/colors';
 import { formatMoney } from '../src/utils/money';
 
 const BACKGROUND_IMAGE = 'https://images.unsplash.com/photo-1571161535093-e7642c4bd0c8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjh8MHwxfHNlYXJjaHwzfHxjYWxtJTIwbmF0dXJlJTIwbGFuZHNjYXBlfGVufDB8fHxibHVlfDE3Njk3OTQ3ODF8MA&ixlib=rb-4.1.0&q=85';
@@ -361,7 +361,7 @@ export default function LocationsScreen() {
 
 const styles = StyleSheet.create({
   backgroundImage: { flex: 1 },
-  overlay: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.85)' },
+  overlay: { flex: 1, backgroundColor: withAlpha(COLORS.background, 0.85) },
   container: { flex: 1 },
   header: {
     flexDirection: 'row',
@@ -387,7 +387,7 @@ const styles = StyleSheet.create({
   periodText: { color: COLORS.textMuted, fontSize: 12, marginTop: 8, marginBottom: 10 },
   sectionTitle: { color: 'white', fontSize: 15, fontWeight: '700', marginTop: 16, marginBottom: 8 },
   card: { backgroundColor: COLORS.surface, borderRadius: 14, padding: 14, marginBottom: 10 },
-  sharedCard: { backgroundColor: 'rgba(30, 41, 59, 0.6)' },
+  sharedCard: { backgroundColor: withAlpha(COLORS.surface, 0.6) },
   totalCard: { borderWidth: 1, borderColor: COLORS.border },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   name: { color: 'white', fontSize: 15, fontWeight: '600' },

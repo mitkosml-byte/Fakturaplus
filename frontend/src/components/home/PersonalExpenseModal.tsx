@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from '../../i18n';
-import { COLORS } from '../../theme/colors';
+import { COLORS, withAlpha } from '../../theme/colors';
 import { BottomSheet, PressableScale, Expandable, SuggestionChips } from '..';
 import type { DescriptionSuggestion } from '../../utils/expenseSuggestions';
 
@@ -183,7 +183,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 8,
-    backgroundColor: 'rgba(139, 92, 246, 0.12)',
+    backgroundColor: withAlpha(COLORS.primary, 0.12),
     borderRadius: 10,
     padding: 10,
     marginBottom: 16,

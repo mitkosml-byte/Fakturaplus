@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, Image, StyleSheet } from 'react-native';
-import { CHART_PALETTE } from '../theme/colors';
+import { CHART_PALETTE, COLORS, withAlpha } from '../theme/colors';
 
 // Single source of truth for "show this person's identity" across the
 // app (profile, team list, chat, calendar, audit log, invoices' "scanned
@@ -42,7 +42,7 @@ export function Avatar({ uri, name, size = 40 }: Props) {
 
 const styles = StyleSheet.create({
   image: {
-    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    backgroundColor: withAlpha(COLORS.primary, 0.15),
   },
   placeholder: {
     alignItems: 'center',

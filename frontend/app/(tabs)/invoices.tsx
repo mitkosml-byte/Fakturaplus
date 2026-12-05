@@ -33,7 +33,7 @@ import { ExportFormatModal } from '../../src/components/invoices/ExportFormatMod
 import { ImageViewerModal } from '../../src/components/invoices/ImageViewerModal';
 import { PaymentModal, PaymentMethodChoice } from '../../src/components/invoices/PaymentModal';
 import { InvoiceDetailModal } from '../../src/components/invoices/InvoiceDetailModal';
-import { COLORS } from '../../src/theme/colors';
+import { COLORS, withAlpha } from '../../src/theme/colors';
 import Animated, { useSharedValue, useAnimatedStyle, useAnimatedScrollHandler, interpolate, Extrapolation } from 'react-native-reanimated';
 import { toApiDate } from '../../src/utils/periodRange';
 import { formatAmount, formatMoney, readAmount } from '../../src/utils/money';
@@ -1057,7 +1057,7 @@ const styles = StyleSheet.create({
   },
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.85)',
+    backgroundColor: withAlpha(COLORS.background, 0.85),
   },
   container: {
     flex: 1,
@@ -1077,7 +1077,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 12,
-    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    backgroundColor: withAlpha(COLORS.primary, 0.15),
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -1100,7 +1100,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  filterButtonOn: { backgroundColor: 'rgba(139, 92, 246, 0.2)' },
+  filterButtonOn: { backgroundColor: withAlpha(COLORS.primary, 0.2) },
   filterBadge: {
     position: 'absolute',
     top: 5,

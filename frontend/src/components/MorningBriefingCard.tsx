@@ -5,7 +5,7 @@ import { useRouter } from 'expo-router';
 import { useTranslation } from '../i18n';
 import { api } from '../services/api';
 import { ProactiveSignal, ProactiveSignalAction } from '../types';
-import { COLORS } from '../theme/colors';
+import { COLORS, withAlpha } from '../theme/colors';
 import { Toast } from '../utils/toast';
 import { Alert } from '../utils/alert';
 
@@ -326,7 +326,7 @@ const styles = StyleSheet.create({
     padding: 16,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: 'rgba(139, 92, 246, 0.2)',
+    borderColor: withAlpha(COLORS.primary, 0.2),
   },
   loadingContainer: {
     alignItems: 'center',

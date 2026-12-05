@@ -29,7 +29,8 @@ import { getRoleName as sharedGetRoleName, getRoleColor } from '../../src/utils/
 import { Avatar } from '../../src/components/Avatar';
 import { AvatarCropModal } from '../../src/components/AvatarCropModal';
 import { BirthdaySheet } from '../../src/components/BirthdaySheet';
-import { COLORS } from '../../src/theme/colors';
+import { COLORS, withAlpha } from '../../src/theme/colors';
+import { ACTIVE_THEME } from '../../src/theme/activeTheme';
 
 // A profile picture is a small icon shown everywhere (team list, chat,
 // calendar, audit log) - not read for fine detail like an invoice scan,
@@ -456,7 +457,7 @@ export default function ProfileScreen() {
           title: t('profile.notifications'),
           subtitle: t('profile.vatNotifications'),
           icon: 'notifications',
-          iconBg: 'rgba(139, 92, 246, 0.15)',
+          iconBg: withAlpha(COLORS.primary, 0.15),
           iconColor: COLORS.primary,
           onPress: () => router.push('/notifications-settings'),
         },
@@ -472,7 +473,7 @@ export default function ProfileScreen() {
               title: t('scanCredits.title'),
               subtitle: t('scanCredits.totalRemaining'),
               icon: 'scan' as const,
-              iconBg: 'rgba(139, 92, 246, 0.15)',
+              iconBg: withAlpha(COLORS.primary, 0.15),
               iconColor: COLORS.primary,
               onPress: () => router.push('/scan-credits'),
             }]
@@ -485,6 +486,15 @@ export default function ProfileScreen() {
           iconBg: 'rgba(245, 158, 11, 0.15)',
           iconColor: COLORS.warning,
           onPress: () => setShowLanguageModal(true),
+        },
+        {
+          key: 'appearance',
+          title: t('appearance.title'),
+          subtitle: t(`appearance.theme.${ACTIVE_THEME}`),
+          icon: 'color-palette-outline',
+          iconBg: withAlpha(COLORS.primary, 0.15),
+          iconColor: COLORS.primary,
+          onPress: () => router.push('/appearance'),
         },
       ],
     },
@@ -822,7 +832,7 @@ const styles = StyleSheet.create({
   },
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.85)',
+    backgroundColor: withAlpha(COLORS.background, 0.85),
   },
   container: {
     flex: 1,
@@ -901,14 +911,14 @@ const styles = StyleSheet.create({
   companyBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    backgroundColor: withAlpha(COLORS.primary, 0.15),
     borderRadius: 12,
     paddingVertical: 10,
     paddingHorizontal: 12,
     marginBottom: 20,
     gap: 10,
     borderWidth: 1,
-    borderColor: 'rgba(139, 92, 246, 0.3)',
+    borderColor: withAlpha(COLORS.primary, 0.3),
   },
   companyName: {
     fontSize: 15,
@@ -1011,7 +1021,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   languageOptionActive: {
-    backgroundColor: 'rgba(139, 92, 246, 0.2)',
+    backgroundColor: withAlpha(COLORS.primary, 0.2),
     borderWidth: 2,
     borderColor: COLORS.primary,
   },
@@ -1052,8 +1062,8 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   switcherOptionActive: {
-    borderColor: 'rgba(139, 92, 246, 0.4)',
-    backgroundColor: 'rgba(139, 92, 246, 0.1)',
+    borderColor: withAlpha(COLORS.primary, 0.4),
+    backgroundColor: withAlpha(COLORS.primary, 0.1),
   },
   switcherOptionIcon: {
     width: 36,

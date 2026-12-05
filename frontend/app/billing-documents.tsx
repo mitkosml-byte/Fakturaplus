@@ -28,7 +28,7 @@ import { useTranslation } from '../src/i18n';
 import { useAuth } from '../src/contexts/AuthContext';
 import { AccessDenied, ScreenEnter, BottomSheet, Expandable, AnimatedEmptyIcon, SkeletonRow, LocationPicker } from '../src/components';
 import { useLocationChoice, useLocationsStore } from '../src/stores/locationsStore';
-import { COLORS } from '../src/theme/colors';
+import { COLORS, withAlpha } from '../src/theme/colors';
 import { useModules } from '../src/stores/modulesStore';
 import { formatAmount, formatMoney, parseAmount, readAmount } from '../src/utils/money';
 
@@ -1191,7 +1191,7 @@ const styles = StyleSheet.create({
   tillLabel: { color: 'white', fontSize: 14, fontWeight: '600' },
   vatExemptNote: { color: COLORS.textSecondary, fontSize: 12, marginTop: 6 },
   backgroundImage: { flex: 1 },
-  overlay: { flex: 1, backgroundColor: 'rgba(10, 15, 28, 0.88)' },
+  overlay: { flex: 1, backgroundColor: withAlpha(COLORS.backgroundDeep, 0.88) },
   container: { flex: 1 },
   header: {
     flexDirection: 'row',
@@ -1214,7 +1214,7 @@ const styles = StyleSheet.create({
   rowTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
   typeBadge: {
     paddingHorizontal: 10, paddingVertical: 3, borderRadius: 20,
-    backgroundColor: 'rgba(139, 92, 246, 0.2)',
+    backgroundColor: withAlpha(COLORS.primary, 0.2),
   },
   typeBadgeBill: { backgroundColor: 'rgba(16, 185, 129, 0.2)' },
   typeBadgeInvoice: { backgroundColor: 'rgba(59, 130, 246, 0.25)' },
