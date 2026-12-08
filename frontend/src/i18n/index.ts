@@ -2163,6 +2163,14 @@ export const translations: Translations = {
     bg: 'Отговорът ви ни помага да направим програмата по-добра.',
     en: 'Your answer helps us make the program better.',
   },
+  'pilot.paused.title': {
+    bg: 'AI е временно на пауза',
+    en: 'AI is paused for now',
+  },
+  'pilot.paused.text': {
+    bg: 'Сканирането, асистентът и другите AI функции са спрени за пилотните фирми за малко. Всичко останало работи - дотогава въвеждайте данните ръчно. Кредитите ви не се харчат.',
+    en: 'Scanning, the assistant and the other AI features are stopped for the pilot\'s companies for a while. Everything else works - enter the data by hand until then. Your credits are not spent.',
+  },
   'pilot.answer.yes': {
     bg: 'Да',
     en: 'Yes',

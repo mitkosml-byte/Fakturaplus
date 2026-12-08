@@ -26,7 +26,7 @@ from pydantic import BaseModel, Field
 import server
 from server import User, limiter
 from routers.operator import AI_BUDGET_EUR, ALL, DOCUMENT_COLLECTIONS, EUR_PER_USD, _utc, call_cost_usd, require_operator
-from services import pilot
+from services import ai_pause, pilot
 
 router = APIRouter(prefix="/api/operator/pilot")
 
@@ -199,6 +199,7 @@ async def build_report(now: Optional[datetime] = None) -> Dict[str, Any]:
     joined = len(rows)
     return {
         "settings": {**settings, "joined": joined, "free": max(0, settings["places"] - joined)},
+        "ai_pause": await ai_pause.describe(server.db),
         "terms": {"months": pilot.PILOT_MONTHS, "credits": pilot.PILOT_CREDITS,
                   "price_eur": pilot.FOUNDER_PRICE_EUR, "founder_months": pilot.FOUNDER_MONTHS},
         "thresholds": thresholds,
@@ -238,6 +239,35 @@ async def operator_pilot_settings(
     after = await pilot.update_settings(server.db, change.invite_only, change.places)
     await _log(operator, "settings", {"before": before, "after": after})
     return after
+
+
+class AiPauseChange(BaseModel):
+    paused: Optional[bool] = None
+    reason: Optional[str] = Field(default=None, max_length=200)
+    auto: Optional[bool] = None
+
+
+@router.put("/ai-pause")
+@limiter.limit("30/minute")
+async def operator_ai_pause(
+    request: Request, change: AiPauseChange, operator: User = Depends(require_operator),
+) -> Dict[str, Any]:
+    """AI paused for the pilot's companies, or let run again; and whether
+    it pauses by itself near the month's budget."""
+    if change.paused is None and change.auto is None:
+        raise HTTPException(status_code=400, detail="Няма какво да се промени.")
+    reason = " ".join((change.reason or "").split())
+    if change.paused and len(reason) < 3:
+        raise HTTPException(status_code=400, detail="Напишете защо спирате AI.")
+    await ai_pause.set_state(server.db, paused=change.paused, reason=reason or None, auto=change.auto, by=operator.email)
+    what = []
+    if change.paused is not None:
+        what.append("ai_paused" if change.paused else "ai_resumed")
+    if change.auto is not None:
+        what.append("auto_pause_on" if change.auto else "auto_pause_off")
+    state = await ai_pause.describe(server.db)
+    await _log(operator, ",".join(what), {"reason": reason or None, "state": {k: state[k] for k in ("paused", "auto", "in_effect")}})
+    return state
 
 
 class PilotCodeNew(BaseModel):

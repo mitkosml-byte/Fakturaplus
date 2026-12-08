@@ -46,6 +46,7 @@ import { VatCard } from '../../src/components/home/VatCard';
 import { EmailVerifyCard } from '../../src/components/home/EmailVerifyCard';
 import { TwoFactorDueCard } from '../../src/components/home/TwoFactorDueCard';
 import { PilotQuestionCard } from '../../src/components/home/PilotQuestionCard';
+import { AiPausedCard } from '../../src/components/home/AiPausedCard';
 import { useModules } from '../../src/stores/modulesStore';
 import { useShowTeamTab } from '../../src/hooks/useTeamTab';
 import { useOnboardingStore } from '../../src/stores/onboardingStore';
@@ -526,6 +527,8 @@ export default function HomeScreen() {
             {/* The second step at login, required of the owner and the
                 accountant - by its day. */}
             <TwoFactorDueCard />
+            {/* The pilot's AI paused by the owner of the program, for everyone in it. */}
+            <AiPausedCard />
             {/* The pilot's question of the sixth week, for the owner. */}
             <PilotQuestionCard />
 

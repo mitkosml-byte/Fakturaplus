@@ -50,6 +50,7 @@ from slowapi.errors import RateLimitExceeded
 # first call.
 import services.scan_credit_service as scan_credit_service_module
 from services.scan_credit_service import CreditHold, ScanCreditService
+from services import ai_pause
 from services.business_calendar import (
     BUSINESS_TZ, OPEN_END, OPEN_START, Period, business_day, day_start_utc, days_in_month, is_stored_day,
     now_local, stored_day, today_local,
@@ -5495,6 +5496,8 @@ async def run_ai_item_merge(company_id: str) -> dict:
     """
     if not AI_FEATURES_ENABLED:
         return {"merged_groups": [], "total_merged": 0, "message": "AI функцията временно не е налична"}
+    if await ai_pause.paused_for(db, company_id):
+        return {"merged_groups": [], "total_merged": 0, "message": ai_pause.AI_PAUSED}
 
     # Get all unique item names
     history = await db.item_price_history.find(
@@ -5648,7 +5651,11 @@ async def take_ai_credit(company_id: Optional[str], user: "User", action: str) -
     """One credit for an AI action the person starts - a scan, a question to
     the assistant, a payroll file, advice - taken before the AI is asked;
     402 when none is left. What the program does by itself never comes here.
-    Nothing is taken while the credits are paused (SCAN_CREDITS_ENFORCED)."""
+    Nothing is taken while the credits are paused (SCAN_CREDITS_ENFORCED).
+    A trial company whose AI is paused (services/ai_pause) is turned away
+    first, with nothing taken."""
+    if await ai_pause.paused_for(db, company_id):
+        raise HTTPException(status_code=503, detail=ai_pause.AI_PAUSED)
     if not SCAN_CREDITS_ENFORCED:
         return None
     hold = await scan_credit_service.hold(company_id, user.user_id, user.name, action)

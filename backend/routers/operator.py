@@ -33,26 +33,14 @@ from server import User, get_current_user, get_session_token, is_app_admin, limi
 from services import object_storage, push_service
 from services.business_calendar import BUSINESS_TZ, now_local
 from services.scan_credit_service import FREE_SCANS_PER_MONTH, monthly_free
+from services.ai_cost import AI_BUDGET_EUR, DEAREST, EUR_PER_USD, RATES_USD_PER_MTOK, call_cost_usd  # noqa: F401
+from services import ai_pause
 
 router = APIRouter(prefix="/api/operator")
 panel_router = APIRouter()
 
-# Anthropic's published prices, USD per million tokens: input, output,
-# cache write, cache read. Sonnet and Haiku keep Opus's proportions for the
-# two cache prices. A model that is not listed is priced as the dearest,
-# so the estimate errs towards more, never less.
-RATES_USD_PER_MTOK: Dict[str, Tuple[float, float, float, float]] = {
-    "claude-opus-5-5": (4.0, 20.0, 5.0, 0.20),
-    "claude-sonnet-5-5": (2.0, 10.0, 2.5, 0.10),
-    "claude-haiku-5-5": (0.10, 0.50, 0.125, 0.01),
-}
-DEAREST = RATES_USD_PER_MTOK["claude-opus-5-5"]
-
-# The bill comes in dollars; the panel speaks euros. Both can be set in
-# Render without a change in the code.
-EUR_PER_USD = float(os.environ.get("OPERATOR_EUR_PER_USD") or 0.86)
-AI_BUDGET_EUR = float(os.environ.get("OPERATOR_AI_BUDGET_EUR") or 80)
-
+# The prices, the euro and the budget live with the AI's cost
+# (services/ai_cost), which the pilot's automatic pause reads too.
 # Share of the month's AI budget at which the panel turns amber, then red.
 WATCH_SHARE = 0.5
 ALERT_SHARE = 0.8
@@ -61,19 +49,6 @@ ALERT_SHARE = 0.8
 DOCUMENT_COLLECTIONS = ("invoices", "daily_revenue", "expenses", "billing_documents")
 
 ALL = 1_000_000
-
-
-def call_cost_usd(entry: Dict[str, Any]) -> float:
-    """One AI call's price, from the tokens Anthropic reported for it."""
-    model = str(entry.get("model") or "")
-    rates = next((r for name, r in RATES_USD_PER_MTOK.items() if model.startswith(name)), DEAREST)
-    tokens = (
-        entry.get("input_tokens") or 0,
-        entry.get("output_tokens") or 0,
-        entry.get("cache_creation_input_tokens") or 0,
-        entry.get("cache_read_input_tokens") or 0,
-    )
-    return sum(count * rate for count, rate in zip(tokens, rates)) / 1_000_000
 
 
 def _utc(value: Any) -> Optional[datetime]:
@@ -149,6 +124,8 @@ async def operator_me(request: Request, operator: User = Depends(require_operato
         "eur_per_usd": EUR_PER_USD,
         "features": _features(),
         "version": (os.environ.get("RENDER_GIT_COMMIT") or "")[:7] or None,
+        # Shown on every tab while the pilot's AI waits.
+        "ai_pause": await ai_pause.describe(server.db),
     }
 
 

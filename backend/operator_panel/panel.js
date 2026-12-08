@@ -168,6 +168,8 @@
     state.me = null;
     state.ai = null;
     state.companies = null;
+    state.pilot = null;
+    state.actions = null;
     state.challenge = null;
     $('login-form').hidden = false;
     $('code-form').hidden = true;
@@ -211,7 +213,16 @@
 
   function renderFlags() {
     const features = (state.me && state.me.features) || {};
+    // The pilot's AI pause, on every tab while it holds.
+    const pause = (state.pilot && state.pilot.ai_pause) || (state.me && state.me.ai_pause);
+    const paused = pause && pause.in_effect
+      ? el('span', {
+        class: 'flag alert',
+        text: pause.paused ? 'AI е на пауза за пилотните фирми' : 'AI е на пауза за пилотните фирми · автоматично, близо до бюджета',
+      })
+      : null;
     $('flags').replaceChildren(
+      ...[paused].filter(Boolean),
       ...OFF_FLAGS.filter(([key]) => features[key] === false).map(([, text]) => el('span', { class: 'flag', text })),
     );
   }
@@ -690,6 +701,7 @@
     if (status === 'later') text = 'След плащанията';
     else if (status === 'early') text = 'Още е рано';
     else if (key === 'ai_cost') text = { green: 'В целта', yellow: 'Над целта', red: 'Над лимита' }[status];
+    else if (key === 'pause') text = status === 'red' ? 'AI на пауза' : 'AI работи';
     else text = { green: 'В целта', yellow: 'Под целта', red: 'Далеч под целта' }[status];
     return el('span', { class: `status ${status === 'later' ? 'early' : status}`, text });
   }
@@ -745,10 +757,44 @@
     setTimeout(() => { button.textContent = 'Копирай връзката'; }, 2000);
   }
 
+  // The emergency stop for the pilot's AI: by hand with a reason, or by
+  // itself near the month's budget.
+  function pauseCard(pause) {
+    let text;
+    if (pause.paused) {
+      text = `AI е на пауза за пилотните фирми от ${fmtMoment(pause.at)}. Причина: ${pause.reason || '—'}`;
+    } else if (pause.auto_tripped) {
+      text = `AI е на пауза автоматично: разходът за месеца е ${fmtMoney(pause.month_cost_eur)} от `
+        + `${fmtMoney(pause.budget_eur)} - над ${fmtMoney(pause.auto_at_eur)}. Спира до края на месеца или докато `
+        + 'не изключите автоматичната пауза.';
+    } else {
+      text = `AI работи за всички. Разход за месеца: ${fmtMoney(pause.month_cost_eur)} от ${fmtMoney(pause.budget_eur)}.`;
+    }
+    const main = pause.paused
+      ? el('button', { type: 'button', class: 'primary small', text: 'Пусни AI отново', onclick: resumeAi })
+      : el('button', { type: 'button', class: 'danger small', text: 'Пауза на AI за пилотните фирми', onclick: openPauseDialog });
+    const auto = el('button', {
+      type: 'button', class: 'ghost small', text: pause.auto ? 'Изключи автоматичната пауза' : 'Включи автоматичната пауза',
+      onclick: () => setAutoPause(!pause.auto),
+    });
+    return el('section', { class: `card section emergency${pause.in_effect ? ' on' : ''}` },
+      el('div', { class: 'section-head' }, el('h2', { text: 'Аварийно' }), statusChip('pause', pause.in_effect ? 'red' : 'green')),
+      el('p', { text }),
+      el('p', {
+        class: 'muted small',
+        text: `Автоматична пауза при ${fmtMoney(pause.auto_at_eur)} (90% от бюджета): ${pause.auto ? 'включена' : 'изключена'}. `
+          + 'Паузата спира AI само за пилотните фирми - сканиране, асистент, ведомост, съвет, линията на деня и '
+          + 'групирането на артикулите. Вашата фирма и фирмите извън пилота продължават, а всичко останало работи с '
+          + 'ръчно въвеждане.',
+      }),
+      el('div', { class: 'row-actions start' }, main, auto));
+  }
+
   function renderPilot() {
     const data = state.pilot;
     const s = data.settings;
     const terms = data.terms;
+    renderFlags();
 
     const tiles = el('div', { class: 'tiles three' },
       pilotTile('Места в пилота', `${count.format(s.joined)} от ${count.format(s.places)}`,
@@ -840,7 +886,7 @@
         r.month3_weeks_done ? (r.retained ? 'да' : 'не') : '', r.answer ? ANSWER_TEXT[r.answer] : '', r.answer_note || '',
       ]))) : null);
 
-    $('tab-pilot').replaceChildren(tiles, thresholdsCard, funnel, codes, companies);
+    $('tab-pilot').replaceChildren(pauseCard(data.ai_pause), tiles, thresholdsCard, funnel, codes, companies);
   }
 
   async function reloadPilot() {
@@ -873,6 +919,48 @@
     if (!active || window.confirm(`Кодът ${code.code} ще работи отново. Продължаваме?`)) {
       if (await changePilot(`/api/operator/pilot/codes/${encodeURIComponent(code.id)}`, 'PUT', { active })) await reloadPilot();
     }
+  }
+
+  function openPauseDialog() {
+    $('pause-reason').value = '';
+    $('pause-error').hidden = true;
+    $('pause-dialog').showModal();
+    $('pause-reason').focus();
+  }
+
+  async function savePause(event) {
+    event.preventDefault();
+    $('pause-error').hidden = true;
+    const reason = $('pause-reason').value.trim().replace(/\s+/g, ' ');
+    if (reason.length < 3) return formError('pause-error', 'Напишете защо спирате AI.');
+    busy($('pause-form'), true);
+    try {
+      await api('/api/operator/pilot/ai-pause', { method: 'PUT', body: { paused: true, reason } });
+    } catch (error) {
+      if (error.status === 401) {
+        $('pause-dialog').close();
+        return showLogin();
+      }
+      return formError('pause-error', error.message);
+    } finally {
+      busy($('pause-form'), false);
+    }
+    $('pause-dialog').close();
+    return reloadPilot();
+  }
+
+  async function resumeAi() {
+    if (!window.confirm('AI ще работи отново за пилотните фирми. Продължаваме?')) return;
+    if (await changePilot('/api/operator/pilot/ai-pause', 'PUT', { paused: false })) await reloadPilot();
+  }
+
+  async function setAutoPause(on) {
+    const question = on
+      ? 'AI ще спира сам за пилотните фирми при 90% от месечния бюджет. Продължаваме?'
+      : 'AI няма да спира сам за пилотните фирми близо до бюджета - само лимитът в конзолата на Anthropic ще го спре, '
+        + 'и то за всички, вашата фирма също. Продължаваме?';
+    if (!window.confirm(question)) return;
+    if (await changePilot('/api/operator/pilot/ai-pause', 'PUT', { auto: on })) await reloadPilot();
   }
 
   function formError(id, text) {
@@ -1014,12 +1102,20 @@
         $('pcode-channel').focus();
       });
     }
+    $('pause-form').addEventListener('submit', savePause);
+    $('pause-cancel').addEventListener('click', () => $('pause-dialog').close());
+    for (const chip of document.querySelectorAll('#pause-dialog .chip')) {
+      chip.addEventListener('click', () => {
+        $('pause-reason').value = chip.dataset.reason;
+        $('pause-reason').focus();
+      });
+    }
     $('places-form').addEventListener('submit', savePlaces);
     $('places-cancel').addEventListener('click', () => $('places-dialog').close());
     for (const chip of document.querySelectorAll('#places-dialog .chip')) {
       chip.addEventListener('click', () => { $('places-count').value = chip.dataset.places; });
     }
-    for (const [form, error] of [['pcode-form', 'pcode-error'], ['places-form', 'places-error']]) {
+    for (const [form, error] of [['pcode-form', 'pcode-error'], ['places-form', 'places-error'], ['pause-form', 'pause-error']]) {
       $(form).addEventListener('input', () => { $(error).hidden = true; });
     }
 
@@ -1035,6 +1131,9 @@
     $('refused-logout').addEventListener('click', signOut);
 
     $('refresh').addEventListener('click', async () => {
+      // Everything read afresh, the pause's flag with it.
+      state.pilot = null;
+      state.actions = null;
       try {
         state.me = await api('/api/operator/me');
         renderFlags();

@@ -244,6 +244,15 @@ button.name-link:hover { text-decoration: underline; text-underline-offset: 3px;
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.06em; font-weight: 600; }
 .link { overflow-wrap: anywhere; user-select: all; }
 .row-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.row-actions.start { justify-content: flex-start; align-items: center; margin-top: 10px; }
+.row-actions button.primary, .row-actions button.danger { margin-top: 0; }
+button.danger { background: var(--alert); color: #fff; font-weight: 600; }
+button.danger:hover { background: #DC2626; }
+.row button.danger { margin-top: 18px; }
+.flag.alert { border-color: rgba(239, 68, 68, 0.55); background: rgba(239, 68, 68, 0.14); color: #FCA5A5; font-weight: 600; }
+.emergency { margin: 0 0 16px; }
+.emergency p { margin: 6px 0 0; }
+.emergency.on { border-color: rgba(239, 68, 68, 0.6); box-shadow: inset 4px 0 0 var(--alert); }
 
 @media (max-width: 900px) {
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }

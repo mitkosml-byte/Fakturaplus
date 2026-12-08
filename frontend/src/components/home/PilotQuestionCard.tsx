@@ -1,14 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { format } from 'date-fns/format';
 import { api } from '../../services/api';
+import { queryClient } from '../../queries/queryClient';
+import { pilotStatusQueryKey, usePilotStatus } from '../../queries/usePilotStatus';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTranslation } from '../../i18n';
 import { COLORS, withAlpha } from '../../theme/colors';
 import { formatMoney } from '../../utils/money';
 import { Alert } from '../../utils/alert';
-import type { PilotAnswer, PilotStatus } from '../../types';
+import type { PilotAnswer } from '../../types';
 
 const ANSWERS: PilotAnswer[] = ['yes', 'maybe', 'no'];
 
@@ -19,19 +21,10 @@ export function PilotQuestionCard() {
   const { hasPermission, user } = useAuth();
   const { t, dateLocale } = useTranslation();
   const canAnswer = hasPermission('manage_billing');
-  const [status, setStatus] = useState<PilotStatus | null>(null);
+  const { data: status } = usePilotStatus(user?.company_id);
   const [note, setNote] = useState('');
   const [sending, setSending] = useState<PilotAnswer | null>(null);
   const [thanked, setThanked] = useState(false);
-
-  useEffect(() => {
-    if (!canAnswer) return undefined;
-    let alive = true;
-    api.getPilotStatus()
-      .then((next) => { if (alive) setStatus(next); })
-      .catch(() => undefined);
-    return () => { alive = false; };
-  }, [canAnswer, user?.company_id]);
 
   if (thanked) {
     return (
@@ -44,12 +37,13 @@ export function PilotQuestionCard() {
       </View>
     );
   }
-  if (!status?.in_pilot || !status.ask || !status.until) return null;
+  if (!canAnswer || !status?.in_pilot || !status.ask || !status.until) return null;
 
   const answer = async (value: PilotAnswer) => {
     setSending(value);
     try {
-      setStatus(await api.answerPilot(value, note.trim() || undefined));
+      const next = await api.answerPilot(value, note.trim() || undefined);
+      queryClient.setQueryData([...pilotStatusQueryKey, user?.company_id ?? null], { ...status, ...next });
       setThanked(true);
     } catch (error: any) {
       Alert.alert(t('common.error'), error?.message || '');

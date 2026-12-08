@@ -146,6 +146,8 @@ EXACT: Dict[str, str] = {
     'Фирмата не е в пилота.': 'The company is not in the pilot.',
     'Напишете откъде идват фирмите с този код.': 'Write where the companies with this code come from.',
     'Кодът не е намерен.': 'The code was not found.',
+    'AI функциите са временно на пауза за пилотните фирми. Всичко останало работи - въведете данните ръчно.': 'AI features are paused for the pilot\'s companies for now. Everything else works - enter the data by hand.',
+    'Напишете защо спирате AI.': 'Write why you are pausing AI.',
     'Срокът за плащане е преди датата на издаване': 'The payment due date is before the issue date',
     'Датата на данъчното събитие е след датата на издаване': 'The date of the tax event is after the issue date',
     'Посочете основанието за ДДС 0% (напр. чл. 53, ал. 1 от ЗДДС) - фактурата трябва да го съдържа': 'Give the basis for 0% VAT (e.g. Art. 53(1) of the VAT Act) - the invoice must state it',

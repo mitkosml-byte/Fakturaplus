@@ -121,6 +121,26 @@
     </form>
   </dialog>
 
+  <dialog id="pause-dialog" aria-labelledby="pause-title">
+    <form id="pause-form" novalidate>
+      <h2 id="pause-title">Пауза на AI за пилотните фирми</h2>
+      <p class="muted small">Сканирането, асистентът и другите AI функции спират за пилотните фирми, докато не ги пуснете отново. Всичко останало работи с ръчно въвеждане; вашата фирма продължава.</p>
+      <label>Защо
+        <input id="pause-reason" type="text" maxlength="200" required>
+      </label>
+      <div class="chips">
+        <button type="button" class="chip" data-reason="Разходът расте твърде бързо">Разходът расте твърде бързо</button>
+        <button type="button" class="chip" data-reason="Проблем с AI услугата">Проблем с AI услугата</button>
+        <button type="button" class="chip" data-reason="Проверка">Проверка</button>
+      </div>
+      <p id="pause-error" class="error" role="alert" hidden></p>
+      <div class="row">
+        <button type="submit" class="danger">Спри AI</button>
+        <button type="button" id="pause-cancel" class="ghost">Отказ</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="places-dialog" aria-labelledby="places-title">
     <form id="places-form" novalidate>
       <h2 id="places-title">Места в пилота</h2>

@@ -2541,6 +2541,8 @@ export interface PilotStatus {
   answer?: PilotAnswer | null;
   price_eur?: number;
   months?: number;
+  // AI paused for the pilot's companies (the owner of the program's emergency stop).
+  ai_paused?: boolean;
 }
 
 // operator: set or given by the program's owner, with the reason.

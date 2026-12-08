@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 import server
 from server import User, get_current_user, limiter, require_permission
-from services import pilot
+from services import ai_pause, pilot
 
 router = APIRouter(prefix="/api/pilot")
 
@@ -22,7 +22,11 @@ def _can_answer(user: User) -> bool:
 
 @router.get("/status")
 async def pilot_status(current_user: User = Depends(get_current_user)) -> Dict[str, Any]:
-    return await pilot.status_for(server.db, current_user.company_id, _can_answer(current_user))
+    status = await pilot.status_for(server.db, current_user.company_id, _can_answer(current_user))
+    if status["in_pilot"]:
+        # Said on Home, so no one finds out by trying.
+        status["ai_paused"] = await ai_pause.paused_for(server.db, current_user.company_id)
+    return status
 
 
 class PilotAnswer(BaseModel):
