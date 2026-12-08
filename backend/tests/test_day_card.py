@@ -204,7 +204,7 @@ def test_the_ai_line_is_written_once_a_day_from_nothing_confidential(client, wea
 
     async def no_log(*_args, **_kwargs):
         return None
-    monkeypatch.setattr(server, "anthropic_client", SimpleNamespace(beta=SimpleNamespace(messages=FakeMessages())))
+    monkeypatch.setattr(server, "anthropic_client", SimpleNamespace(messages=FakeMessages()))
     monkeypatch.setattr(card_router, "log_ai_usage", no_log)
     today = server.today_local()
     weather_today = dc.day_weather(_forecast(today), today)
@@ -212,7 +212,9 @@ def test_the_ai_line_is_written_once_a_day_from_nothing_confidential(client, wea
     asyncio.run(card_router._write_line(company_id, today, "bg", facts))
 
     [call] = seen
-    assert call["model"] == "claude-opus-5-5" and call["output_config"]["effort"] == "low"
+    # The low-cost model, which has no server-side fallback to ask for.
+    assert call["model"] == "claude-haiku-5-5" and call["output_config"]["effort"] == "low"
+    assert "fallbacks" not in call and "betas" not in call
     sent = json.loads(call["messages"][0]["content"])
     # Only the day, the season, the weather, holidays and name days - nothing of the business.
     assert set(sent) == {"language", "day", "season", "weather", "holiday_today", "holiday_tomorrow", "name_days"}

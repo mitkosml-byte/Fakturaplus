@@ -89,9 +89,11 @@ def test_a_long_till_receipt_is_a_page_too():
 def test_the_invoice_scan_reads_the_straightened_page(client, monkeypatch):
     _, _, owner = _company()
     seen = []
+    calls = []
 
     class FakeMessages:
         async def parse(self, **kwargs):
+            calls.append(kwargs)
             seen.append(kwargs["messages"][0]["content"][0]["source"])
             extraction = server.ClaudeInvoiceExtraction(
                 supplier="Доставчик Проба ЕООД", invoice_number="0000000123", invoice_date="2026-11-10",
@@ -119,3 +121,8 @@ def test_the_invoice_scan_reads_the_straightened_page(client, monkeypatch):
     # And the app gets the page to show and keep.
     assert body["pages"][0].startswith("data:image/jpeg;base64,")
     assert base64.b64decode(body["pages"][0].split(",", 1)[1]) == base64.b64decode(seen[0]["data"])
+    # The instructions, the same for every business, are cached; the photo,
+    # new every time, is not.
+    [call] = calls
+    assert call["system"] == [{"type": "text", "text": server.OCR_SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}]
+    assert all("cache_control" not in block for block in call["messages"][0]["content"])

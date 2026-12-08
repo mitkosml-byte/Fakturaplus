@@ -122,7 +122,11 @@ async def scan_invoice(request: Request, image_base64: Optional[str] = None, cur
         response = await anthropic_client.messages.parse(  # type: ignore[union-attr]  # guarded by the AI_FEATURES_ENABLED check above; anthropic_client is non-None whenever that is true
             model="claude-opus-5-5",
             max_tokens=8000,
-            system=OCR_SYSTEM_PROMPT,
+            # The instructions are the same for every business, so they are
+            # kept in Anthropic's cache: a scan within five minutes of another
+            # (anyone's) reads them at a twentieth of the price. The marker
+            # ends with them - the photos after it are new every time.
+            system=[{"type": "text", "text": OCR_SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}],
             messages=[{
                 "role": "user",
                 "content": [

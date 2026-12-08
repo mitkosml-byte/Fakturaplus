@@ -13,6 +13,7 @@ everyone in it.
 GET /api/day-card, and the "day_card" part of GET /api/home."""
 import asyncio
 import json
+import os
 import statistics
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
@@ -50,7 +51,10 @@ USUAL_WEEKS = 8
 
 # One AI line a day per business: written in the background the first
 # time the card is asked for, the template meanwhile.
-DAY_LINE_MODEL = "claude-opus-5-5"
+# The line is one short, friendly sentence: the low-cost model writes it as
+# well as the largest one, at a fortieth of the price. DAY_LINE_MODEL set in
+# Render brings another model back without a change in the code.
+DAY_LINE_MODEL = os.environ.get("DAY_LINE_MODEL") or "claude-haiku-5-5"
 _writing: set = set()
 
 # Where the business is: a place not yet looked up is looked up while the
@@ -508,11 +512,11 @@ async def _write_line(company_id: str, today: date, language: str, facts: dict) 
         return
     _writing.add(key)
     try:
-        response = await server.anthropic_client.beta.messages.create(  # type: ignore[union-attr]
+        # No server-side fallback: Claude Haiku 5.5 has none, and a line it
+        # declines leaves the template one in its place.
+        response = await server.anthropic_client.messages.create(  # type: ignore[union-attr]
             model=DAY_LINE_MODEL,
             max_tokens=2000,
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
             output_config={"effort": "low", "format": {"type": "json_schema", "schema": DAY_LINE_SCHEMA}},
             system=DAY_LINE_SYSTEM,
             messages=[{"role": "user", "content": json.dumps(facts, ensure_ascii=False)}],
