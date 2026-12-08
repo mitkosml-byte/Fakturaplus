@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { format } from 'date-fns/format';
 import { Alert } from '../utils/alert';
+import { alertNoAiCredits, isNoAiCredits } from '../utils/aiCredits';
 import { Toast } from '../utils/toast';
 import { Haptics } from '../utils/haptics';
 import { api } from '../services/api';
@@ -85,7 +86,8 @@ export function PersonalInvestmentsCard({ periodState }: Props) {
         month: periodStart.getMonth() + 1, year: periodStart.getFullYear(), language, generate: true,
       }));
     } catch (error: any) {
-      Alert.alert(t('common.error'), error?.message || '');
+      if (isNoAiCredits(error)) alertNoAiCredits(t, hasPermission('manage_invoices'));
+      else Alert.alert(t('common.error'), error?.message || '');
     } finally {
       setRoiAdviceLoading(false);
     }

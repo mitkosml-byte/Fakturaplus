@@ -615,6 +615,20 @@ async def get_roi_advice(
     if not generate:
         return {"available": True, "advice": None}
 
+    # One credit for new advice - kept advice for the same numbers costs
+    # nothing - given back if none comes.
+    hold = await server.take_ai_credit(company_id, current_user, "roi_advice")
+    try:
+        advice = await _ask_roi_advice(facts, language, company_id)
+    except BaseException:
+        await server.give_ai_credit_back(hold)
+        raise
+    await server.db.roi_advice.update_one(
+        cache_key, {"$set": {**cache_key, **advice, "created_at": now}}, upsert=True,
+    )
+    return {"available": True, "advice": advice, "cached": False}
+
+async def _ask_roi_advice(facts: Dict[str, Any], language: str, company_id: Optional[str]) -> Dict[str, Any]:
     try:
         response = await server.anthropic_client.messages.parse(  # type: ignore[union-attr]
             model="claude-opus-5-5",
@@ -628,11 +642,8 @@ async def get_roi_advice(
     await log_ai_usage(company_id, "roi_advice", response)
     if response.stop_reason == "refusal" or response.parsed_output is None:
         raise HTTPException(status_code=422, detail="AI не можа да даде съвет за тези данни.")
-    advice = {"headline": response.parsed_output.headline.strip(), "points": [p.strip() for p in response.parsed_output.points[:3]]}
-    await server.db.roi_advice.update_one(
-        cache_key, {"$set": {**cache_key, **advice, "created_at": now}}, upsert=True,
-    )
-    return {"available": True, "advice": advice, "cached": False}
+    return {"headline": response.parsed_output.headline.strip(), "points": [p.strip() for p in response.parsed_output.points[:3]]}
+
 
 @router.post("/personal-wallet/entries")
 async def create_personal_wallet_entry(

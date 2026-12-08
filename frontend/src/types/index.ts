@@ -2525,7 +2525,8 @@ export interface ScanBalance {
   auto_reload_package_id?: string | null;
 }
 
-export type ScanTransactionType = 'scan_used' | 'purchase';
+// operator: set or given by the program's owner, with the reason.
+export type ScanTransactionType = 'scan_used' | 'purchase' | 'operator';
 
 export interface ScanTransaction {
   id: string;

@@ -288,7 +288,7 @@ export const translations: Translations = {
   'status.section.features': { bg: 'Външни услуги', en: 'Outside services' },
   'status.feature.ai': { bg: 'Сканиране и асистент (AI)', en: 'Scanning and the assistant (AI)' },
   'status.feature.email': { bg: 'Имейли', en: 'Emails' },
-  'status.feature.payments': { bg: 'Плащане за сканиране', en: 'Paying for scans' },
+  'status.feature.payments': { bg: 'Плащане за AI кредити', en: 'Paying for AI credits' },
   'status.feature.push': { bg: 'Известия на телефона', en: 'Phone notifications' },
   'status.feature.storage': { bg: 'Файлово хранилище (дневен архив, снимки)', en: 'File storage (daily backup, photos)' },
   'status.on': { bg: 'Включено', en: 'On' },
@@ -299,7 +299,7 @@ export const translations: Translations = {
   'status.job.recurring_expenses': { bg: 'Повтарящи се разходи', en: 'Recurring expenses' },
   'status.job.team_moments': { bg: 'Рождени дни и празници', en: 'Birthdays and holidays' },
   'status.job.budget_alerts': { bg: 'Известия за бюджета', en: 'Budget alerts' },
-  'status.job.scan_credits': { bg: 'Кредити за сканиране', en: 'Scan credits' },
+  'status.job.scan_credits': { bg: 'AI кредити', en: 'AI credits' },
   'status.job.backup_email': { bg: 'Архив по имейл', en: 'Backup by email' },
   'status.job.daily_backup': { bg: 'Дневен архив', en: 'Daily backup' },
   'status.job.photos_to_storage': { bg: 'Снимки към хранилището', en: 'Photos to the file storage' },
@@ -328,8 +328,8 @@ export const translations: Translations = {
     en: 'Turn it on',
   },
   'briefing.cta.scan_credits': {
-    bg: 'Добави сканирания',
-    en: 'Add scans',
+    bg: 'Добави AI кредити',
+    en: 'Add AI credits',
   },
   'briefing.cta.budget': {
     bg: 'Виж бюджета',
@@ -1010,8 +1010,8 @@ export const translations: Translations = {
     en: 'Payroll: {count} employees, cost {amount} €',
   },
   'askMyNumbers.scanCredits': {
-    bg: 'Остават {count} скана',
-    en: '{count} scans remaining',
+    bg: 'Остават {count} AI кредита',
+    en: '{count} AI credits left',
   },
   'askMyNumbers.priceAlerts': {
     bg: '{count} непрочетени ценови сигнала',
@@ -1154,8 +1154,8 @@ export const translations: Translations = {
   },
   'home.scanReport': { bg: 'Снимай дневния отчет (Z)', en: 'Scan the daily report (Z)' },
   'home.scanReportHint': {
-    bg: 'Снимайте дневния финансов отчет от касовия апарат - оборотът по ДДС групи, в брой и с карта се попълват сами. Проверете и запазете. Ползва едно сканиране.',
-    en: 'Photograph the till\'s daily Z report - the revenue by VAT group, cash and card fill in by themselves. Check and save. Uses one scan.',
+    bg: 'Снимайте дневния финансов отчет от касовия апарат - оборотът по ДДС групи, в брой и с карта се попълват сами. Проверете и запазете. Ползва един AI кредит.',
+    en: 'Photograph the till\'s daily Z report - the revenue by VAT group, cash and card fill in by themselves. Check and save. Uses one AI credit.',
   },
   'home.zReportApplied': { bg: 'Попълнено от Z-отчет № {number} - проверете и запазете.', en: 'Filled in from Z report No. {number} - check and save.' },
   'home.zReportAppliedNoNumber': { bg: 'Попълнено от Z-отчета - проверете и запазете.', en: 'Filled in from the Z report - check and save.' },
@@ -1288,8 +1288,8 @@ export const translations: Translations = {
     en: 'Everything in one place - credits, expenses, tips, customers',
   },
   'historyHub.scanCreditsDesc': {
-    bg: 'Баланс и история на кредитите за сканиране',
-    en: 'Scan-credit balance and transaction history',
+    bg: 'Баланс и история на AI кредитите',
+    en: 'AI credit balance and transaction history',
   },
   'historyHub.offBookExpensesDesc': {
     bg: 'История на разходите „в канала"',
@@ -2115,17 +2115,29 @@ export const translations: Translations = {
     en: 'Additional notes...',
   },
 
-  // Scan credits - the app's only paid feature (see ScanCreditService on
-  // the backend). Package names come from the backend as plain Bulgarian
+  // AI credits - the app's only paid feature: every AI action a person
+  // starts costs one (see ScanCreditService on the backend). Package names come from the backend as plain Bulgarian
   // strings; the screen maps a package's id through packageName* below
   // for display instead, so English mode doesn't show Bulgarian labels.
   'scanCredits.title': {
-    bg: 'Кредити за сканиране',
-    en: 'Scan Credits',
+    bg: 'AI кредити',
+    en: 'AI credits',
+  },
+  'scanCredits.whatCosts': {
+    bg: '1 кредит = 1 AI действие: сканиране на фактура или Z-отчет, въпрос към асистента, внос на ведомост, съвет. Линията на деня и групирането на артикулите са безплатни.',
+    en: '1 credit = 1 AI action: scanning an invoice or a Z report, a question to the assistant, a payroll file, advice. The line of the day and the grouping of items are free.',
+  },
+  'askMyNumbers.costHint': {
+    bg: '1 AI кредит на въпрос',
+    en: '1 AI credit per question',
+  },
+  'askMyNumbers.costHintLeft': {
+    bg: '1 AI кредит на въпрос · остават {count}',
+    en: '1 AI credit per question · {count} left',
   },
   'scanCredits.totalRemaining': {
-    bg: 'сканирания общо оставащи',
-    en: 'scans remaining in total',
+    bg: 'AI кредита общо оставащи',
+    en: 'AI credits left in total',
   },
   'scanCredits.includesPurchased': {
     bg: 'вкл. {count} закупени · никога не изтичат',
@@ -2160,16 +2172,16 @@ export const translations: Translations = {
     en: 'No transactions yet',
   },
   'scanCredits.reloadButton': {
-    bg: 'Презареди кредити за сканиране',
-    en: 'Top up scan credits',
+    bg: 'Презареди AI кредити',
+    en: 'Top up AI credits',
   },
   'scanCredits.reloadButtonWithCount': {
-    bg: 'Остават {count} сканирания · Презареди',
-    en: '{count} scans left · Top up',
+    bg: 'Остават {count} AI кредита · Презареди',
+    en: '{count} AI credits left · Top up',
   },
   'scanCredits.buyPackages': {
-    bg: 'Купи пакет сканирания',
-    en: 'Buy a scan package',
+    bg: 'Купи пакет AI кредити',
+    en: 'Buy an AI credit package',
   },
   'scanCredits.bestValue': {
     bg: 'НАЙ-ИЗГОДНО',
@@ -2188,8 +2200,8 @@ export const translations: Translations = {
     en: '{name} — {paid} + {bonus} bonus = {total}',
   },
   'scanCredits.packageLineNoBonus': {
-    bg: '{name} — {total} сканирания',
-    en: '{name} — {total} scans',
+    bg: '{name} — {total} кредита',
+    en: '{name} — {total} credits',
   },
   'scanCredits.packageNameSmall': { bg: 'Малък', en: 'Small' },
   'scanCredits.packageNameMedium': { bg: 'Среден', en: 'Medium' },
@@ -2200,8 +2212,8 @@ export const translations: Translations = {
     en: 'Custom amount',
   },
   'scanCredits.customAmountHint': {
-    bg: 'До 1000 сканирания, цена на стъпки като пакетите',
-    en: 'Up to 1000 scans, priced in brackets like the packages',
+    bg: 'До 1000 кредита, цена на стъпки като пакетите',
+    en: 'Up to 1000 credits, priced in brackets like the packages',
   },
   'scanCredits.quantityLabel': {
     bg: 'Брой:',
@@ -2220,8 +2232,8 @@ export const translations: Translations = {
     en: 'Pick a package that is purchased automatically every month, on the day you subscribed. Stop any time with one click — no questions asked.',
   },
   'scanCredits.autoReloadActiveWith': {
-    bg: 'Активно: {name} ({count} сканирания/месец)',
-    en: 'Active: {name} ({count} scans/month)',
+    bg: 'Активно: {name} ({count} кредита/месец)',
+    en: 'Active: {name} ({count} credits/month)',
   },
   'scanCredits.stopAutoReload': {
     bg: 'Спри автоматичното презареждане',
@@ -2232,16 +2244,16 @@ export const translations: Translations = {
     en: 'Choose a package for auto-reload',
   },
   'scanCredits.noScansLeft': {
-    bg: 'Нямаш оставащи сканирания',
-    en: 'No scans remaining',
+    bg: 'Нямаш оставащи AI кредити',
+    en: 'No AI credits left',
   },
   'scanCredits.noScansLeftBody': {
-    bg: 'Безплатните се подновяват на 1-во число. Купи пакет сега, за да продължиш да сканираш днес.',
-    en: 'The free quota renews on the 1st. Buy a package now to keep scanning today.',
+    bg: 'Всяко AI действие струва 1 кредит. Безплатните се подновяват на 1-во число.',
+    en: 'Every AI action costs 1 credit. The free ones renew on the 1st.',
   },
   'scanCredits.goToPackages': {
-    bg: 'Виж пакети',
-    en: 'View packages',
+    bg: 'Към AI кредитите',
+    en: 'Go to AI credits',
   },
   'scanCredits.close': {
     bg: 'Затвори',

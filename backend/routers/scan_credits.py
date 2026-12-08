@@ -34,6 +34,7 @@ _eik_check_digit,
 )
 import server
 from services.document_scan import straighten_image_blocks
+from services.scan_credit_service import CreditHold
 
 router = APIRouter(prefix="/api")
 
@@ -94,17 +95,19 @@ async def scan_invoice(request: Request, image_base64: Optional[str] = None, cur
     # Get company_id for supplier matching
     company_id, _ = await get_company_scope(current_user)
 
-    # Scan-credit gate - the one real variable cost in the whole app (see
-    # SCAN CREDITS below). Checked before the AI call is made, not after,
-    # so a company with an empty balance never triggers (and never pays
-    # for) the expensive part of this endpoint. Skipped entirely while
-    # SCAN_CREDITS_ENFORCED is off (see its own comment above).
-    if SCAN_CREDITS_ENFORCED and not await scan_credit_service.has_scans_remaining(company_id, current_user.user_id):
-        raise HTTPException(
-            status_code=402,
-            detail="Нямате оставащи сканирания. Купете пакет, за да продължите.",
-        )
+    # One credit for the scan, taken before anything costs - the AI call is
+    # the one real cost here, so an empty balance never reaches it - and
+    # given back if nothing comes of it (an error of any kind below). Two
+    # scans at the same moment can never both take the last credit.
+    hold = await server.take_ai_credit(company_id, current_user, "ocr_scan")
+    try:
+        return await _read_invoice(image_blocks, company_id, hold)
+    except BaseException:
+        await server.give_ai_credit_back(hold)
+        raise
 
+
+async def _read_invoice(image_blocks: List[dict], company_id: Optional[str], hold: Optional[CreditHold]) -> OCRResult:
     # Each photo made to look scanned before it is read: the sheet cut out
     # of the table, straightened and its shadows evened out
     # (services/document_scan) - no AI and no cost; a page it cannot find
@@ -162,15 +165,9 @@ async def scan_invoice(request: Request, image_base64: Optional[str] = None, cur
         if correction_result.corrections_made:
             logger.info(f"OCR Corrections: {correction_result.corrections_made}")
 
-        # Spend exactly one scan now that the AI call actually succeeded -
-        # a failed/errored scan (any branch below) never gets charged.
-        # Skipped while SCAN_CREDITS_ENFORCED is off, so the balance is
-        # exactly where it was left once enforcement resumes.
-        if SCAN_CREDITS_ENFORCED:
-            await scan_credit_service.spend_scan(
-                company_id, current_user.user_id, current_user.name,
-                invoice_label=corrected.get("supplier") or None,
-            )
+        # The credit taken for this scan names its supplier in the history.
+        if hold is not None:
+            await scan_credit_service.describe(hold, corrected.get("supplier") or None)
 
         # A credit note is shown for review as printed, without a minus;
         # the switch on the form says what it is and saving signs it.
@@ -313,7 +310,7 @@ async def purchase_scan_package(request: Request, payload: PurchasePackageReques
                 "price_data": {
                     "currency": "eur",
                     "unit_amount": round(pkg["price_eur"] * 100),
-                    "product_data": {"name": f"Фактура+ — {pkg['name']} ({total_scans} сканирания)"},
+                    "product_data": {"name": f"Фактура+ — {pkg['name']} ({total_scans} AI кредита)"},
                 },
                 "quantity": 1,
             }],
@@ -352,7 +349,7 @@ async def purchase_scan_custom(request: Request, payload: PurchaseCustomRequest,
                 "price_data": {
                     "currency": "eur",
                     "unit_amount": round(price_eur * 100),
-                    "product_data": {"name": f"Фактура+ — {payload.quantity} сканирания (персонализирано)"},
+                    "product_data": {"name": f"Фактура+ — {payload.quantity} AI кредита (персонализирано)"},
                 },
                 "quantity": 1,
             }],
@@ -416,7 +413,7 @@ async def set_scan_auto_reload(request: Request, payload: AutoReloadRequest, cur
                     "currency": "eur",
                     "unit_amount": round(pkg["price_eur"] * 100),
                     "recurring": {"interval": "month"},
-                    "product_data": {"name": f"Фактура+ — автоматично презареждане ({pkg['name']}, {total_scans} сканирания/месец)"},
+                    "product_data": {"name": f"Фактура+ — автоматично презареждане ({pkg['name']}, {total_scans} AI кредита/месец)"},
                 },
                 "quantity": 1,
             }],
@@ -481,7 +478,7 @@ async def stripe_webhook(request: Request):
             label = (
                 f"Пакет „{scan_credit_service_module.SCAN_PACKAGES[metadata['package_id']]['name']}“"
                 if purchase_type == "package" and metadata.get("package_id") in scan_credit_service_module.SCAN_PACKAGES
-                else f"Персонализирана покупка ({scans} сканирания)"
+                else f"Персонализирана покупка ({scans} AI кредита)"
             )
             await scan_credit_service.credit_purchase(
                 company_id, user_id, user_name, scans=scans, description=label,

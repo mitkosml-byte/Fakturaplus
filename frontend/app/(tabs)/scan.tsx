@@ -17,8 +17,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
 import { Alert } from '../../src/utils/alert';
+import { alertNoAiCredits, isNoAiCredits } from '../../src/utils/aiCredits';
 import { Toast } from '../../src/utils/toast';
 import { Haptics } from '../../src/utils/haptics';
 import * as ImagePicker from 'expo-image-picker';
@@ -70,7 +70,6 @@ const DRAFT_CHECK_DELAY_MS = 500;
 export default function ScanScreen() {
   const { t, dateLocale } = useTranslation();
   const { language } = useLanguageStore();
-  const router = useRouter();
 
   // Which direction the scanned document is: a purchase invoice FROM a
   // supplier (the default, feeds the invoice form below) or an invoice the
@@ -472,18 +471,11 @@ export default function ScanScreen() {
       if (isNetworkError(error)) {
         // The connection dropped on the way: kept, as if offline from the start.
         setOfflineWaiting(true);
-      } else if (error.status === 402) {
-        // Out of scan credits - this is the app's one paid feature (see
-        // ScanCreditService on the backend), so route to the purchase
-        // screen instead of showing a dead-end error.
-        Alert.alert(
-          t('scanCredits.noScansLeft'),
-          t('scanCredits.noScansLeftBody'),
-          [
-            { text: t('common.cancel'), style: 'cancel' },
-            { text: t('scanCredits.goToPackages'), onPress: () => router.push('/scan-credits') },
-          ]
-        );
+      } else if (isNoAiCredits(error)) {
+        // Out of AI credits - the app's one paid feature (see
+        // ScanCreditService on the backend). Scanning already needs the
+        // right that opens the credits screen.
+        alertNoAiCredits(t, true);
       } else {
         Alert.alert(t('scan.scanError'), error.message || t('scan.tryAgain'));
       }

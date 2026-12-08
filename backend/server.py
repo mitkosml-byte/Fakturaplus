@@ -49,7 +49,7 @@ from slowapi.errors import RateLimitExceeded
 # evaluation time - unlike a plain function body, that isn't deferred to
 # first call.
 import services.scan_credit_service as scan_credit_service_module
-from services.scan_credit_service import ScanCreditService
+from services.scan_credit_service import CreditHold, ScanCreditService
 from services.business_calendar import (
     BUSINESS_TZ, OPEN_END, OPEN_START, Period, business_day, day_start_utc, days_in_month, is_stored_day,
     now_local, stored_day, today_local,
@@ -219,13 +219,13 @@ BILLING_ENABLED = bool(STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET)
 if STRIPE_SECRET_KEY:
     stripe.api_key = STRIPE_SECRET_KEY
 
-# Temporary pause switch for the scan-credit paywall, set via a Render env
-# var - not a per-company setting, since this is meant for "I'm between
-# billing setups, let everyone scan for free for now" rather than an
-# ongoing per-customer discount. While off, /ocr/scan neither blocks on an
-# empty balance nor deducts a scan, so turning it back on later resumes
-# exactly where the balance was left, instead of having silently drained it
-# to a large negative number the whole time it was off.
+# Temporary pause switch for the AI credits (every AI action a person
+# starts costs one), set via a Render env var - not a per-company setting,
+# since this is meant for "I'm between billing setups, let everyone use AI
+# for free for now" rather than an ongoing per-customer discount. While off,
+# no AI action blocks on an empty balance or takes a credit, so turning it
+# back on later resumes exactly where the balance was left, instead of
+# having silently drained it to a large negative number the whole time.
 SCAN_CREDITS_ENFORCED = os.environ.get('SCAN_CREDITS_ENFORCED', 'true').strip().lower() != 'false'
 
 async def send_email(to_email: str, subject: str, html_body: str,
@@ -2500,7 +2500,7 @@ def _require_billing_enabled():
     if not BILLING_ENABLED:
         raise HTTPException(
             status_code=503,
-            detail="Покупката на сканирания временно не е налична. Моля, опитайте по-късно.",
+            detail="Покупката на AI кредити временно не е налична. Моля, опитайте по-късно.",
         )
 
 
@@ -5638,6 +5638,27 @@ from services import push_service
 audit_service = AuditService(db)
 forecast_service = ForecastService(db)
 scan_credit_service = ScanCreditService(db)
+
+NO_AI_CREDITS = "Нямате оставащи AI кредити. Всяко AI действие струва 1 кредит."
+
+
+async def take_ai_credit(company_id: Optional[str], user: "User", action: str) -> Optional[CreditHold]:
+    """One credit for an AI action the person starts - a scan, a question to
+    the assistant, a payroll file, advice - taken before the AI is asked;
+    402 when none is left. What the program does by itself never comes here.
+    Nothing is taken while the credits are paused (SCAN_CREDITS_ENFORCED)."""
+    if not SCAN_CREDITS_ENFORCED:
+        return None
+    hold = await scan_credit_service.hold(company_id, user.user_id, user.name, action)
+    if hold is None:
+        raise HTTPException(status_code=402, detail=NO_AI_CREDITS)
+    return hold
+
+
+async def give_ai_credit_back(hold: Optional[CreditHold]) -> None:
+    """The credit back when the AI gave nothing."""
+    if hold is not None:
+        await scan_credit_service.give_back(hold)
 
 async def send_price_alert_pushes(company_id: str, alerts: List["PriceAlert"]):
     """Fire-and-forget background task: pushes a real phone notification for

@@ -127,8 +127,17 @@ async def scan_z_report(request: Request, current_user: User = Depends(get_curre
         blocks.append({"type": "image", "source": {"type": "base64", "media_type": media_type, "data": data}})
 
     company_id, _ = await get_company_scope(current_user)
-    if SCAN_CREDITS_ENFORCED and not await scan_credit_service.has_scans_remaining(company_id, current_user.user_id):
-        raise HTTPException(status_code=402, detail="Нямате оставащи сканирания. Купете пакет, за да продължите.")
+    # One credit, taken before the AI is asked and given back if nothing
+    # comes of it.
+    hold = await server.take_ai_credit(company_id, current_user, "z_report_scan")
+    try:
+        return await _read_z_report(blocks, company_id)
+    except BaseException:
+        await server.give_ai_credit_back(hold)
+        raise
+
+
+async def _read_z_report(blocks: List[dict], company_id: Optional[str]) -> ZReportResult:
     # The receipt made to look scanned before it is read (services/document_scan).
     await straighten_image_blocks(blocks)
     try:
@@ -146,10 +155,7 @@ async def scan_z_report(request: Request, current_user: User = Depends(get_curre
         extracted = response.parsed_output
         if extracted is None:
             raise HTTPException(status_code=500, detail="Не можах да разчета отчета - въведете оборота ръчно")
-        result = read_z_report(extracted)
-        if SCAN_CREDITS_ENFORCED:
-            await scan_credit_service.spend_scan(company_id, current_user.user_id, current_user.name, invoice_label="Z-отчет")
-        return result
+        return read_z_report(extracted)
     except HTTPException:
         raise
     except (anthropic_sdk.RateLimitError, anthropic_sdk.OverloadedError):

@@ -18,6 +18,7 @@ Balance changes come in two kinds, kept strictly separate for security:
     /webhooks/stripe in server.py), so a tampered or replayed client
     request can never mint itself free credits.
 """
+from dataclasses import dataclass
 from datetime import datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any
 import uuid
@@ -40,6 +41,27 @@ FREE_SCANS_PER_MONTH = 10
 CUSTOM_MIN_SCANS = 1
 CUSTOM_MAX_SCANS = 1000
 
+# One credit is one AI action a person starts - each is named so in the
+# credits history. What the program does by itself (the line of the day,
+# the grouping of items) is never paid for in credits.
+ACTION_LABELS: Dict[str, str] = {
+    "ocr_scan": "Сканиране на фактура",
+    "z_report_scan": "Сканиране на Z-отчет",
+    "ask_my_numbers": "Въпрос към асистента",
+    "payroll_import": "Внос на ведомост",
+    "roi_advice": "Съвет за инвестициите",
+}
+
+
+@dataclass
+class CreditHold:
+    """One credit taken before an AI action: kept when the AI answers,
+    given back when it gives nothing."""
+    scope: str
+    source: str  # "free" or "purchased"
+    transaction_id: str
+    label: str
+
 
 def package_total_scans(package_id: str) -> int:
     pkg = SCAN_PACKAGES[package_id]
@@ -60,6 +82,13 @@ def custom_price_eur(quantity: int) -> float:
     else:
         rate = SCAN_PACKAGES["business"]["price_eur"] / package_total_scans("business")
     return round(quantity * rate, 2)
+
+
+def monthly_free(balance: Dict[str, Any]) -> int:
+    """A company's own number of free credits a month: set by the program's
+    owner (a pilot gets 80), FREE_SCANS_PER_MONTH until then."""
+    value = balance.get("monthly_free")
+    return FREE_SCANS_PER_MONTH if value is None else int(value)
 
 
 def _next_month(dt: datetime) -> datetime:
@@ -95,6 +124,7 @@ class ScanCreditService:
                     "_id": scope,
                     "company_id": company_id,
                     "free_remaining": FREE_SCANS_PER_MONTH,
+                    "monthly_free": FREE_SCANS_PER_MONTH,
                     "free_reset_at": _next_month(now),
                     "purchased_balance": 0,
                     "auto_reload_enabled": False,
@@ -119,7 +149,7 @@ class ScanCreditService:
             updated = await self.db.scan_balances.find_one_and_update(
                 {"_id": scope, "free_reset_at": {"$lte": now}},
                 {"$set": {
-                    "free_remaining": FREE_SCANS_PER_MONTH, "free_reset_at": _next_month(now),
+                    "free_remaining": monthly_free(doc), "free_reset_at": _next_month(now),
                     "depletion_alert_sent_at": None,
                 }},
                 return_document=True,
@@ -138,7 +168,7 @@ class ScanCreditService:
             free_reset_at = free_reset_at.replace(tzinfo=timezone.utc)
         return {
             "free_remaining": doc["free_remaining"],
-            "free_quota": FREE_SCANS_PER_MONTH,
+            "free_quota": monthly_free(doc),
             "free_reset_at": free_reset_at,
             "purchased_balance": doc["purchased_balance"],
             "total_remaining": doc["free_remaining"] + doc["purchased_balance"],
@@ -188,6 +218,103 @@ class ScanCreditService:
             description=f"Сканиране на фактура{f' ({invoice_label})' if invoice_label else ''}",
         )
         return True
+
+    async def hold(
+        self, company_id: Optional[str], user_id: str, user_name: str, action: str,
+    ) -> Optional[CreditHold]:
+        """Takes one credit before an AI action is asked - the free ones of
+        the month first, then the bought ones - in one atomic step each, so
+        two actions at the same moment can never both take the last one.
+        None, and nothing taken, when there is none left."""
+        await self.get_or_create_balance(company_id, user_id)
+        scope = self.scope_id(company_id, user_id)
+        source = None
+        for field, name in (("free_remaining", "free"), ("purchased_balance", "purchased")):
+            taken = await self.db.scan_balances.find_one_and_update(
+                {"_id": scope, field: {"$gt": 0}}, {"$inc": {field: -1}},
+            )
+            if taken is not None:
+                source = name
+                break
+        if source is None:
+            return None
+        label = ACTION_LABELS.get(action, "AI действие")
+        transaction_id = await self._log_transaction(
+            scope=scope, company_id=company_id, user_id=user_id, user_name=user_name,
+            type_="scan_used", delta=-1, description=label, action=action,
+        )
+        return CreditHold(scope=scope, source=source, transaction_id=transaction_id, label=label)
+
+    async def give_back(self, hold: CreditHold) -> None:
+        """The credit back when the AI gave nothing: the balance where it
+        was, and the line gone from the history."""
+        field = "free_remaining" if hold.source == "free" else "purchased_balance"
+        await self.db.scan_balances.update_one({"_id": hold.scope}, {"$inc": {field: 1}})
+        await self.db.scan_transactions.delete_one({"id": hold.transaction_id})
+
+    async def describe(self, hold: CreditHold, detail: Optional[str]) -> None:
+        """Names what the credit went on once the AI has said it - the
+        supplier of a scanned invoice."""
+        if detail:
+            await self.db.scan_transactions.update_one(
+                {"id": hold.transaction_id}, {"$set": {"description": f"{hold.label} ({detail})"}},
+            )
+
+    async def set_monthly(self, company_id: str, monthly: int, note: str, by: str) -> Dict[str, Any]:
+        """A company's own number of credits a month. This month's free
+        ones move by the same difference - raised to 80 mid-month, the
+        credits spent so far stay spent - never below zero."""
+        doc = await self.get_or_create_balance(company_id, "")
+        change = monthly - monthly_free(doc)
+        # In one step each, so a credit spent at this very moment is neither
+        # lost nor given back.
+        guard: Dict[str, Any] = {"_id": company_id}
+        if change < 0:
+            guard["free_remaining"] = {"$gte": -change}
+        before = await self.db.scan_balances.find_one_and_update(
+            guard, {"$inc": {"free_remaining": change}, "$set": {"monthly_free": monthly}},
+        )
+        if before is None:
+            # Fewer left than the cut: none left.
+            before = await self.db.scan_balances.find_one_and_update(
+                {"_id": company_id}, {"$set": {"free_remaining": 0, "monthly_free": monthly}},
+            )
+        before_free = int((before or {}).get("free_remaining") or 0)
+        free = max(0, before_free + change)
+        await self._log_transaction(
+            scope=company_id, company_id=company_id, user_id="", user_name=by,
+            type_="operator", delta=free - before_free, description=note,
+        )
+        return {"monthly": monthly, "free_remaining": free}
+
+    async def add_credits(self, company_id: str, amount: int, note: str, by: str) -> int:
+        """Credits given (or, with a minus, taken back) by the program's
+        owner - they stay until spent, like bought ones; never below zero.
+        Returns what was actually added or taken."""
+        await self.get_or_create_balance(company_id, "")
+        applied = 0
+        for _ in range(5):
+            guard: Dict[str, Any] = {"_id": company_id}
+            if amount > 0:
+                applied = amount
+            else:
+                doc = await self.db.scan_balances.find_one({"_id": company_id}) or {}
+                applied = -min(-amount, int(doc.get("purchased_balance") or 0))
+                # Still there at the moment it is taken - a credit spent
+                # just now means reading again.
+                guard["purchased_balance"] = {"$gte": -applied}
+            if not applied:
+                break
+            done = await self.db.scan_balances.update_one(guard, {"$inc": {"purchased_balance": applied}})
+            if done.matched_count:
+                break
+            applied = 0
+        if applied:
+            await self._log_transaction(
+                scope=company_id, company_id=company_id, user_id="", user_name=by,
+                type_="operator", delta=applied, description=note,
+            )
+        return applied
 
     async def credit_purchase(
         self, company_id: Optional[str], user_id: str, user_name: str,
@@ -318,9 +445,11 @@ class ScanCreditService:
         self, scope: str, company_id: Optional[str], user_id: str, user_name: str,
         type_: str, delta: int, description: str,
         price_eur: Optional[float] = None, payment_reference: Optional[str] = None,
-    ) -> None:
+        action: Optional[str] = None,
+    ) -> str:
+        transaction_id = str(uuid.uuid4())
         await self.db.scan_transactions.insert_one({
-            "id": str(uuid.uuid4()),
+            "id": transaction_id,
             "scope_id": scope,
             "company_id": company_id,
             "user_id": user_id,
@@ -330,8 +459,10 @@ class ScanCreditService:
             "description": description,
             "price_eur": price_eur,
             "payment_reference": payment_reference,
+            "action": action,
             "created_at": datetime.now(timezone.utc),
         })
+        return transaction_id
 
     async def mark_webhook_event_processed(self, event_id: str) -> bool:
         """Returns True the first time this Stripe event id is seen, False

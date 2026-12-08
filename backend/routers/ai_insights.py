@@ -335,13 +335,39 @@ async def ask_my_numbers(
         {"role": turn.role, "content": turn.text[:MAX_TURN_CHARS]}
         for turn in query.history[-MAX_HISTORY_TURNS:]
     ]
-    prompt = f"Данни за фирмата (JSON, актуални към момента):\n{json.dumps(digest, ensure_ascii=False)}\n\nВъпрос: {question}"
 
-    # The model answers from the digest when it can and looks up anything
-    # else itself (an item, a supplier, any period) through these tools -
-    # all scoped to this company and to what this viewer may see. The SDK's
-    # tool runner runs the loop; each model call is logged for cost.
-    tools = build_chat_tools(ChatDataTools(current_user, company_id, scope, get_financial_visibility(current_user)))
+    # One credit a question, however many look-ups the answer takes; given
+    # back when no answer comes of it.
+    hold = await server.take_ai_credit(company_id, current_user, "ask_my_numbers")
+    try:
+        if hold is not None:
+            # The numbers above were gathered before this question's credit
+            # was taken; what is left counts it.
+            digest["scan_credits"] = await _business_digest_scan_credits(company_id, current_user.user_id)
+        prompt = f"Данни за фирмата (JSON, актуални към момента):\n{json.dumps(digest, ensure_ascii=False)}\n\nВъпрос: {question}"
+
+        # The model answers from the digest when it can and looks up anything
+        # else itself (an item, a supplier, any period) through these tools -
+        # all scoped to this company and to what this viewer may see. The SDK's
+        # tool runner runs the loop; each model call is logged for cost.
+        tools = build_chat_tools(ChatDataTools(current_user, company_id, scope, get_financial_visibility(current_user)))
+        answer, answered = await _run_assistant(company_id, system_prompt, tools, history_messages, prompt, query.language)
+    except BaseException:
+        await server.give_ai_credit_back(hold)
+        raise
+    if not answered and hold is not None:
+        await server.give_ai_credit_back(hold)
+        digest["scan_credits"] = await _business_digest_scan_credits(company_id, current_user.user_id)
+
+    return BusinessChatResponse(answer=answer, digest=digest)
+
+
+async def _run_assistant(
+    company_id: Optional[str], system_prompt: str, tools: List[Any], history_messages: List[Dict[str, str]],
+    prompt: str, language: Optional[str],
+) -> Tuple[str, bool]:
+    """The answer, and whether it is one - False when the look-ups allowed
+    ran out before an answer was put together."""
     try:
         runner = server.anthropic_client.beta.messages.tool_runner(  # type: ignore[union-attr, call-overload]  # client is non-None whenever AI_FEATURES_ENABLED (checked above); the params are plain dicts the SDK's TypedDict overloads can't match
             model="claude-opus-5-5",
@@ -365,20 +391,19 @@ async def ask_my_numbers(
         if final.stop_reason == "refusal":
             raise HTTPException(status_code=422, detail="AI асистентът не може да отговори на този въпрос.")
         answer = "\n".join(b.text for b in final.content if b.type == "text").strip()
-        if not answer:
-            # Still looking things up when the call budget ran out.
-            answer = (
-                "Не успях да събера отговора с позволения брой търсения - попитай по-конкретно "
-                "(артикул, доставчик или период)." if query.language != "en" else
-                "I couldn't put the answer together within the allowed number of look-ups - "
-                "please ask more specifically (an item, a supplier or a period)."
-            )
+        if answer:
+            return answer, True
+        # Still looking things up when the call budget ran out.
+        return (
+            "Не успях да събера отговора с позволения брой търсения - попитай по-конкретно "
+            "(артикул, доставчик или период)." if language != "en" else
+            "I couldn't put the answer together within the allowed number of look-ups - "
+            "please ask more specifically (an item, a supplier or a period)."
+        ), False
     except HTTPException:
         raise
     except Exception as e:
         raise ai_exception_to_http(e, "Ask-my-numbers error")
-
-    return BusinessChatResponse(answer=answer, digest=digest)
 
 # A Home signal is "new" for a day after this viewer first saw it, and new
 # again when it comes back after being away for longer than a day and a half.

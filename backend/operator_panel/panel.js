@@ -35,6 +35,8 @@
     me: null,
     ai: null,
     companies: null,
+    actions: null,
+    editing: null,
     tab: 'money',
     sort: { key: 'last_activity', dir: 'desc' },
     filter: '',
@@ -224,17 +226,19 @@
     for (const button of document.querySelectorAll('.tabs [role="tab"]')) {
       button.setAttribute('aria-selected', String(button.dataset.tab === tab));
     }
-    $('tab-money').hidden = tab !== 'money';
-    $('tab-companies').hidden = tab !== 'companies';
+    for (const name of ['money', 'companies', 'credits']) $(`tab-${name}`).hidden = tab !== name;
     const container = $(`tab-${tab}`);
     try {
       if (tab === 'money' && (force || !state.ai)) {
         container.replaceChildren(el('p', { class: 'muted', text: 'Зареждане…' }));
         state.ai = await api('/api/operator/ai?days=30');
       }
-      if (tab === 'companies' && (force || !state.companies)) {
+      if ((tab === 'companies' || tab === 'credits') && (force || !state.companies)) {
         container.replaceChildren(el('p', { class: 'muted', text: 'Зареждане…' }));
         state.companies = await api('/api/operator/companies');
+      }
+      if (tab === 'credits' && (force || !state.actions)) {
+        state.actions = (await api('/api/operator/credit-actions?limit=50')).actions;
       }
     } catch (error) {
       if (error.status === 401) return showLogin();
@@ -243,7 +247,8 @@
       return undefined;
     }
     if (tab === 'money') renderMoney();
-    else renderCompanies();
+    else if (tab === 'companies') renderCompanies();
+    else renderCredits();
     stamp();
     return undefined;
   }
@@ -432,11 +437,14 @@
       cell: (r) => `${count.format(r.documents_month)} / ${count.format(r.documents_total)}`,
       sort: (r) => r.documents_month,
     },
-    { key: 'scans_month', label: 'Сканирания (месец)', num: true, cell: (r) => count.format(r.scans_month), sort: (r) => r.scans_month },
+    {
+      key: 'credits_used_month', label: 'AI кредити (месец)', num: true,
+      cell: (r) => count.format(r.credits_used_month), sort: (r) => r.credits_used_month,
+    },
     { key: 'ai_cost_month_eur', label: 'AI (месец)', num: true, cell: (r) => fmtMoney(r.ai_cost_month_eur), sort: (r) => r.ai_cost_month_eur },
     {
-      key: 'credits', label: 'Кредити: безпл. + купени', num: true,
-      cell: (r) => `${count.format(r.credits_free)} + ${count.format(r.credits_purchased)}`,
+      key: 'credits', label: 'Кредити: остават / месечни + доп.', num: true,
+      cell: (r) => `${count.format(r.credits_free)}/${count.format(r.credits_monthly)} + ${count.format(r.credits_purchased)}`,
       sort: (r) => r.credits_free + r.credits_purchased,
     },
   ];
@@ -508,12 +516,12 @@
 
     const exportAll = exportButton(() => download(`pult-firmi-${today()}.csv`,
       ['Фирма', 'Регистрирана', 'Собственик', 'Имейл', 'Хора', 'Последна активност',
-        'Документи (месец)', 'Документи (общо)', 'Сканирания (месец)', 'AI (месец, EUR)',
-        'Безплатни кредити', 'Купени кредити'],
+        'Документи (месец)', 'Документи (общо)', 'AI кредити (месец)', 'AI (месец, EUR)',
+        'Месечни кредити', 'Остават този месец', 'Допълнителни кредити'],
       visibleCompanies().map((r) => [
         r.name, r.created_at ? r.created_at.slice(0, 10) : '', r.owner_name || '', r.owner_email || '', r.members,
         r.last_activity ? r.last_activity.slice(0, 16).replace('T', ' ') : '', r.documents_month, r.documents_total,
-        r.scans_month, csvNumber(r.ai_cost_month_eur), r.credits_free, r.credits_purchased,
+        r.credits_used_month, csvNumber(r.ai_cost_month_eur), r.credits_monthly, r.credits_free, r.credits_purchased,
       ])));
 
     const list = el('section', { class: 'card section' },
@@ -525,6 +533,110 @@
       }));
 
     $('tab-companies').replaceChildren(tiles, list);
+  }
+
+  // ---------- Кредити ----------
+
+  function fmtMoment(iso) {
+    if (!iso) return '—';
+    const moment = new Date(iso);
+    return `${fmtDate(iso)} ${moment.toLocaleTimeString('bg-BG', { hour: '2-digit', minute: '2-digit' })}`;
+  }
+
+  function changeText(action) {
+    const parts = [];
+    if (action.monthly) parts.push(`месечни ${action.monthly.from} → ${action.monthly.to}`);
+    if (action.added) parts.push(`${action.added > 0 ? '+' : ''}${count.format(action.added)} допълнителни`);
+    return parts.join(' · ') || '—';
+  }
+
+  function renderCredits() {
+    const rows = state.companies.companies.slice()
+      .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'bg'));
+    const head = ['Фирма', 'Месечни', 'Остават този месец', 'Допълнителни', 'Изхарчени този месец', ''];
+    const numeric = [false, true, true, true, true, false];
+    const listTable = rows.length
+      ? el('div', { class: 'table-wrap' },
+        el('table', {},
+          el('thead', {}, el('tr', {}, head.map((label, i) => el('th', {
+            scope: 'col', class: numeric[i] ? 'num' : (i === head.length - 1 ? 'col-action' : null), text: label,
+          })))),
+          // The name opens the change too: on a phone the last column is
+          // hidden, and the name is what stays in sight.
+          el('tbody', {}, rows.map((r) => el('tr', {},
+            el('td', { class: 'name' }, el('button', {
+              type: 'button', class: 'name-link', text: r.name || 'Без име', onclick: () => openCreditDialog(r),
+            })),
+            el('td', { class: 'num', text: count.format(r.credits_monthly) }),
+            el('td', { class: 'num', text: count.format(r.credits_free) }),
+            el('td', { class: 'num', text: count.format(r.credits_purchased) }),
+            el('td', { class: 'num', text: count.format(r.credits_used_month) }),
+            el('td', { class: 'col-action' }, el('button', {
+              type: 'button', class: 'ghost small', text: 'Промени', onclick: () => openCreditDialog(r),
+            })))))))
+      : el('p', { class: 'empty', text: 'Още няма фирми.' });
+
+    const logHead = [{ label: 'Кога' }, { label: 'Фирма', cls: 'name' }, { label: 'Промяна' }, { label: 'Причина', cls: 'name' }, { label: 'От' }];
+    const log = table(logHead, state.actions.map((a) => [
+      fmtMoment(a.at), a.company_name || '—', changeText(a), a.reason || '—', a.operator_email || '—',
+    ]), 'Още няма промени.');
+
+    $('tab-credits').replaceChildren(
+      el('p', {
+        class: 'note muted',
+        text: '1 кредит е 1 AI действие, което човек пуска сам: сканиране на фактура или Z-отчет, въпрос към '
+          + 'асистента, внос на ведомост, съвет. Линията на деня и групирането на артикулите са безплатни.',
+      }),
+      card('Кредити по фирми', listTable),
+      card('Последни промени', log));
+  }
+
+  function creditError(text) {
+    $('credit-error').textContent = text;
+    $('credit-error').hidden = false;
+  }
+
+  function openCreditDialog(row) {
+    state.editing = row;
+    $('credit-company').textContent = `${row.name || 'Без име'} · сега: ${row.credits_free} от ${row.credits_monthly} `
+      + `за месеца + ${row.credits_purchased} допълнителни`;
+    $('credit-monthly').value = String(row.credits_monthly);
+    $('credit-add').value = '0';
+    $('credit-reason').value = '';
+    $('credit-error').hidden = true;
+    $('credit-dialog').showModal();
+    $('credit-reason').focus();
+  }
+
+  async function saveCredits(event) {
+    event.preventDefault();
+    const row = state.editing;
+    if (!row) return undefined;
+    $('credit-error').hidden = true;
+    const monthly = Number.parseInt($('credit-monthly').value, 10);
+    const add = Number.parseInt($('credit-add').value || '0', 10);
+    const reason = $('credit-reason').value.trim();
+    const body = { reason };
+    if (Number.isFinite(monthly) && monthly !== row.credits_monthly) body.monthly = monthly;
+    if (Number.isFinite(add) && add !== 0) body.add = add;
+    if (body.monthly === undefined && body.add === undefined) return creditError('Няма какво да се промени.');
+    if (reason.length < 3) return creditError('Напишете причина за промяната.');
+    busy($('credit-form'), true);
+    try {
+      await api(`/api/operator/companies/${encodeURIComponent(row.id)}/credits`, { method: 'PUT', body });
+    } catch (error) {
+      if (error.status === 401) {
+        $('credit-dialog').close();
+        return showLogin();
+      }
+      return creditError(error.message);
+    } finally {
+      busy($('credit-form'), false);
+    }
+    $('credit-dialog').close();
+    state.editing = null;
+    state.ai = null;
+    return openTab('credits', true);
   }
 
   // ---------- wiring ----------
@@ -578,6 +690,18 @@
     });
 
     $('code-back').addEventListener('click', showLogin);
+
+    $('credit-form').addEventListener('submit', saveCredits);
+    $('credit-cancel').addEventListener('click', () => $('credit-dialog').close());
+    for (const chip of document.querySelectorAll('#credit-dialog .chip')) {
+      chip.addEventListener('click', () => {
+        $('credit-monthly').value = chip.dataset.monthly;
+      });
+    }
+    // An old complaint goes away as soon as something is changed.
+    for (const id of ['credit-monthly', 'credit-add', 'credit-reason']) {
+      $(id).addEventListener('input', () => { $('credit-error').hidden = true; });
+    }
 
     const signOut = async () => {
       try {

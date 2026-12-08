@@ -4,7 +4,9 @@ import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
 import { api } from '../services/api';
 import { Alert } from '../utils/alert';
+import { alertNoAiCredits, isNoAiCredits } from '../utils/aiCredits';
 import { useTranslation } from '../i18n';
+import { useAuth } from '../contexts/AuthContext';
 import { Employee, PayrollImportPreviewResponse, PayrollImportCommitEntry } from '../types';
 import { ModalBlurBackdrop } from './ModalBlurBackdrop';
 import { COLORS } from '../theme/colors';
@@ -25,6 +27,7 @@ type Step = 'pick' | 'loading' | 'preview' | 'committing' | 'done';
 
 export default function PayrollPdfImportModal({ visible, onClose, employees, onImported }: Props) {
   const { t } = useTranslation();
+  const { hasPermission } = useAuth();
   const [step, setStep] = useState<Step>('pick');
   const [preview, setPreview] = useState<PayrollImportPreviewResponse | null>(null);
   // Per-row chosen employee_id, keyed by the row's index in preview.entries -
@@ -76,7 +79,8 @@ export default function PayrollPdfImportModal({ visible, onClose, employees, onI
       setSelections(initial);
       setStep('preview');
     } catch (error: any) {
-      Alert.alert(t('common.error'), error.message);
+      if (isNoAiCredits(error)) alertNoAiCredits(t, hasPermission('manage_invoices'));
+      else Alert.alert(t('common.error'), error.message);
       setStep('pick');
     }
   };

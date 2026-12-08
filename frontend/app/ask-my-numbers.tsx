@@ -15,6 +15,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { parseISO } from 'date-fns/parseISO';
 import { format } from 'date-fns/format';
 import { api } from '../src/services/api';
@@ -24,6 +25,7 @@ import { useAuth } from '../src/contexts/AuthContext';
 import { AccessDenied, ScreenEnter } from '../src/components';
 import { COLORS, withAlpha } from '../src/theme/colors';
 import { formatAmount, formatMoney } from '../src/utils/money';
+import { scanBalanceQueryKey, useScanBalance } from '../src/queries/useScanBalance';
 
 const BACKGROUND_IMAGE = 'https://images.unsplash.com/photo-1571161535093-e7642c4bd0c8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjh8MHwxfHNlYXJjaHwzfHxjYWxtJTIwbmF0dXJlJTIwbGFuZHNjYXBlfGVufDB8fHxibHVlfDE3Njk3OTQ3ODF8MA&ixlib=rb-4.1.0&q=85';
 
@@ -37,13 +39,20 @@ const BACKGROUND_IMAGE = 'https://images.unsplash.com/photo-1571161535093-e7642c
 type ChatMessage =
   | { id: string; role: 'user'; text: string }
   | { id: string; role: 'assistant'; text: string; digest: BusinessChatDigest }
-  | { id: string; role: 'error'; text: string };
+  | { id: string; role: 'error'; text: string; noCredits?: boolean };
 
 export default function AskMyNumbersScreen() {
   const router = useRouter();
   const { t, dateLocale } = useTranslation();
   const { language } = useLanguageStore();
   const { hasPermission } = useAuth();
+  const queryClient = useQueryClient();
+  // Every question costs one AI credit. What is left comes with each
+  // answer; before the first one, from the balance - for those who may see it.
+  const canSeeCredits = hasPermission('manage_invoices');
+  const { data: balance } = useScanBalance(canSeeCredits);
+  const [creditsLeft, setCreditsLeft] = useState<number | null>(null);
+  const leftNow = creditsLeft ?? (canSeeCredits ? balance?.total_remaining ?? null : null);
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [text, setText] = useState('');
@@ -80,12 +89,17 @@ export default function AskMyNumbersScreen() {
     try {
       const data = await api.askMyNumbers(trimmed, history, language);
       setMessages((prev) => [...prev, { id: `a-${Date.now()}`, role: 'assistant', text: data.answer, digest: data.digest }]);
+      setCreditsLeft(data.digest.scan_credits.total_remaining);
     } catch (error: any) {
+      const noCredits = error?.status === 402;
+      if (noCredits) setCreditsLeft(0);
       setMessages((prev) => [
         ...prev,
-        { id: `e-${Date.now()}`, role: 'error', text: error?.message || t('askMyNumbers.genericError') },
+        { id: `e-${Date.now()}`, role: 'error', text: error?.message || t('askMyNumbers.genericError'), noCredits },
       ]);
     } finally {
+      // The badges elsewhere show the same balance.
+      queryClient.invalidateQueries({ queryKey: scanBalanceQueryKey });
       setSending(false);
       setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100);
     }
@@ -168,6 +182,16 @@ export default function AskMyNumbersScreen() {
                       <View style={[styles.bubbleRow, styles.bubbleRowTheirs]}>
                         <View style={[styles.bubble, styles.bubbleError]}>
                           <Text style={styles.bubbleText}>{item.text}</Text>
+                          {item.noCredits && canSeeCredits && (
+                            <TouchableOpacity
+                              style={styles.creditsButton}
+                              onPress={() => router.push('/scan-credits')}
+                              accessibilityRole="button"
+                            >
+                              <Ionicons name="sparkles-outline" size={14} color="white" />
+                              <Text style={styles.creditsButtonText}>{t('scanCredits.goToPackages')}</Text>
+                            </TouchableOpacity>
+                          )}
                         </View>
                       </View>
                     );
@@ -341,6 +365,11 @@ export default function AskMyNumbersScreen() {
                 </View>
               )}
 
+              <Text style={styles.costHint}>
+                {leftNow === null
+                  ? t('askMyNumbers.costHint')
+                  : t('askMyNumbers.costHintLeft').replace('{count}', String(leftNow))}
+              </Text>
               <View style={styles.inputRow}>
                 <TextInput
                   style={styles.input}
@@ -433,14 +462,34 @@ const styles = StyleSheet.create({
   digestSectionLabel: { fontSize: 12, fontWeight: '600', color: COLORS.textSecondary, marginBottom: 4 },
   digestRow: { fontSize: 12, color: COLORS.textSecondary, marginTop: 2 },
   typingRow: { paddingHorizontal: 16, paddingBottom: 4 },
+  costHint: {
+    fontSize: 11,
+    color: COLORS.textMuted,
+    textAlign: 'center',
+    paddingTop: 8,
+    paddingHorizontal: 16,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.surface,
+  },
   inputRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     gap: 10,
     padding: 12,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.surface,
+    paddingTop: 8,
   },
+  creditsButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    marginTop: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: COLORS.primary,
+  },
+  creditsButtonText: { color: 'white', fontSize: 13, fontWeight: '600' },
   input: {
     flex: 1,
     backgroundColor: COLORS.surface,

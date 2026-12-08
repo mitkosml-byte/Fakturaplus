@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { format } from 'date-fns/format';
 import { subDays } from 'date-fns/subDays';
 import { Alert } from '../../utils/alert';
+import { alertNoAiCredits, isNoAiCredits } from '../../utils/aiCredits';
 import { Toast } from '../../utils/toast';
 import { Haptics } from '../../utils/haptics';
 import { api } from '../../services/api';
@@ -190,7 +191,8 @@ export function useRevenueEntry({ defaultDate, onSaved, onImportHistory }: Optio
       }
       Haptics.success();
     } catch (error: any) {
-      Alert.alert(t('common.error'), error.message);
+      if (isNoAiCredits(error)) alertNoAiCredits(t, hasPermission('manage_invoices'));
+      else Alert.alert(t('common.error'), error.message);
     } finally {
       setScanningReport(false);
     }

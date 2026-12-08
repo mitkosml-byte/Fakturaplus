@@ -476,6 +476,16 @@ async def preview_payroll_import(request: Request, file: UploadFile = File(...),
     company_id, scope = await get_company_scope(current_user)
     pdf_base64 = base64.b64encode(content).decode()
 
+    # One credit for reading the file, given back if nothing comes of it.
+    hold = await server.take_ai_credit(company_id, current_user, "payroll_import")
+    try:
+        return await _read_payroll_pdf(pdf_base64, company_id, scope)
+    except BaseException:
+        await server.give_ai_credit_back(hold)
+        raise
+
+
+async def _read_payroll_pdf(pdf_base64: str, company_id: Optional[str], scope: Dict[str, Any]) -> PayrollImportPreviewResponse:
     try:
         response = await anthropic_client.messages.parse(  # type: ignore[union-attr]  # guarded by the AI_FEATURES_ENABLED check above; anthropic_client is non-None whenever that is true
             model="claude-opus-5-5",

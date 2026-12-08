@@ -8,16 +8,17 @@ does not count.
 What it shows is how the program is used, never what is in it: the names
 of the companies and how to reach their owner, counts, dates, AI spend and
 credits. No invoice, amount, salary, customer or employee leaves through
-here, and nothing here changes a company - every call only reads.
+here. The one thing it changes is a company's AI credits - each change with
+a reason, written in the company's own credits history and in the owner's
+log of actions.
 
 The panel itself is a small site of its own (operator_panel/), served at
 /pult by this same server: not part of the app the companies use, so it
 never ships inside a phone's app either.
 """
-from __future__ import annotations
-
 import calendar
 import os
+import uuid
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
@@ -25,12 +26,13 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse
+from pydantic import BaseModel, Field
 
 import server
 from server import User, get_current_user, get_session_token, is_app_admin, limiter
 from services import object_storage, push_service
 from services.business_calendar import BUSINESS_TZ, now_local
-from services.scan_credit_service import FREE_SCANS_PER_MONTH
+from services.scan_credit_service import FREE_SCANS_PER_MONTH, monthly_free
 
 router = APIRouter(prefix="/api/operator")
 panel_router = APIRouter()
@@ -326,7 +328,8 @@ async def operator_companies(request: Request, operator: User = Depends(require_
         company_id: _utc(row.get("last"))
         for company_id, row in (await _count_by_company("audit_logs", in_companies)).items()
     }
-    scans = await _count_by_company(
+    # Credits spent this month - one for each AI action a person started.
+    spent = await _count_by_company(
         "scan_transactions", {**in_companies, "type": "scan_used", "created_at": {"$gte": month_start}},
     )
 
@@ -341,7 +344,8 @@ async def operator_companies(request: Request, operator: User = Depends(require_
     balances = {
         doc["_id"]: doc
         for doc in await server.db.scan_balances.find(
-            {"_id": {"$in": ids}}, {"_id": 1, "free_remaining": 1, "purchased_balance": 1, "free_reset_at": 1},
+            {"_id": {"$in": ids}},
+            {"_id": 1, "free_remaining": 1, "purchased_balance": 1, "free_reset_at": 1, "monthly_free": 1},
         ).to_list(ALL)
     }
 
@@ -354,7 +358,8 @@ async def operator_companies(request: Request, operator: User = Depends(require_
         last_sign_in = _latest(*(signed_in.get(user_id) for user_id in members.get(company_id, set())))
         balance = balances.get(company_id) or {}
         reset_at = _utc(balance.get("free_reset_at"))
-        free = FREE_SCANS_PER_MONTH if not balance or (reset_at and reset_at <= now) else int(balance.get("free_remaining") or 0)
+        monthly = monthly_free(balance)
+        free = monthly if not balance or (reset_at and reset_at <= now) else int(balance.get("free_remaining") or 0)
         rows.append({
             "id": company_id,
             "name": company.get("name") or "",
@@ -365,9 +370,10 @@ async def operator_companies(request: Request, operator: User = Depends(require_
             "last_activity": _latest(last_sign_in, last_document.get(company_id), last_action.get(company_id)),
             "documents_month": documents_month.get(company_id, 0),
             "documents_total": documents_total.get(company_id, 0),
-            "scans_month": int((scans.get(company_id) or {}).get("count") or 0),
+            "credits_used_month": int((spent.get(company_id) or {}).get("count") or 0),
             "ai_calls_month": ai_month[company_id]["calls"] if company_id in ai_month else 0,
             "ai_cost_month_eur": round(ai_month[company_id]["cost_eur"], 2) if company_id in ai_month else 0.0,
+            "credits_monthly": monthly,
             "credits_free": free,
             "credits_purchased": int(balance.get("purchased_balance") or 0),
         })
@@ -382,6 +388,65 @@ async def operator_companies(request: Request, operator: User = Depends(require_
         },
         "companies": rows,
     }
+
+
+class CreditChange(BaseModel):
+    """A company's monthly credits, credits given (or taken back with a
+    minus) - or both - and why."""
+    monthly: Optional[int] = Field(default=None, ge=0, le=1000)
+    add: Optional[int] = Field(default=None, ge=-10_000, le=10_000)
+    reason: str = Field(min_length=3, max_length=200)
+
+
+@router.put("/companies/{company_id}/credits")
+@limiter.limit("30/minute")
+async def operator_change_credits(
+    request: Request, company_id: str, change: CreditChange, operator: User = Depends(require_operator),
+) -> Dict[str, Any]:
+    """The owner of the program sets a company's monthly AI credits (a pilot
+    gets 80) or gives credits - with a reason, which the company sees in its
+    own credits history too."""
+    reason = change.reason.strip()
+    if len(reason) < 3:
+        raise HTTPException(status_code=400, detail="Напишете причина за промяната.")
+    if change.monthly is None and not change.add:
+        raise HTTPException(status_code=400, detail="Няма какво да се промени.")
+    company = await server.db.companies.find_one({"id": company_id}, {"_id": 0, "id": 1, "name": 1})
+    if not company:
+        raise HTTPException(status_code=404, detail="Фирмата не е намерена")
+
+    credits = server.scan_credit_service
+    # The company's own history says the program did it - the owner's name
+    # stays in the owner's log only.
+    by = "Фактура+"
+    record: Dict[str, Any] = {
+        "id": str(uuid.uuid4()), "at": datetime.now(timezone.utc), "kind": "credits",
+        "operator_email": operator.email, "company_id": company_id,
+        "company_name": company.get("name") or "", "reason": reason,
+    }
+    if change.monthly is not None:
+        before = monthly_free(await credits.get_or_create_balance(company_id, ""))
+        await credits.set_monthly(company_id, change.monthly, f"Месечни AI кредити: {change.monthly} ({reason})", by)
+        record["monthly"] = {"from": before, "to": change.monthly}
+    if change.add:
+        given = "Добавени" if change.add > 0 else "Отнети"
+        record["added"] = await credits.add_credits(company_id, change.add, f"{given} от Фактура+: {reason}", by)
+    await server.db.operator_actions.insert_one(dict(record))
+    return {"balance": await credits.get_balance_summary(company_id, ""), "action": record}
+
+
+@router.get("/credit-actions")
+@limiter.limit("30/minute")
+async def operator_credit_actions(
+    request: Request, limit: int = 50, operator: User = Depends(require_operator),
+) -> Dict[str, Any]:
+    """The owner's own changes to credits, newest first."""
+    limit = max(1, min(limit, 200))
+    rows = await server.db.operator_actions.find({"kind": "credits"}, {"_id": 0}).sort("at", -1).to_list(limit)
+    for row in rows:
+        # The database gives the moment back without its zone; it is UTC.
+        row["at"] = _utc(row.get("at"))
+    return {"actions": rows}
 
 
 # ===================== THE PANEL'S OWN PAGES =====================

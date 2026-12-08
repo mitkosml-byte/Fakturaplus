@@ -160,6 +160,37 @@ tbody tr:hover { background: var(--surface-2); }
 .search { max-width: 320px; margin: 0; }
 
 .note { font-size: 13px; margin-top: 10px; }
+
+dialog {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  padding: 20px;
+  width: min(440px, calc(100vw - 32px));
+}
+dialog::backdrop { background: rgba(2, 6, 23, 0.72); }
+dialog h2 { margin-bottom: 4px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.chip {
+  background: transparent;
+  color: var(--primary-light);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 13px;
+}
+.chip:hover { background: var(--surface-2); }
+button.small { padding: 5px 10px; font-size: 13px; }
+button.name-link {
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+}
+button.name-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 .foot { margin: 24px 0 8px; font-size: 13px; }
 
 @media (max-width: 900px) {
@@ -174,4 +205,6 @@ tbody tr:hover { background: var(--surface-2); }
   .search { max-width: none; width: 100%; }
   td.name, td.person { min-width: 110px; }
   th, td { padding: 8px 6px; }
+  button.name-link { text-decoration: underline; text-decoration-color: var(--primary-light); text-underline-offset: 3px; }
+  .col-action { display: none; }
 }

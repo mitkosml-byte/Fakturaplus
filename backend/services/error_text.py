@@ -14,6 +14,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from services.month_names import MONTHS_BG, MONTHS_EN
 
 EXACT: Dict[str, str] = {
+    'Напишете причина за промяната.': 'Write a reason for the change.',
     'Нещо се обърка на сървъра. Опитайте отново.': 'Something went wrong on the server. Try again.',
     'AI акаунтът на приложението няма достатъчен баланс в момента. Моля, свържете се със системния администратор.': "The app's AI account has no balance right now. Please contact the system administrator.",
     'AI асистентът не може да отговори на този въпрос.': 'The AI assistant cannot answer this question.',
@@ -135,6 +136,8 @@ EXACT: Dict[str, str] = {
     'Невалиден период': 'Invalid period',
     'Невалиден получател': 'Invalid recipient',
     'Невалиден срок за плащане': 'Invalid payment term',
+    'Няма какво да се промени.': 'There is nothing to change.',
+    'Нямате оставащи AI кредити. Всяко AI действие струва 1 кредит.': 'You have no AI credits left. Every AI action costs 1 credit.',
     'Срокът за плащане е преди датата на издаване': 'The payment due date is before the issue date',
     'Датата на данъчното събитие е след датата на издаване': 'The date of the tax event is after the issue date',
     'Посочете основанието за ДДС 0% (напр. чл. 53, ал. 1 от ЗДДС) - фактурата трябва да го съдържа': 'Give the basis for 0% VAT (e.g. Art. 53(1) of the VAT Act) - the invoice must state it',
@@ -211,7 +214,7 @@ EXACT: Dict[str, str] = {
     'Поканата вече не е активна': 'The invitation is no longer active',
     'Поканата е изтекла': 'The invitation has expired',
     'Поканата не е намерена': 'Invitation not found',
-    'Покупката на сканирания временно не е налична. Моля, опитайте по-късно.': 'Buying scans is temporarily unavailable. Please try later.',
+    'Покупката на AI кредити временно не е налична. Моля, опитайте по-късно.': 'Buying AI credits is temporarily unavailable. Please try later.',
     'Посочете името и цената': 'Give the name and the price',
     'Посочете името на обекта': "Give the location's name",
     'Посочете какво': 'Say what',

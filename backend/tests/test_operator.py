@@ -20,8 +20,8 @@ DAY = date(2031, 3, 15)
 
 COMPANY_KEYS = {
     "id", "name", "created_at", "owner_name", "owner_email", "members", "last_activity",
-    "documents_month", "documents_total", "scans_month", "ai_calls_month", "ai_cost_month_eur",
-    "credits_free", "credits_purchased",
+    "documents_month", "documents_total", "credits_used_month", "ai_calls_month", "ai_cost_month_eur",
+    "credits_monthly", "credits_free", "credits_purchased",
 }
 
 
@@ -229,8 +229,8 @@ def test_companies_show_how_the_program_is_used_never_what_is_in_it(client, monk
     assert row["owner_email"] == operator["email"]
     assert row["members"] == 2
     assert (row["documents_month"], row["documents_total"]) == (3, 4)
-    assert row["scans_month"] == 2
-    assert (row["credits_free"], row["credits_purchased"]) == (3, 40)
+    assert row["credits_used_month"] == 2
+    assert (row["credits_monthly"], row["credits_free"], row["credits_purchased"]) == (FREE_SCANS_PER_MONTH, 3, 40)
     assert row["ai_calls_month"] == 1
     assert row["ai_cost_month_eur"] == round(0.40 * operator_module.EUR_PER_USD, 2)
     assert row["last_activity"].startswith("2031-03-15")
@@ -239,7 +239,7 @@ def test_companies_show_how_the_program_is_used_never_what_is_in_it(client, monk
     untouched = rows[quiet]
     assert untouched["owner_email"] is None and untouched["members"] == 0
     assert untouched["last_activity"] is None
-    assert (untouched["documents_total"], untouched["scans_month"], untouched["ai_cost_month_eur"]) == (0, 0, 0.0)
+    assert (untouched["documents_total"], untouched["credits_used_month"], untouched["ai_cost_month_eur"]) == (0, 0, 0.0)
     assert untouched["credits_free"] == FREE_SCANS_PER_MONTH
 
     assert data["summary"]["companies"] >= 2 and data["summary"]["new_this_month"] >= 1
@@ -272,3 +272,45 @@ def test_the_panel_is_its_own_site_with_its_own_files_only(client):
 
     slash = client.get("/pult/", follow_redirects=False)
     assert slash.status_code == 307 and slash.headers["location"] == "/pult"
+
+
+def test_the_owner_of_the_program_sets_and_gives_credits_with_a_reason(client, monkeypatch):
+    pilot = _run(_company("Кредити Пилот ООД"))
+    operator = _run(_person(_run(_company("Кредити Оператор ООД")), second_step=True))
+    other = _run(_person(pilot))
+    monkeypatch.setattr(server, "ADMIN_EMAIL", operator["email"])
+    path = f"/api/operator/companies/{pilot}/credits"
+
+    reply = client.put(path, headers=other["headers"], json={"monthly": 80, "reason": "Пилот"})
+    assert reply.status_code == 403 and _code(reply) == "not_operator"
+    assert client.put(path, headers=operator["headers"], json={"monthly": 80}).status_code == 422
+    assert client.put(path, headers=operator["headers"], json={"add": 0, "reason": "Пилот"}).status_code == 400
+    assert client.put(path, headers=operator["headers"], json={"monthly": 5000, "reason": "Пилот"}).status_code == 422
+    unknown = client.put("/api/operator/companies/no-such-company/credits", headers=operator["headers"],
+                         json={"monthly": 80, "reason": "Пилот"})
+    assert unknown.status_code == 404
+
+    reply = client.put(path, headers=operator["headers"],
+                       json={"monthly": 80, "add": 20, "reason": "Пилот от декември"})
+    assert reply.status_code == 200, reply.text
+    balance = reply.json()["balance"]
+    assert (balance["free_quota"], balance["free_remaining"], balance["purchased_balance"]) == (80, 80, 20)
+    action = reply.json()["action"]
+    assert action["monthly"] == {"from": FREE_SCANS_PER_MONTH, "to": 80} and action["added"] == 20
+
+    # The company sees why, in its own history; the owner sees it in the log.
+    history = client.get("/api/scan-credits/history", headers=other["headers"]).json()
+    notes = [t["description"] for t in history]
+    assert "Месечни AI кредити: 80 (Пилот от декември)" in notes
+    assert "Добавени от Фактура+: Пилот от декември" in notes
+    actions = client.get("/api/operator/credit-actions", headers=operator["headers"]).json()["actions"]
+    assert actions[0]["company_name"] == "Кредити Пилот ООД" and actions[0]["reason"] == "Пилот от декември"
+    # With its zone, so the panel shows it in the viewer's own time.
+    assert actions[0]["at"].endswith(("Z", "+00:00"))
+
+    # Taking back more than was given leaves zero, never less.
+    taken = client.put(path, headers=operator["headers"], json={"add": -50, "reason": "Връщане"}).json()
+    assert taken["action"]["added"] == -20 and taken["balance"]["purchased_balance"] == 0
+
+    rows = {row["id"]: row for row in client.get("/api/operator/companies", headers=operator["headers"]).json()["companies"]}
+    assert (rows[pilot]["credits_monthly"], rows[pilot]["credits_free"]) == (80, 80)

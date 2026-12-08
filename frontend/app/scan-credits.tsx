@@ -277,6 +277,7 @@ export default function ScanCreditsScreen() {
                     : t('scanCredits.depletionForecast').replace('{days}', String(depletionForecast.days_remaining))}
                 </Text>
               )}
+              <Text style={styles.whatCostsText}>{t('scanCredits.whatCosts')}</Text>
             </View>
 
             {/* History card */}
@@ -485,6 +486,7 @@ const styles = StyleSheet.create({
     fontSize: 12, color: COLORS.textSecondary, marginTop: 10, textAlign: 'center',
   },
   depletionForecastTextUrgent: { color: COLORS.danger, fontWeight: '600' },
+  whatCostsText: { fontSize: 12, color: COLORS.textMuted, marginTop: 12, lineHeight: 17 },
   txRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
   txDescription: { flex: 1, fontSize: 12, color: COLORS.textSubtle },
   txDelta: { fontSize: 12, fontWeight: '600' },
