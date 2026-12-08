@@ -7668,6 +7668,9 @@ from routers import team_moments as team_moments_router
 app.include_router(team_moments_router.router)
 from routers import system_status as system_status_router
 app.include_router(system_status_router.router)
+from routers import operator as operator_router
+app.include_router(operator_router.router)
+app.include_router(operator_router.panel_router)
 from routers import financial_health as financial_health_router
 app.include_router(financial_health_router.router)
 from routers import stock_records as stock_records_router

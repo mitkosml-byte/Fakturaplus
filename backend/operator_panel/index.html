@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="bg">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Пулт на програмата</title>
+  <link rel="icon" href="/pult/icon.png">
+  <link rel="stylesheet" href="/pult/panel.css">
+  <script src="/pult/panel.js" defer></script>
+</head>
+<body>
+  <header class="bar">
+    <div class="brand">
+      <img src="/pult/icon.png" alt="" width="28" height="28">
+      <span>Пулт на програмата</span>
+    </div>
+    <div class="who" id="who" hidden>
+      <span id="who-name" class="muted"></span>
+      <button type="button" id="refresh" class="ghost">Обнови</button>
+      <button type="button" id="logout" class="ghost">Изход</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="loading" class="center muted">Зареждане…</section>
+
+    <section id="login" class="card narrow" hidden>
+      <h1>Вход</h1>
+      <p class="muted">Пултът е само за собственика на програмата.</p>
+      <form id="login-form" novalidate>
+        <label>Имейл
+          <input id="email" type="email" autocomplete="username" required>
+        </label>
+        <label>Парола
+          <input id="password" type="password" autocomplete="current-password" required>
+        </label>
+        <button type="submit" class="primary">Вход</button>
+      </form>
+      <form id="code-form" novalidate hidden>
+        <p id="code-hint" class="muted"></p>
+        <label>Код
+          <input id="code" inputmode="numeric" autocomplete="one-time-code" required>
+        </label>
+        <div class="row">
+          <button type="submit" class="primary">Потвърди</button>
+          <button type="button" id="code-back" class="ghost">Назад</button>
+        </div>
+      </form>
+      <p id="login-error" class="error" role="alert" hidden></p>
+    </section>
+
+    <section id="refused" class="card narrow" hidden>
+      <h1>Няма достъп</h1>
+      <p id="refused-text"></p>
+      <button type="button" id="refused-logout" class="primary">Изход</button>
+    </section>
+
+    <section id="panel" hidden>
+      <nav class="tabs" role="tablist" aria-label="Раздели">
+        <button type="button" role="tab" id="tab-btn-money" data-tab="money" aria-controls="tab-money" aria-selected="true">Пари и AI</button>
+        <button type="button" role="tab" id="tab-btn-companies" data-tab="companies" aria-controls="tab-companies" aria-selected="false">Фирми</button>
+      </nav>
+      <div id="flags" class="flags"></div>
+      <div id="tab-money" role="tabpanel" aria-labelledby="tab-btn-money"></div>
+      <div id="tab-companies" role="tabpanel" aria-labelledby="tab-btn-companies" hidden></div>
+      <footer id="foot" class="foot muted"></footer>
+    </section>
+  </main>
+</body>
+</html>
