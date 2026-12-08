@@ -2131,6 +2131,46 @@ export const translations: Translations = {
     bg: 'Код за покана',
     en: 'Invitation code',
   },
+  'login.acceptPrefix': {
+    bg: 'С регистрацията приемате ',
+    en: 'By signing up you accept the ',
+  },
+  'login.acceptTerms': {
+    bg: 'Условията за ползване',
+    en: 'Terms of Service',
+  },
+  'login.acceptAnd': {
+    bg: ' и ',
+    en: ' and the ',
+  },
+  'login.acceptPrivacy': {
+    bg: 'Политиката за поверителност',
+    en: 'Privacy Policy',
+  },
+  'login.acceptPilotPrefix': {
+    bg: ', а с кода за пилота - и ',
+    en: ', and with the pilot code also the ',
+  },
+  'login.acceptPilot': {
+    bg: 'Пилотното споразумение',
+    en: 'Pilot Agreement',
+  },
+  'joinCompany.pilotNote': {
+    bg: 'Това е код за пилота: фирмата ви влиза в него и приемате ',
+    en: 'This is a pilot code: your company joins the pilot and you accept the ',
+  },
+  'joinCompany.pilotLink': {
+    bg: 'Пилотното споразумение',
+    en: 'Pilot Agreement',
+  },
+  'profile.pilotAgreement': {
+    bg: 'Пилотно споразумение',
+    en: 'Pilot Agreement',
+  },
+  'profile.pilotAgreementDesc': {
+    bg: 'Условията на пилота, в който е фирмата ви',
+    en: 'The terms of the pilot your company is in',
+  },
   'login.inviteOnlyHint': {
     bg: 'Регистрацията в момента е само с покана. Въведете кода, който сте получили.',
     en: 'Sign-up is by invitation only at the moment. Enter the code you were given.',

@@ -42,7 +42,8 @@ export function ErrorBoundary(props: { error: Error; retry: () => Promise<void> 
 // "current" instead of actually leaving the tabs group.
 //
 // "login" and "forgot-password" are public because they're only ever
-// needed logged out. privacy-policy/terms-of-service are public for a
+// needed logged out. privacy-policy/terms-of-service (and pilot-agreement,
+// read before signing up with a pilot code) are public for a
 // different reason: login.tsx links to both, and without this, tapping
 // either from a logged-out login screen (or visiting its URL directly on
 // the web build - e.g. the link Google Play/App Store review requires in
@@ -52,7 +53,7 @@ export function ErrorBoundary(props: { error: Error; retry: () => Promise<void> 
 // requires auth, so redirecting whenever the user isn't literally inside
 // "(tabs)" would bounce them back out of those screens the instant they
 // navigate to one.
-const PUBLIC_SCREENS = ['login', 'forgot-password', 'privacy-policy', 'terms-of-service'];
+const PUBLIC_SCREENS = ['login', 'forgot-password', 'privacy-policy', 'terms-of-service', 'pilot-agreement'];
 
 function useProtectedRoute() {
   const { isAuthenticated, isLoading, user } = useAuth();

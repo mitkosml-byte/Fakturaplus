@@ -108,6 +108,9 @@ def test_a_code_brings_a_new_company_into_the_pilot_for_three_months(client, ope
 
     member = _run(server.db.pilot_members.find_one({"company_id": company_id}, {"_id": 0}))
     assert member["channel"] == "Лични познати" and member["code"] == code["code"]
+    # Joining with the code accepted the pilot agreement - which version, and when.
+    assert member["agreement"]["version"] == pilot.AGREEMENT_VERSION
+    assert pilot._utc(member["agreement"]["accepted_at"]) == pilot._utc(member["joined_at"])
     joined = pilot._utc(member["joined_at"])
     assert pilot._utc(member["until"]) == pilot.months_later(joined, 3)
 
@@ -220,6 +223,8 @@ def test_an_owner_brings_an_existing_company_in_later(client, operator):
     assert refused.status_code == 403 and refused.json()["detail"] == pilot.OWNER_ONLY
     joined = client.post("/api/invitations/accept", headers=owner["headers"], json={"code": code["code"]})
     assert joined.status_code == 200 and "в пилота до" in joined.json()["message"]
+    later = _run(server.db.pilot_members.find_one({"company_id": company_id}))
+    assert later["agreement"]["version"] == pilot.AGREEMENT_VERSION
     assert _run(server.scan_credit_service.get_balance_summary(company_id, ""))["free_quota"] == 80
     again = client.post("/api/invitations/accept", headers=owner["headers"], json={"code": code["code"]})
     assert again.status_code == 400 and again.json()["detail"] == pilot.ALREADY_IN_PILOT

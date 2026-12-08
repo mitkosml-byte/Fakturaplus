@@ -15,6 +15,7 @@ import { api } from '../src/services/api';
 import { setStoredToken, cookieOnlySession, keepTokenSession } from '../src/utils/tokenStorage';
 import { COLORS, withAlpha } from '../src/theme/colors';
 import type { LoginChallenge, LoginSession } from '../src/types';
+import { isPilotCode } from '../src/utils/pilot';
 
 const BACKGROUND_IMAGE = 'https://images.unsplash.com/photo-1571161535093-e7642c4bd0c8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjh8MHwxfHNlYXJjaHwzfHxjYWxtJTIwbmF0dXJlJTIwbGFuZHNjYXBlfGVufDB8fHxibHVlfDE3Njk3OTQ3ODF8MA&ixlib=rb-4.1.0&q=85';
 
@@ -382,6 +383,23 @@ export default function LoginScreen() {
                     {authMode === 'login' ? t('login.loginTab') : t('login.registerTab')}
                   </Text>
                 </TouchableOpacity>
+
+                {/* What signing up accepts - with a pilot code, the pilot agreement too. */}
+                {authMode === 'register' && (
+                  <Text style={styles.acceptText}>
+                    {t('login.acceptPrefix')}
+                    <Text style={styles.acceptLink} onPress={() => router.push('/terms-of-service')}>{t('login.acceptTerms')}</Text>
+                    {t('login.acceptAnd')}
+                    <Text style={styles.acceptLink} onPress={() => router.push('/privacy-policy')}>{t('login.acceptPrivacy')}</Text>
+                    {isPilotCode(inviteCode) ? (
+                      <>
+                        {t('login.acceptPilotPrefix')}
+                        <Text style={styles.acceptLink} onPress={() => router.push('/pilot-agreement')}>{t('login.acceptPilot')}</Text>
+                      </>
+                    ) : null}
+                    .
+                  </Text>
+                )}
               </View>
               </>)}
 
@@ -650,6 +668,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     marginTop: 24,
+  },
+  acceptText: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+    lineHeight: 18,
+    textAlign: 'center',
+    marginTop: 12,
+  },
+  acceptLink: {
+    color: COLORS.primary,
+    textDecorationLine: 'underline',
   },
   legalLink: {
     color: COLORS.textMuted,

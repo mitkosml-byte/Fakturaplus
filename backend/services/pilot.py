@@ -33,6 +33,9 @@ FOUNDER_MONTHS = 12
 # The sixth week: the owner is asked from its first day until they answer.
 QUESTION_FROM_DAY = 35
 ANSWERS = ("yes", "maybe", "no")
+# The pilot agreement's version a company accepts by joining with a code
+# (frontend/app/pilot-agreement.tsx) - change both together.
+AGREEMENT_VERSION = "2026-12-09"
 
 CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 CODE_LENGTH = 8
@@ -193,6 +196,8 @@ def pilot_record(taken: Dict[str, Any], now: Optional[datetime] = None) -> Dict[
     return {
         "code_id": taken["id"], "code": taken["code"], "channel": taken["channel"],
         "joined_at": joined, "until": months_later(joined, PILOT_MONTHS),
+        # Joining with the code is accepting the pilot agreement.
+        "agreement": {"version": AGREEMENT_VERSION, "accepted_at": joined},
     }
 
 

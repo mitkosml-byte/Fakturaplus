@@ -22,7 +22,7 @@ export default function TermsOfServiceScreen() {
   
   const content = language === 'bg' ? {
     title: 'Условия за ползване',
-    lastUpdated: 'Последна актуализация: 31 октомври 2026 г.',
+    lastUpdated: 'Последна актуализация: 9 декември 2026 г.',
     sections: [
       {
         title: '1. Приемане на условията',
@@ -30,7 +30,7 @@ export default function TermsOfServiceScreen() {
       },
       {
         title: '2. Описание на услугата',
-        text: 'Фактура+ е приложение за управление на фактури, дневен оборот, разходи, ведомости, работен график, дълготрайни активи и финансова отчетност за бизнеси в България. Услугата включва OCR сканиране на фактури (вкл. многостранични), автоматично изчисляване на ДДС, статистики и прогнози, AI асистент „Питай за числата си“, работа в екип с роли и права за достъп, работен график и отпуски, клиенти и вземания, „Лично тефтерче“, споделен календар и съобщения, бележки за членове на екипа, проследяване на цени, одитен лог, изчисляване на официалните празници, износ на данни и функционалност за износ/импорт на бекъп.',
+        text: 'Фактура+ е приложение за управление на фактури, дневен оборот, разходи, ведомости, работен график, дълготрайни активи и финансова отчетност за бизнеси в България. Услугата включва OCR сканиране на фактури (вкл. многостранични), автоматично изчисляване на ДДС, статистики и прогнози, AI асистент „Питай за числата си“, работа в екип с роли и права за достъп, работен график и отпуски, клиенти и вземания, „Лично тефтерче“, споделен календар и съобщения, бележки за членове на екипа, проследяване на цени, одитен лог, изчисляване на официалните празници, износ на данни и функционалност за износ/импорт на бекъп. AI функциите - сканиране на фактури и Z-отчети, асистентът, внос на ведомост и съвет за инвестициите - работят с AI кредити (вижте т. 6).',
       },
       {
         title: '3. Потребителски акаунт',
@@ -45,8 +45,8 @@ export default function TermsOfServiceScreen() {
         text: 'Всички права върху приложението, включително код, дизайн, лого и съдържание, принадлежат на Фактура+. Получавате ограничен лиценз за използване на услугата в рамките на вашата фирма.',
       },
       {
-        title: '6. Плащания и абонаменти',
-        text: 'Скан кредитите (пакети или автоматично презареждане) и платените абонаменти се заплащат през Stripe. Автоматичното презареждане е текущ абонамент, който се подновява периодично, докато не го изключите от екрана „Скан кредити“ - спирането важи занапред и не възстановява вече платени суми. Платени скан кредити не се възстановяват освен ако не е предвидено друго по закон. Безплатната месечна квота скан кредити се подновява автоматично всеки месец.',
+        title: '6. AI кредити, плащания и абонаменти',
+        text: 'Всяко AI действие, което пуснете сами - сканиране на фактура или Z-отчет, въпрос към асистента, внос на ведомост, съвет - струва 1 AI кредит. Ако AI не върне резултат, кредитът се връща. Безплатните AI кредити за месеца се подновяват автоматично на 1-во число. AI кредитите (пакети или автоматично презареждане) и плановете се заплащат през Stripe. Автоматичното презареждане е текущ абонамент, който се подновява периодично, докато не го изключите от екрана „AI кредити“ - спирането важи занапред и не възстановява вече платени суми. Платени AI кредити не се възстановяват освен ако не е предвидено друго по закон.\n\nАко фирмата ви участва в пилота, за нея важи и Пилотното споразумение; при разлика то има предимство.',
       },
       {
         title: '7. Ограничение на отговорността',
@@ -67,7 +67,7 @@ export default function TermsOfServiceScreen() {
     ],
   } : {
     title: 'Terms of Service',
-    lastUpdated: 'Last updated: October 31, 2026',
+    lastUpdated: 'Last updated: December 9, 2026',
     sections: [
       {
         title: '1. Acceptance of Terms',
@@ -75,7 +75,7 @@ export default function TermsOfServiceScreen() {
       },
       {
         title: '2. Service Description',
-        text: 'Fakturaplus is an application for managing invoices, daily revenue, expenses, payroll, work scheduling, fixed assets, and financial reporting for businesses in Bulgaria. The service includes OCR scanning of invoices (incl. multi-page ones), automatic VAT calculation, statistics and forecasts, the "Ask about your numbers" AI assistant, team collaboration with roles and access permissions, work scheduling and leave, customers and receivables, the personal "Wallet" ledger, a shared calendar and messaging, notes about team members, price tracking, an audit log, official-holiday calculation, data export, and backup export/import functionality.',
+        text: 'Fakturaplus is an application for managing invoices, daily revenue, expenses, payroll, work scheduling, fixed assets, and financial reporting for businesses in Bulgaria. The service includes OCR scanning of invoices (incl. multi-page ones), automatic VAT calculation, statistics and forecasts, the "Ask about your numbers" AI assistant, team collaboration with roles and access permissions, work scheduling and leave, customers and receivables, the personal "Wallet" ledger, a shared calendar and messaging, notes about team members, price tracking, an audit log, official-holiday calculation, data export, and backup export/import functionality. The AI features - scanning invoices and Z reports, the assistant, payroll import, and investment advice - run on AI credits (see section 6).',
       },
       {
         title: '3. User Account',
@@ -90,8 +90,8 @@ export default function TermsOfServiceScreen() {
         text: 'All rights to the application, including code, design, logo, and content, belong to Fakturaplus. You receive a limited license to use the service within your company.',
       },
       {
-        title: '6. Payments and Subscriptions',
-        text: 'Scan credits (one-time packages or auto-reload) and paid subscriptions are charged through Stripe. Auto-reload is a recurring subscription that renews periodically until you turn it off from the Scan Credits screen - turning it off applies going forward and does not refund amounts already charged. Purchased scan credits are non-refundable except where required by law. The free monthly scan-credit quota renews automatically each month.',
+        title: '6. AI Credits, Payments, and Subscriptions',
+        text: 'Every AI action you start yourself - scanning an invoice or a Z report, a question to the assistant, a payroll import, advice - costs 1 AI credit. If the AI returns no result, the credit is given back. The month\'s free AI credits renew automatically on the 1st. AI credits (one-time packages or auto-reload) and plans are charged through Stripe. Auto-reload is a recurring subscription that renews periodically until you turn it off from the AI credits screen - turning it off applies going forward and does not refund amounts already charged. Purchased AI credits are non-refundable except where required by law.\n\nIf your company takes part in the pilot, the Pilot Agreement also applies to it; where the two differ, the agreement prevails.',
       },
       {
         title: '7. Limitation of Liability',

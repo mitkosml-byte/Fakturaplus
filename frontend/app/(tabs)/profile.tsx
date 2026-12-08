@@ -30,6 +30,7 @@ import { Avatar } from '../../src/components/Avatar';
 import { AvatarCropModal } from '../../src/components/AvatarCropModal';
 import { BirthdaySheet } from '../../src/components/BirthdaySheet';
 import { COLORS, withAlpha } from '../../src/theme/colors';
+import { usePilotStatus } from '../../src/queries/usePilotStatus';
 import { ACTIVE_THEME } from '../../src/theme/activeTheme';
 
 // A profile picture is a small icon shown everywhere (team list, chat,
@@ -57,6 +58,7 @@ export default function ProfileScreen() {
   const { t } = useTranslation();
   const { language, setLanguage } = useLanguageStore();
   const { user, logout, refreshUser, setUser, hasPermission, isOwner } = useAuth();
+  const { data: pilotStatus } = usePilotStatus(user?.company_id);
   const { uses } = useModules();
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const router = useRouter();
@@ -530,6 +532,17 @@ export default function ProfileScreen() {
           iconColor: COLORS.warning,
           onPress: () => router.push('/terms-of-service'),
         },
+        ...(pilotStatus?.in_pilot
+          ? [{
+              key: 'pilotAgreement',
+              title: t('profile.pilotAgreement'),
+              subtitle: t('profile.pilotAgreementDesc'),
+              icon: 'rocket-outline' as const,
+              iconBg: withAlpha(COLORS.primary, 0.15),
+              iconColor: COLORS.primary,
+              onPress: () => router.push('/pilot-agreement'),
+            }]
+          : []),
         // Whether the program works and the errors it met (the owner's own
         // company's) - the "Състояние" screen.
         ...(isOwner

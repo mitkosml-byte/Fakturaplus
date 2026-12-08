@@ -15,6 +15,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { isPilotCode } from '../src/utils/pilot';
 import { Alert } from '../src/utils/alert';
 import { Toast } from '../src/utils/toast';
 import { Haptics } from '../src/utils/haptics';
@@ -94,6 +95,14 @@ export default function JoinCompanyScreen() {
                   autoCorrect={false}
                   maxLength={8}
                 />
+                {/* A pilot code brings the company into the pilot, under its agreement. */}
+                {isPilotCode(code) && (
+                  <Text style={styles.pilotNote}>
+                    {t('joinCompany.pilotNote')}
+                    <Text style={styles.pilotLink} onPress={() => router.push('/pilot-agreement')}>{t('joinCompany.pilotLink')}</Text>
+                    .
+                  </Text>
+                )}
               </View>
 
               <View style={styles.infoCard}>
@@ -126,6 +135,8 @@ export default function JoinCompanyScreen() {
 }
 
 const styles = StyleSheet.create({
+  pilotNote: { color: COLORS.textSecondary, fontSize: 13, lineHeight: 19, marginTop: 10 },
+  pilotLink: { color: COLORS.primary, textDecorationLine: 'underline' },
   backgroundImage: { flex: 1 },
   overlay: { flex: 1, backgroundColor: withAlpha(COLORS.background, 0.85) },
   container: { flex: 1 },
