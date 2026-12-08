@@ -2123,6 +2123,58 @@ export const translations: Translations = {
     bg: 'AI кредити',
     en: 'AI credits',
   },
+  'scanCredits.pilotUntil': {
+    bg: 'Пилот: {count} AI кредита на месец до {date}.',
+    en: 'Pilot: {count} AI credits a month until {date}.',
+  },
+  'login.inviteCodeRequiredPlaceholder': {
+    bg: 'Код за покана',
+    en: 'Invitation code',
+  },
+  'login.inviteOnlyHint': {
+    bg: 'Регистрацията в момента е само с покана. Въведете кода, който сте получили.',
+    en: 'Sign-up is by invitation only at the moment. Enter the code you were given.',
+  },
+  'login.pilotWelcomeTitle': {
+    bg: 'Добре дошли в пилота!',
+    en: 'Welcome to the pilot!',
+  },
+  'login.pilotWelcomeBody': {
+    bg: 'До {date} програмата е безплатна за вас, с 80 AI кредита на месец.',
+    en: 'Until {date} the program is free for you, with 80 AI credits a month.',
+  },
+  'pilot.question.title': {
+    bg: 'Ще продължите ли след пилота?',
+    en: 'Will you go on after the pilot?',
+  },
+  'pilot.question.body': {
+    bg: 'Пилотът е безплатен за вас до {date}. После предлагаме „Основател“: 80 AI кредита на месец за {price} на месец, {months} месеца. Плаща се наведнъж, за 3 или за 12 месеца, без абонамент. Отговорът не ви задължава.',
+    en: 'The pilot is free for you until {date}. After it we offer "Founder": 80 AI credits a month for {price} a month, for {months} months. Paid at once, for 3 or 12 months, with no subscription. Your answer binds you to nothing.',
+  },
+  'pilot.question.notePlaceholder': {
+    bg: 'Какво би ви помогнало да решите? (по желание)',
+    en: 'What would help you decide? (optional)',
+  },
+  'pilot.question.thanksTitle': {
+    bg: 'Благодарим!',
+    en: 'Thank you!',
+  },
+  'pilot.question.thanks': {
+    bg: 'Отговорът ви ни помага да направим програмата по-добра.',
+    en: 'Your answer helps us make the program better.',
+  },
+  'pilot.answer.yes': {
+    bg: 'Да',
+    en: 'Yes',
+  },
+  'pilot.answer.maybe': {
+    bg: 'Може би',
+    en: 'Maybe',
+  },
+  'pilot.answer.no': {
+    bg: 'Не',
+    en: 'No',
+  },
   'scanCredits.whatCosts': {
     bg: '1 кредит = 1 AI действие: сканиране на фактура или Z-отчет, въпрос към асистента, внос на ведомост, съвет. Линията на деня и групирането на артикулите са безплатни.',
     en: '1 credit = 1 AI action: scanning an invoice or a Z report, a question to the assistant, a payroll file, advice. The line of the day and the grouping of items are free.',

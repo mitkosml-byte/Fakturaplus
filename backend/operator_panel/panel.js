@@ -36,6 +36,7 @@
     ai: null,
     companies: null,
     actions: null,
+    pilot: null,
     editing: null,
     tab: 'money',
     sort: { key: 'last_activity', dir: 'desc' },
@@ -226,7 +227,7 @@
     for (const button of document.querySelectorAll('.tabs [role="tab"]')) {
       button.setAttribute('aria-selected', String(button.dataset.tab === tab));
     }
-    for (const name of ['money', 'companies', 'credits']) $(`tab-${name}`).hidden = tab !== name;
+    for (const name of ['money', 'companies', 'credits', 'pilot']) $(`tab-${name}`).hidden = tab !== name;
     const container = $(`tab-${tab}`);
     try {
       if (tab === 'money' && (force || !state.ai)) {
@@ -240,6 +241,10 @@
       if (tab === 'credits' && (force || !state.actions)) {
         state.actions = (await api('/api/operator/credit-actions?limit=50')).actions;
       }
+      if (tab === 'pilot' && (force || !state.pilot)) {
+        container.replaceChildren(el('p', { class: 'muted', text: 'Зареждане…' }));
+        state.pilot = await api('/api/operator/pilot');
+      }
     } catch (error) {
       if (error.status === 401) return showLogin();
       if (error.status === 403) return showRefused(error);
@@ -248,6 +253,7 @@
     }
     if (tab === 'money') renderMoney();
     else if (tab === 'companies') renderCompanies();
+    else if (tab === 'pilot') renderPilot();
     else renderCredits();
     stamp();
     return undefined;
@@ -273,7 +279,9 @@
     return el('div', { class: 'table-wrap' },
       el('table', {},
         el('thead', {}, el('tr', {}, head.map((h) => el('th', { class: h.num ? 'num' : null, scope: 'col', text: h.label })))),
-        el('tbody', {}, rows.map((cells) => el('tr', {}, cells.map((c, i) => el('td', { class: head[i].num ? 'num' : (head[i].cls || null), text: c })))))));
+        el('tbody', {}, rows.map((cells) => el('tr', {}, cells.map((c, i) => el('td', {
+          class: head[i].num ? 'num' : (head[i].cls || null), text: c instanceof Node ? null : c,
+        }, c instanceof Node ? c : null)))))));
   }
 
   function csvCell(value) {
@@ -420,7 +428,16 @@
   // ---------- Фирми ----------
 
   const COLUMNS = [
-    { key: 'name', label: 'Фирма', cls: 'name', cell: (r) => r.name || 'Без име', sort: (r) => (r.name || '').toLocaleLowerCase('bg') },
+    {
+      key: 'name', label: 'Фирма', cls: 'name',
+      cell: (r) => r.name || 'Без име',
+      // A company that came through the pilot: from which channel, until when.
+      node: (r) => (r.pilot
+        ? el('div', {}, el('div', { text: r.name || 'Без име' }),
+          el('div', { class: 'muted small', text: `Пилот · ${r.pilot.channel || '—'} · до ${fmtDate(r.pilot.until)}` }))
+        : (r.name || 'Без име')),
+      sort: (r) => (r.name || '').toLocaleLowerCase('bg'),
+    },
     { key: 'created_at', label: 'Регистрирана', cell: (r) => fmtDate(r.created_at), sort: (r) => r.created_at || '' },
     {
       key: 'owner', label: 'Собственик', cls: 'person',
@@ -517,11 +534,12 @@
     const exportAll = exportButton(() => download(`pult-firmi-${today()}.csv`,
       ['Фирма', 'Регистрирана', 'Собственик', 'Имейл', 'Хора', 'Последна активност',
         'Документи (месец)', 'Документи (общо)', 'AI кредити (месец)', 'AI (месец, EUR)',
-        'Месечни кредити', 'Остават този месец', 'Допълнителни кредити'],
+        'Месечни кредити', 'Остават този месец', 'Допълнителни кредити', 'Пилот: канал', 'Пилот: до'],
       visibleCompanies().map((r) => [
         r.name, r.created_at ? r.created_at.slice(0, 10) : '', r.owner_name || '', r.owner_email || '', r.members,
         r.last_activity ? r.last_activity.slice(0, 16).replace('T', ' ') : '', r.documents_month, r.documents_total,
         r.credits_used_month, csvNumber(r.ai_cost_month_eur), r.credits_monthly, r.credits_free, r.credits_purchased,
+        r.pilot ? r.pilot.channel : '', r.pilot && r.pilot.until ? r.pilot.until.slice(0, 10) : '',
       ])));
 
     const list = el('section', { class: 'card section' },
@@ -639,6 +657,291 @@
     return openTab('credits', true);
   }
 
+  // ---------- Пилот ----------
+
+  // What each threshold counts on - "from how many", in words.
+  const THRESHOLDS = {
+    activation: {
+      name: 'Активиране', target: '60% въвеждат 10+ документа в първите 2 седмици',
+      basis: (n) => (n ? `от ${n} ${n === 1 ? 'фирма, минала' : 'фирми, минали'} 2-рата седмица` : 'Още няма фирма, минала 2-рата седмица.'),
+    },
+    retention: {
+      name: 'Задържане', target: '50% работят всяка седмица в третия месец',
+      basis: (n) => (n ? `от ${n} ${n === 1 ? 'фирма' : 'фирми'} в третия месец` : 'Още няма фирма в третия месец.'),
+    },
+    ai_cost: {
+      name: 'AI разход', target: 'до 1,50 € на месец за всяка работеща фирма',
+      basis: (n, t) => (n ? `на фирма · ${n} ${n === 1 ? 'фирма работила' : 'фирми работили'} за 30 дни; общо ${fmtMoney(t.cost_eur)}`
+        : 'Още няма работила фирма.'),
+    },
+    early_yes: {
+      name: 'Ранен сигнал', target: '40% казват „да“ за 5,90 € в 6-ата седмица',
+      basis: (n) => (n ? `от ${n} ${n === 1 ? 'попитана фирма' : 'попитани фирми'}` : 'Още никой не е питан.'),
+    },
+    founders: {
+      name: 'Основатели', target: '30% стават основатели (9 от 30)',
+      basis: () => 'Плащанията идват със стъпка 7 от плана.',
+    },
+  };
+  const ANSWER_TEXT = { yes: 'Да', maybe: 'Може би', no: 'Не' };
+
+  function statusChip(key, status) {
+    let text;
+    if (status === 'later') text = 'След плащанията';
+    else if (status === 'early') text = 'Още е рано';
+    else if (key === 'ai_cost') text = { green: 'В целта', yellow: 'Над целта', red: 'Над лимита' }[status];
+    else text = { green: 'В целта', yellow: 'Под целта', red: 'Далеч под целта' }[status];
+    return el('span', { class: `status ${status === 'later' ? 'early' : status}`, text });
+  }
+
+  function thresholdValue(t) {
+    if (t.value === null || t.value === undefined) return '—';
+    if (t.key === 'ai_cost') return fmtMoney(t.value);
+    return percent.format(t.value);
+  }
+
+  function thresholdBasis(t) {
+    const about = THRESHOLDS[t.key];
+    return about ? about.basis(t.basis, t) : '';
+  }
+
+  // One card for each threshold: what it is, where it stands, and on what -
+  // the whole of it in sight on a phone too.
+  function thresholdCard(t) {
+    const about = THRESHOLDS[t.key] || { name: t.key, target: '' };
+    return el('div', { class: `threshold ${t.status === 'later' ? 'early' : t.status}` },
+      el('div', { class: 'threshold-head' }, el('span', { class: 'threshold-name', text: about.name }), statusChip(t.key, t.status)),
+      el('div', { class: 'threshold-value', text: thresholdValue(t) }),
+      el('div', { class: 'muted small', text: thresholdBasis(t) }),
+      el('div', { class: 'threshold-target small', text: `Праг: ${about.target}` }));
+  }
+
+  function ofRegistered(part, whole) {
+    return whole ? `${count.format(part)} (${percent.format(part / whole)})` : count.format(part);
+  }
+
+  function pilotTile(label, value, sub, button) {
+    return el('div', { class: 'card tile' },
+      el('div', { class: 'label', text: label }),
+      el('div', { class: 'value', text: value }),
+      sub ? el('div', { class: 'sub', text: sub }) : null,
+      button || null);
+  }
+
+  function answerText(r) {
+    if (r.answer) return ANSWER_TEXT[r.answer] || r.answer;
+    if (r.asked) return 'Без отговор';
+    const from = new Date(new Date(r.joined_at).getTime() + 35 * 86400000).toISOString();
+    return `пита се от ${fmtDate(from)}`;
+  }
+
+  async function copyLink(button, link) {
+    try {
+      await navigator.clipboard.writeText(link);
+      button.textContent = 'Копирано';
+    } catch {
+      button.textContent = 'Маркирайте връзката';
+    }
+    setTimeout(() => { button.textContent = 'Копирай връзката'; }, 2000);
+  }
+
+  function renderPilot() {
+    const data = state.pilot;
+    const s = data.settings;
+    const terms = data.terms;
+
+    const tiles = el('div', { class: 'tiles three' },
+      pilotTile('Места в пилота', `${count.format(s.joined)} от ${count.format(s.places)}`,
+        `свободни: ${count.format(s.free)}`,
+        el('button', { type: 'button', class: 'ghost small tile-action', text: 'Промени', onclick: openPlacesDialog })),
+      pilotTile('Регистрация', s.invite_only ? 'Само с покана' : 'Отворена',
+        s.invite_only ? 'Без код никой не може да се регистрира.' : 'Всеки може да се регистрира; с код влиза в пилота.',
+        el('button', {
+          type: 'button', class: 'ghost small tile-action',
+          text: s.invite_only ? 'Отвори за всички' : 'Само с покана', onclick: toggleSignUp,
+        })),
+      pilotTile('Условията', `${terms.months} месеца · ${terms.credits} кредита`,
+        `после „Основател“: ${fmtMoney(terms.price_eur)} на месец за ${terms.founder_months} месеца`));
+
+    const thresholds = el('div', { class: 'thresholds' }, data.thresholds.map(thresholdCard));
+    const costRule = data.thresholds.find((t) => t.key === 'ai_cost');
+    const thresholdsCard = card('Праговете от събранието', el('div', {},
+      thresholds,
+      el('p', {
+        class: 'note muted',
+        text: `Жълто е до половината от прага. AI разходът е червен, ако при всички места заети ще мине месечния лимит `
+          + `(над ${fmtMoney(costRule ? costRule.red_above : 0)} на фирма). Решение през 4-ия месец: 30% и повече плащат - `
+          + 'втора вълна от 50 фирми; 15-30% - същите фирми още 2 месеца; под 15% - спираме.',
+      })));
+
+    const total = data.funnel.total;
+    const funnelRows = data.funnel.channels.map((row) => [
+      row.channel || '—', count.format(row.codes), count.format(row.registered),
+      ofRegistered(row.activated, row.registered), ofRegistered(row.active_week, row.registered),
+      ofRegistered(row.retained, row.registered), ofRegistered(row.yes, row.registered), '—',
+    ]);
+    if (data.funnel.channels.length > 1) {
+      funnelRows.push(['Общо', count.format(total.codes), count.format(total.registered),
+        ofRegistered(total.activated, total.registered), ofRegistered(total.active_week, total.registered),
+        ofRegistered(total.retained, total.registered), ofRegistered(total.yes, total.registered), '—']);
+    }
+    const funnel = card('Фуния по канали', el('div', {},
+      table([
+        { label: 'Канал', cls: 'name' }, { label: 'Кодове', num: true }, { label: 'Регистрирани', num: true },
+        { label: 'Започнали работа', num: true }, { label: 'Активни тази седмица', num: true },
+        { label: 'Всяка седмица в 3-ия месец', num: true }, { label: '„Да“ за 5,90 €', num: true },
+        { label: 'Основатели', num: true },
+      ], funnelRows, 'Още няма кодове и фирми в пилота.'),
+      el('p', {
+        class: 'note muted',
+        text: `„Започнали работа“ е 10+ документа в първите 2 седмици; още в първите 2 седмици са `
+          + `${count.format(total.first_weeks)}. Отговори от 6-ата седмица: „да“ ${count.format(total.yes)}, `
+          + `„може би“ ${count.format(total.maybe)}, „не“ ${count.format(total.no)}.`,
+      })));
+
+    // Each code with its link and what can be done with it, in one block
+    // that wraps on a phone instead of running off the screen.
+    const codeList = data.codes.length
+      ? el('div', { class: 'code-list' }, data.codes.map((code) => {
+        const copy = el('button', { type: 'button', class: 'ghost small', text: 'Копирай връзката' });
+        copy.addEventListener('click', () => copyLink(copy, code.link));
+        const state_ = code.active ? (code.uses_left > 0 ? 'Работи' : 'Изчерпан') : 'Спрян';
+        return el('div', { class: 'code-item' },
+          el('div', { class: 'code-main' },
+            el('span', { class: 'mono', text: code.code }),
+            el('span', { class: `status ${code.active && code.uses_left > 0 ? 'green' : 'early'}`, text: state_ }),
+            el('span', { class: 'muted small', text: `${count.format(code.uses)} от ${count.format(code.max_uses)} използвани` })),
+          el('div', { text: code.channel }),
+          el('div', { class: 'muted small link', text: code.link }),
+          el('div', { class: 'row-actions' }, copy, el('button', {
+            type: 'button', class: 'ghost small', text: code.active ? 'Спри' : 'Пусни',
+            onclick: () => setCodeActive(code, !code.active),
+          }), el('span', { class: 'muted small', text: `създаден ${fmtDate(code.created_at)}` })));
+      }))
+      : el('p', { class: 'empty', text: 'Още няма кодове. Създайте по един за всеки канал.' });
+    const codes = card('Кодове за покана', codeList,
+      el('button', { type: 'button', class: 'primary small', text: 'Нов код', onclick: openCodeDialog }));
+
+    const companies = card('Фирми в пилота', table(
+      [{ label: 'Фирма', cls: 'name' }, { label: 'Канал', cls: 'name' }, { label: 'От' }, { label: 'До' },
+        { label: 'Документи в първите 2 седм.', num: true }, { label: 'Тази седмица' }, { label: 'Отговор' },
+        { label: 'Бележка', cls: 'name' }],
+      data.companies.map((r) => [
+        r.name || 'Без име', r.channel || '—', fmtDate(r.joined_at), fmtDate(r.until),
+        `${count.format(r.documents_first_weeks)}${r.activated ? ' ✓' : (r.activation_known ? '' : ' · тече')}`,
+        r.active_week ? 'работи' : '—', answerText(r), r.answer_note || '',
+      ]), 'Още няма фирми в пилота.'),
+    data.companies.length ? exportButton(() => download(`pult-pilot-${today()}.csv`,
+      ['Фирма', 'Канал', 'От', 'До', 'Документи в първите 2 седмици', 'Започнала работа', 'Работи тази седмица',
+        'Всяка седмица в 3-ия месец', 'Отговор', 'Бележка'],
+      data.companies.map((r) => [
+        r.name, r.channel, r.joined_at ? r.joined_at.slice(0, 10) : '', r.until ? r.until.slice(0, 10) : '',
+        r.documents_first_weeks, r.activated ? 'да' : 'не', r.active_week ? 'да' : 'не',
+        r.month3_weeks_done ? (r.retained ? 'да' : 'не') : '', r.answer ? ANSWER_TEXT[r.answer] : '', r.answer_note || '',
+      ]))) : null);
+
+    $('tab-pilot').replaceChildren(tiles, thresholdsCard, funnel, codes, companies);
+  }
+
+  async function reloadPilot() {
+    state.pilot = null;
+    state.companies = null;
+    return openTab('pilot', true);
+  }
+
+  async function changePilot(path, method, body) {
+    try {
+      await api(path, { method, body });
+    } catch (error) {
+      if (error.status === 401) return showLogin();
+      window.alert(error.message);
+      return false;
+    }
+    return true;
+  }
+
+  async function toggleSignUp() {
+    const closing = !state.pilot.settings.invite_only;
+    const question = closing
+      ? 'Регистрацията ще бъде само с покана: без код никой няма да може да се регистрира. Продължаваме?'
+      : 'Регистрацията ще бъде отворена за всички. Продължаваме?';
+    if (!window.confirm(question)) return;
+    if (await changePilot('/api/operator/pilot/settings', 'PUT', { invite_only: closing })) await reloadPilot();
+  }
+
+  async function setCodeActive(code, active) {
+    if (!active || window.confirm(`Кодът ${code.code} ще работи отново. Продължаваме?`)) {
+      if (await changePilot(`/api/operator/pilot/codes/${encodeURIComponent(code.id)}`, 'PUT', { active })) await reloadPilot();
+    }
+  }
+
+  function formError(id, text) {
+    $(id).textContent = text;
+    $(id).hidden = false;
+  }
+
+  function openCodeDialog() {
+    $('pcode-channel').value = '';
+    $('pcode-uses').value = '10';
+    $('pcode-error').hidden = true;
+    $('pcode-dialog').showModal();
+    $('pcode-channel').focus();
+  }
+
+  async function saveCode(event) {
+    event.preventDefault();
+    $('pcode-error').hidden = true;
+    const channel = $('pcode-channel').value.trim().replace(/\s+/g, ' ');
+    const uses = Number.parseInt($('pcode-uses').value, 10);
+    if (channel.length < 2) return formError('pcode-error', 'Напишете откъде идват фирмите с този код.');
+    if (!Number.isFinite(uses) || uses < 1 || uses > 500) return formError('pcode-error', 'Броят е от 1 до 500.');
+    busy($('pcode-form'), true);
+    try {
+      await api('/api/operator/pilot/codes', { method: 'POST', body: { channel, uses } });
+    } catch (error) {
+      if (error.status === 401) {
+        $('pcode-dialog').close();
+        return showLogin();
+      }
+      return formError('pcode-error', error.message);
+    } finally {
+      busy($('pcode-form'), false);
+    }
+    $('pcode-dialog').close();
+    return reloadPilot();
+  }
+
+  function openPlacesDialog() {
+    const s = state.pilot.settings;
+    $('places-now').textContent = `Сега: ${s.joined} ${s.joined === 1 ? 'фирма' : 'фирми'} в пилота, ${s.places} места.`;
+    $('places-count').value = String(s.places);
+    $('places-error').hidden = true;
+    $('places-dialog').showModal();
+    $('places-count').focus();
+  }
+
+  async function savePlaces(event) {
+    event.preventDefault();
+    $('places-error').hidden = true;
+    const places = Number.parseInt($('places-count').value, 10);
+    if (!Number.isFinite(places) || places < 1 || places > 1000) return formError('places-error', 'Местата са от 1 до 1000.');
+    if (places === state.pilot.settings.places) return formError('places-error', 'Няма какво да се промени.');
+    busy($('places-form'), true);
+    try {
+      await api('/api/operator/pilot/settings', { method: 'PUT', body: { places } });
+    } catch (error) {
+      if (error.status === 401) {
+        $('places-dialog').close();
+        return showLogin();
+      }
+      return formError('places-error', error.message);
+    } finally {
+      busy($('places-form'), false);
+    }
+    $('places-dialog').close();
+    return reloadPilot();
+  }
+
   // ---------- wiring ----------
 
   function wire() {
@@ -701,6 +1004,23 @@
     // An old complaint goes away as soon as something is changed.
     for (const id of ['credit-monthly', 'credit-add', 'credit-reason']) {
       $(id).addEventListener('input', () => { $('credit-error').hidden = true; });
+    }
+
+    $('pcode-form').addEventListener('submit', saveCode);
+    $('pcode-cancel').addEventListener('click', () => $('pcode-dialog').close());
+    for (const chip of document.querySelectorAll('#pcode-dialog .chip')) {
+      chip.addEventListener('click', () => {
+        $('pcode-channel').value = chip.dataset.channel;
+        $('pcode-channel').focus();
+      });
+    }
+    $('places-form').addEventListener('submit', savePlaces);
+    $('places-cancel').addEventListener('click', () => $('places-dialog').close());
+    for (const chip of document.querySelectorAll('#places-dialog .chip')) {
+      chip.addEventListener('click', () => { $('places-count').value = chip.dataset.places; });
+    }
+    for (const [form, error] of [['pcode-form', 'pcode-error'], ['places-form', 'places-error']]) {
+      $(form).addEventListener('input', () => { $(error).hidden = true; });
     }
 
     const signOut = async () => {

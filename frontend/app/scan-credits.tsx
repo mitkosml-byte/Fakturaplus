@@ -27,6 +27,7 @@ import { useAuth } from '../src/contexts/AuthContext';
 import { ScreenEnter, ScanCreditsRing } from '../src/components';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQueryClient } from '@tanstack/react-query';
+import { format } from 'date-fns/format';
 import { scanBalanceQueryKey } from '../src/queries/useScanBalance';
 import { COLORS, withAlpha } from '../src/theme/colors';
 import { formatAmount, formatMoney } from '../src/utils/money';
@@ -53,7 +54,7 @@ function openCheckout(url: string) {
 export default function ScanCreditsScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { t } = useTranslation();
+  const { t, dateLocale } = useTranslation();
   const { hasPermission, isLoading: authLoading } = useAuth();
   const canManageBilling = hasPermission('manage_billing');
   const canViewScanCredits = hasPermission('manage_invoices');
@@ -278,6 +279,13 @@ export default function ScanCreditsScreen() {
                 </Text>
               )}
               <Text style={styles.whatCostsText}>{t('scanCredits.whatCosts')}</Text>
+              {balance.pilot_until ? (
+                <Text style={styles.pilotText}>
+                  {t('scanCredits.pilotUntil')
+                    .replace('{count}', String(balance.free_quota))
+                    .replace('{date}', format(new Date(balance.pilot_until), 'd MMMM yyyy', { locale: dateLocale }))}
+                </Text>
+              ) : null}
             </View>
 
             {/* History card */}
@@ -487,6 +495,7 @@ const styles = StyleSheet.create({
   },
   depletionForecastTextUrgent: { color: COLORS.danger, fontWeight: '600' },
   whatCostsText: { fontSize: 12, color: COLORS.textMuted, marginTop: 12, lineHeight: 17 },
+  pilotText: { fontSize: 12, color: COLORS.primary, marginTop: 8, lineHeight: 17, fontWeight: '600' },
   txRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
   txDescription: { flex: 1, fontSize: 12, color: COLORS.textSubtle },
   txDelta: { fontSize: 12, fontWeight: '600' },

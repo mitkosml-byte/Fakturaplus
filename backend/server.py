@@ -2453,6 +2453,8 @@ class ScanBalanceOut(BaseModel):
     total_remaining: int
     auto_reload_enabled: bool
     auto_reload_package_id: Optional[str] = None
+    # Until when the company's credits are the pilot's (services/pilot).
+    pilot_until: Optional[datetime] = None
 
 class ScanTransactionOut(BaseModel):
     id: str
@@ -7297,6 +7299,11 @@ async def create_indexes():
         await db.scan_balances.create_index([("auto_reload_subscription_id", 1)], sparse=True)
         await db.scan_transactions.create_index([("scope_id", 1), ("created_at", -1)])
 
+        # The pilot: a company has one place at most; every code is its own.
+        await db.pilot_members.create_index([("company_id", 1)], unique=True)
+        await db.pilot_codes.create_index([("code", 1)], unique=True)
+        await db.operator_actions.create_index([("kind", 1), ("at", -1)])
+
         logger.info("Database indexes created successfully")
     except Exception as e:
         logger.error(f"Error creating indexes: {e}")
@@ -7692,6 +7699,10 @@ app.include_router(system_status_router.router)
 from routers import operator as operator_router
 app.include_router(operator_router.router)
 app.include_router(operator_router.panel_router)
+from routers import operator_pilot as operator_pilot_router
+app.include_router(operator_pilot_router.router)
+from routers import pilot as pilot_router
+app.include_router(pilot_router.router)
 from routers import financial_health as financial_health_router
 app.include_router(financial_health_router.router)
 from routers import stock_records as stock_records_router

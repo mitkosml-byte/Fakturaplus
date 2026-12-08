@@ -2523,6 +2523,24 @@ export interface ScanBalance {
   total_remaining: number;
   auto_reload_enabled: boolean;
   auto_reload_package_id?: string | null;
+  // Until when the company's credits are the pilot's.
+  pilot_until?: string | null;
+}
+
+// The closed pilot as the company sees it: until when it lasts, and for the
+// owner, from the sixth week, the question whether they will go on at the
+// founders' price.
+export type PilotAnswer = 'yes' | 'maybe' | 'no';
+
+export interface PilotStatus {
+  in_pilot: boolean;
+  until?: string;
+  days_left?: number;
+  credits?: number;
+  ask?: boolean;
+  answer?: PilotAnswer | null;
+  price_eur?: number;
+  months?: number;
 }
 
 // operator: set or given by the program's owner, with the reason.

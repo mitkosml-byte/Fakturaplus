@@ -21,7 +21,7 @@ DAY = date(2031, 3, 15)
 COMPANY_KEYS = {
     "id", "name", "created_at", "owner_name", "owner_email", "members", "last_activity",
     "documents_month", "documents_total", "credits_used_month", "ai_calls_month", "ai_cost_month_eur",
-    "credits_monthly", "credits_free", "credits_purchased",
+    "credits_monthly", "credits_free", "credits_purchased", "pilot",
 }
 
 

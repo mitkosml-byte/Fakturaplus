@@ -348,6 +348,13 @@ async def operator_companies(request: Request, operator: User = Depends(require_
             {"_id": 1, "free_remaining": 1, "purchased_balance": 1, "free_reset_at": 1, "monthly_free": 1},
         ).to_list(ALL)
     }
+    # The pilot: the channel a company came through, and until when.
+    pilots = {
+        member["company_id"]: member
+        for member in await server.db.pilot_members.find(
+            {"company_id": {"$in": ids}}, {"_id": 0, "company_id": 1, "channel": 1, "until": 1},
+        ).to_list(ALL)
+    }
 
     rows: List[Dict[str, Any]] = []
     for company in companies:
@@ -376,6 +383,10 @@ async def operator_companies(request: Request, operator: User = Depends(require_
             "credits_monthly": monthly,
             "credits_free": free,
             "credits_purchased": int(balance.get("purchased_balance") or 0),
+            "pilot": (
+                {"channel": pilots[company_id].get("channel") or "", "until": _utc(pilots[company_id].get("until"))}
+                if company_id in pilots else None
+            ),
         })
 
     never = datetime.min.replace(tzinfo=timezone.utc)

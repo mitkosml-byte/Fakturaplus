@@ -35,6 +35,7 @@ _eik_check_digit,
 import server
 from services.document_scan import straighten_image_blocks
 from services.scan_credit_service import CreditHold
+from services import pilot
 
 router = APIRouter(prefix="/api")
 
@@ -246,7 +247,8 @@ async def get_scan_credits(current_user: User = Depends(get_current_user)):
     # anyone who can't, no longer sees any of this screen either.
     require_permission(current_user, "manage_invoices")
     summary = await scan_credit_service.get_balance_summary(current_user.company_id, current_user.user_id)
-    return ScanBalanceOut(**summary)
+    in_pilot = await pilot.status_for(server.db, current_user.company_id, False)
+    return ScanBalanceOut(**summary, pilot_until=in_pilot.get("until"))
 
 @router.get("/scan-credits/forecast")
 async def get_scan_credits_forecast(current_user: User = Depends(get_current_user)):

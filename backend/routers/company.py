@@ -31,6 +31,7 @@ from server import (
     _team_channel_id,
 )
 import server
+from services import pilot
 
 router = APIRouter(prefix="/api")
 
@@ -211,6 +212,23 @@ async def accept_invitation(request: Request, current_user: User = Depends(get_c
     return await accept_invitation_code(current_user, body.get("code", ""))
 
 
+async def _join_pilot(current_user: User, code: str) -> dict:
+    """The user's company into the pilot with a code typed in after the
+    account was made."""
+    if current_user.role != "owner" or not current_user.company_id:
+        raise HTTPException(status_code=403, detail=pilot.OWNER_ONLY)
+    try:
+        record = await pilot.join_with_code(server.db, server.scan_credit_service, current_user.company_id, code)
+    except pilot.PilotRefused as refused:
+        raise HTTPException(status_code=400, detail=refused.message)
+    company = await server.db.companies.find_one({"id": current_user.company_id}, {"_id": 0})
+    return {
+        "message": f"Фирмата ви е в пилота до {pilot.local_date_text(record['until'])}: "
+                   f"{pilot.PILOT_CREDITS} AI кредита на месец.",
+        "company": company,
+    }
+
+
 async def accept_invitation_code(current_user: User, raw_code: str) -> dict:
     """Joins the company of an invitation - from the code typed in, or the
     one kept at registration until the email was confirmed. Only an account
@@ -221,6 +239,10 @@ async def accept_invitation_code(current_user: User, raw_code: str) -> dict:
 
     if not code:
         raise HTTPException(status_code=400, detail="Въведете код на поканата")
+    # A code for the pilot brings the company the user is in, by its owner -
+    # it goes to no one in particular, so it does not wait for the email.
+    if await pilot.is_pilot_code(server.db, code):
+        return await _join_pilot(current_user, code)
     if not current_user.email_verified:
         raise HTTPException(status_code=403, detail=EMAIL_NOT_VERIFIED_FOR_INVITATION)
 

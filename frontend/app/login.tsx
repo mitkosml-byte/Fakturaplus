@@ -3,7 +3,8 @@ import {
   View, Text, StyleSheet, ActivityIndicator, TouchableOpacity, Platform,
   ImageBackground, Image, TextInput, KeyboardAvoidingView, ScrollView
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { format } from 'date-fns/format';
 import { useAuth } from '../src/contexts/AuthContext';
 import { Ionicons } from '@expo/vector-icons';
 import { Alert } from '../src/utils/alert';
@@ -22,8 +23,10 @@ export default function LoginScreen() {
   const router = useRouter();
   const [isProcessing, setIsProcessing] = useState(false);
   const { language, setLanguage, loadLanguage } = useLanguageStore();
-  const { t } = useTranslation();
-  
+  const { t, dateLocale } = useTranslation();
+  // A code from a shared link (/login?code=...) opens the sign-up with it.
+  const params = useLocalSearchParams<{ code?: string }>();
+
   // Email/Password form state
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
@@ -37,6 +40,9 @@ export default function LoginScreen() {
   // се по покана").
   const [showInviteCode, setShowInviteCode] = useState(false);
   const [inviteCode, setInviteCode] = useState('');
+  // While the pilot is closed, a new account needs a code: said before
+  // anything is typed, with the code's field open.
+  const [inviteOnly, setInviteOnly] = useState(false);
   // The second step at login, for an account that turned it on: the
   // password was right and the login now waits for the code.
   const [challenge, setChallenge] = useState<LoginChallenge | null>(null);
@@ -45,7 +51,16 @@ export default function LoginScreen() {
 
   useEffect(() => {
     loadLanguage();
+    api.getSignUpMode().then((mode) => setInviteOnly(mode.invite_only)).catch(() => undefined);
   }, []);
+
+  useEffect(() => {
+    const fromLink = typeof params.code === 'string' ? params.code.toUpperCase().replace(/\s/g, '').slice(0, 8) : '';
+    if (!fromLink) return;
+    setAuthMode('register');
+    setShowInviteCode(true);
+    setInviteCode(fromLink);
+  }, [params.code]);
 
   const handleEmailAuth = async () => {
     if (!email.trim()) {
@@ -78,6 +93,11 @@ export default function LoginScreen() {
         } else if (result.user.invite_pending) {
           // A good invitation waits for the email's code (P1-7).
           Alert.alert(t('verifyEmail.title'), t('login.confirmEmailFirst').replace('{email}', result.user.email));
+        } else if (result.pilot_until) {
+          Alert.alert(
+            t('login.pilotWelcomeTitle'),
+            t('login.pilotWelcomeBody').replace('{date}', format(new Date(result.pilot_until), 'd MMMM yyyy', { locale: dateLocale })),
+          );
         }
         setUser(result.user);
       } else {
@@ -328,7 +348,11 @@ export default function LoginScreen() {
                   </TouchableOpacity>
                 )}
 
-                {authMode === 'register' && !showInviteCode && (
+                {authMode === 'register' && inviteOnly && (
+                  <Text style={styles.inviteOnlyHint}>{t('login.inviteOnlyHint')}</Text>
+                )}
+
+                {authMode === 'register' && !showInviteCode && !inviteOnly && (
                   <TouchableOpacity onPress={() => setShowInviteCode(true)} style={styles.inviteCodeToggle}>
                     <Ionicons name="key-outline" size={16} color={COLORS.primary} />
                     <Text style={styles.inviteCodeToggleText}>
@@ -337,12 +361,12 @@ export default function LoginScreen() {
                   </TouchableOpacity>
                 )}
 
-                {authMode === 'register' && showInviteCode && (
+                {authMode === 'register' && (showInviteCode || inviteOnly) && (
                   <View style={styles.inputContainer}>
                     <Ionicons name="key-outline" size={20} color={COLORS.textMuted} style={styles.inputIcon} />
                     <TextInput
                       style={styles.input}
-                      placeholder={t('login.inviteCodePlaceholder')}
+                      placeholder={inviteOnly ? t('login.inviteCodeRequiredPlaceholder') : t('login.inviteCodePlaceholder')}
                       placeholderTextColor={COLORS.textMuted}
                       value={inviteCode}
                       onChangeText={(v) => setInviteCode(v.toUpperCase())}
@@ -546,6 +570,12 @@ const styles = StyleSheet.create({
     color: COLORS.primary,
     fontSize: 13,
     fontWeight: '500',
+  },
+  inviteOnlyHint: {
+    color: COLORS.textSecondary,
+    fontSize: 13,
+    lineHeight: 19,
+    marginBottom: 10,
   },
   input: {
     flex: 1,

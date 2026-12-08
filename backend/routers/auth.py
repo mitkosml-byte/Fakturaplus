@@ -34,6 +34,7 @@ import html
 
 import server
 from routers.company import accept_invitation_code
+from services import pilot
 from services import two_factor as tf
 
 router = APIRouter(prefix="/api")
@@ -280,6 +281,19 @@ async def register_user(request: Request, user_data: UserRegister, response: Res
                 invitation = None
                 invite_error = "Тази покана е издадена за друг имейл адрес"
 
+    # Not a team's invitation: a code for the pilot, maybe. Whether it still
+    # has a use and a place left is settled when the company is made.
+    pilot_code = None
+    if user_data.invitation_code and invitation is None and await pilot.is_pilot_code(server.db, user_data.invitation_code):
+        pilot_code = user_data.invitation_code
+        invite_error = None
+
+    # While the pilot is closed, a new account needs a code: a team's
+    # invitation or the pilot's.
+    sign_up = await pilot.get_settings(server.db)
+    if sign_up["invite_only"] and invitation is None and pilot_code is None:
+        raise HTTPException(status_code=403, detail=invite_error or pilot.INVITE_ONLY)
+
     # A new account confirms its email with a code (whenever the program
     # sends email at all). Until then a good invitation only waits: the
     # account starts in its own new company, as with a code that did not
@@ -290,21 +304,39 @@ async def register_user(request: Request, user_data: UserRegister, response: Res
     if pending_invitation_code:
         invitation = None
 
+    pilot_place: Optional[Dict[str, Any]] = None
+    pilot_joined: Optional[Dict[str, Any]] = None
     if invitation:
         company_id = invitation["company_id"]
         role = invitation["role"]
         permissions = invitation.get("permissions") or resolve_permissions(role, None)
     else:
+        # A place in the pilot first, so a refusal leaves nothing behind.
+        if pilot_code:
+            try:
+                pilot_place = await pilot.take_place(server.db, pilot_code)
+            except pilot.PilotRefused as refused:
+                if sign_up["invite_only"]:
+                    raise HTTPException(status_code=403, detail=refused.message)
+                invite_error = refused.message
         # Auto-create company for new user
         company_name = user_data.name.split()[0] + " Company" if user_data.name else "My Company"
         new_company = Company(
             name=company_name,
             eik=f"AUTO{uuid.uuid4().hex[:9].upper()}"
         )
-        await server.db.companies.insert_one(new_company.model_dump())
+        try:
+            await server.db.companies.insert_one(new_company.model_dump())
+        except BaseException:
+            if pilot_place:
+                await pilot.give_place_back(server.db, pilot_place)
+            raise
         company_id = new_company.id
         role = "owner"
         permissions = resolve_permissions("owner", None)
+        if pilot_place:
+            pilot_joined = pilot.pilot_record(pilot_place)
+            await pilot.start(server.db, server.scan_credit_service, company_id, pilot_joined)
 
     new_user = {
         "user_id": user_id,
@@ -348,7 +380,16 @@ async def register_user(request: Request, user_data: UserRegister, response: Res
     return {
         "user": sanitize_user(user_doc), "session_token": session_token, "invite_error": invite_error,
         "email_code_sent": email_code_sent,
+        "pilot_until": pilot_joined["until"] if pilot_joined else None,
     }
+
+
+@router.get("/auth/sign-up")
+@limiter.limit("30/minute")
+async def sign_up_mode(request: Request):
+    """Whether a new account needs an invitation code - so the sign-up
+    form can say so before anything is typed."""
+    return {"invite_only": (await pilot.get_settings(server.db))["invite_only"]}
 
 
 class EmailCode(BaseModel):
