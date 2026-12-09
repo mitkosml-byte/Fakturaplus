@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import { cookieOnlySession } from '../utils/tokenStorage';
-import { BusinessLocation, ClientErrorReport, SystemStatus, LocationComparison, Deadline, DeadlineInput, PriceList, PriceListEntry, PriceEntryInput, PurchaseItem, SoldItem, PaymentReminders, ReminderStage, RecurringInvoice, RecurringInvoiceInput, BankStatementApply, BankStatementApplyResult, BankStatementPreview, PickedFile, BreakEven, ZReportResult, AccountantPack, BillingOverview, BusinessModules, CashFlow, LoginChallenge, LoginSession, TwoFactorMethod, TwoFactorSetup, TwoFactorStatus, Invoice, DailyRevenue, VatGroupAmount, NonInvoiceExpense, OCRResult, Summary, ChartDataPoint, User, NotificationSettings, Company, Invitation, Employee, EmployeeCreate, PayrollRates, PayrollRateValues, PayrollBreakdown, PayrollEntry, FixedAsset, FixedAssetCreate, AssetCategoriesResponse, AssetsSummary, CompanyMembership, ImportEntity, ImportPreviewResult, ImportCommitResult, CalendarEvent, CalendarEventInput, CalendarView, CollabMember, ConversationSummary, Message, OwnerAction, UserActionResult, PersonalExpense, PersonalWalletEntry, PersonalWalletSummary, PersonalWalletCategory, ClosedDateException, PublicHoliday, HolidayWorkEntry, LeaveEntry, LeaveEntryInput, LeaveBalance, GettingStarted, HomeData, DayCardData, ScanBalance, ScanTransaction, ScanPackage, Customer, Receivable, BillingDocument, BusinessChatResponse, BusinessChatHistoryTurn, ProactiveSignal, WorkShift, WorkShiftCreate, ShiftOccurrence, ScheduleSummary, ShiftAdjustmentCreate, SchedulePaymentCreate, SchedulePayment, BatchPayRequest, BatchPayResultItem, TeamMemberProfile, TeamNote, TeamNoteCreate, TeamNotesResponse, ScheduleLeaveEntry, ReorderPlan,
+import { BusinessLocation, ClientErrorReport, SystemStatus, LocationComparison, Deadline, DeadlineInput, PriceList, PriceListEntry, PriceEntryInput, PurchaseItem, SoldItem, PaymentReminders, ReminderStage, RecurringInvoice, RecurringInvoiceInput, BankStatementApply, BankStatementApplyResult, BankStatementPreview, PickedFile, BreakEven, ZReportResult, AccountantPack, BillingOverview, BusinessModules, CashFlow, LoginChallenge, LoginSession, TwoFactorMethod, TwoFactorSetup, TwoFactorStatus, Invoice, DailyRevenue, VatGroupAmount, NonInvoiceExpense, OCRResult, Summary, ChartDataPoint, User, NotificationSettings, Company, Invitation, Employee, EmployeeCreate, PayrollRates, PayrollRateValues, PayrollBreakdown, PayrollEntry, FixedAsset, FixedAssetCreate, AssetCategoriesResponse, AssetsSummary, CompanyMembership, ImportEntity, ImportPreviewResult, ImportCommitResult, CalendarEvent, CalendarEventInput, CalendarView, StockLine, Supplier, SupplierCard, SupplierInput, SupplierListItem, CollabMember, ConversationSummary, Message, OwnerAction, UserActionResult, PersonalExpense, PersonalWalletEntry, PersonalWalletSummary, PersonalWalletCategory, ClosedDateException, PublicHoliday, HolidayWorkEntry, LeaveEntry, LeaveEntryInput, LeaveBalance, GettingStarted, HomeData, DayCardData, ScanBalance, ScanTransaction, ScanPackage, Customer, Receivable, BillingDocument, BusinessChatResponse, BusinessChatHistoryTurn, ProactiveSignal, WorkShift, WorkShiftCreate, ShiftOccurrence, ScheduleSummary, ShiftAdjustmentCreate, SchedulePaymentCreate, SchedulePayment, BatchPayRequest, BatchPayResultItem, TeamMemberProfile, TeamNote, TeamNoteCreate, TeamNotesResponse, ScheduleLeaveEntry, ReorderPlan,
 WeekdayRevenueStat, WeakDaySuggestion, StaffingEfficiencyStat, StaffingRebalanceSuggestion, InvoiceItemUpdate, InvoiceItemCreate,
 PayrollImportPreviewResponse, PayrollImportCommitEntry, PayrollImportCommitResult, ItemPriceHint, ProactiveSignalAction, ItemOtherSize, RelatedItems, InvoiceDraftCheck, RoiAnalysisDetail, RoiAdviceResponse, LinkableInvoice, BillingDocumentType, RecurringOverview, RecurringExpense, RecurringExpenseInput, RecurringOccurrence, CustomerInput, CustomerCard, FinancialHealth, WriteOff, StockCount, PilotAnswer, PilotStatus, PlanStatus } from '../types';
 import { useLanguageStore } from '../i18n';
@@ -885,6 +885,11 @@ class ApiService {
     return this.fetch('/locations');
   }
 
+  // Where the viewer works, as their card in the team says - where their forms start.
+  async getMyLocation(): Promise<{ location_id: string | null }> {
+    return this.fetch('/locations/mine');
+  }
+
   async createLocation(body: { name: string; address?: string | null }): Promise<BusinessLocation> {
     return this.fetch('/locations', { method: 'POST', body: JSON.stringify(body) });
   }
@@ -1363,7 +1368,7 @@ class ApiService {
     return this.fetch('/write-offs');
   }
 
-  async createWriteOff(record: { date: string; item_name: string; quantity: number; unit: string; value: number; reason: string }): Promise<WriteOff> {
+  async createWriteOff(record: { date: string; item_name: string; quantity: number; unit: string; value: number; reason: string; unit_price?: number | null }): Promise<WriteOff> {
     return this.fetch('/write-offs', { method: 'POST', body: JSON.stringify(record) });
   }
 
@@ -1375,7 +1380,7 @@ class ApiService {
     return this.fetch('/stock-counts');
   }
 
-  async createStockCount(record: { date: string; value: number; note?: string | null }): Promise<StockCount> {
+  async createStockCount(record: { date: string; value: number; note?: string | null; lines?: StockLine[] }): Promise<StockCount> {
     return this.fetch('/stock-counts', { method: 'POST', body: JSON.stringify(record) });
   }
 
@@ -2028,6 +2033,19 @@ class ApiService {
   }
 
   // Team collaboration: calendar
+  // The suppliers of the business's invoices, each with a card (routers/suppliers.py).
+  async getSuppliers(search?: string): Promise<SupplierListItem[]> {
+    return this.fetch(`/suppliers${search ? `?search=${encodeURIComponent(search)}` : ''}`);
+  }
+
+  async getSupplierCard(id: string): Promise<SupplierCard> {
+    return this.fetch(`/suppliers/${id}/card`);
+  }
+
+  async updateSupplier(id: string, details: SupplierInput): Promise<Supplier> {
+    return this.fetch(`/suppliers/${id}`, { method: 'PUT', body: JSON.stringify(details) });
+  }
+
   // Everything dated between two days, for whoever looks (routers/calendar.py).
   async getCalendar(start: string, end: string, language?: string): Promise<CalendarView> {
     const params = new URLSearchParams({ start, end });

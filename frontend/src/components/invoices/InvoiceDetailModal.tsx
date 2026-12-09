@@ -375,10 +375,18 @@ export function InvoiceDetailModal({
                   </View>
                 </View>
               )}
-              <View style={styles.detailSection}>
+              <TouchableOpacity
+                style={styles.detailSection}
+                onPress={() => { onClose(); router.push({ pathname: '/suppliers', params: { name: invoice.supplier } }); }}
+                accessibilityRole="button"
+                accessibilityLabel={t('suppliers.openCard')}
+              >
                 <Text style={styles.detailSectionLabel}>{t('invoices.supplier')}</Text>
-                <Text style={styles.detailSectionValue}>{invoice.supplier}</Text>
-              </View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Text style={[styles.detailSectionValue, { color: COLORS.primaryLight }]}>{invoice.supplier}</Text>
+                  <Ionicons name="chevron-forward" size={14} color={COLORS.primaryLight} />
+                </View>
+              </TouchableOpacity>
               {invoice.supplier_eik && (
                 <View style={styles.detailSection}>
                   <Text style={styles.detailSectionLabel}>{t('scan.supplierEik')}</Text>

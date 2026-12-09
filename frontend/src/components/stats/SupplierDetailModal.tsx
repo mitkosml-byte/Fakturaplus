@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Modal } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { BarChart } from 'react-native-gifted-charts';
 import { format } from 'date-fns/format';
 import { parseISO } from 'date-fns/parseISO';
@@ -37,6 +38,7 @@ type Props = {
 };
 
 export function SupplierDetailModal({ supplier, detail, loading, reportScope, groupBy, onGroupBy, chartWidth, onClose }: Props) {
+  const router = useRouter();
   const { t, dateLocale } = useTranslation();
 
   // A supplier's purchases by day, week, month or year: every period is
@@ -68,7 +70,13 @@ export function SupplierDetailModal({ supplier, detail, loading, reportScope, gr
             <Ionicons name="close" size={24} color="white" />
           </TouchableOpacity>
           <Text style={styles.modalTitle} numberOfLines={1}>{supplier}</Text>
-          <View style={{ width: 40 }} />
+          <TouchableOpacity
+            style={styles.modalCloseButton}
+            onPress={() => { const name = supplier; onClose(); if (name) router.push({ pathname: '/suppliers', params: { name } }); }}
+            accessibilityLabel={t('suppliers.openCard')}
+          >
+            <Ionicons name="business-outline" size={22} color="white" />
+          </TouchableOpacity>
         </View>
 
         {loading && !detail ? (

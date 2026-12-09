@@ -15,10 +15,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { format } from 'date-fns/format';
 import { AmbientGlow } from '../src/components/AmbientGlow';
-import { AccessDenied, ChipTabs, ScreenEnter } from '../src/components';
+import { AccessDenied, ChipTabs, ScreenEnter, PurchasedItemPicker, itemTitle } from '../src/components';
 import DateTimePickerModal from '../src/components/AppDateTimePicker';
 import { api } from '../src/services/api';
-import type { StockCount, WriteOff } from '../src/types';
+import type { PurchaseItem, StockCount, StockLine, WriteOff } from '../src/types';
 import { useTranslation } from '../src/i18n';
 import { COLORS, withAlpha } from '../src/theme/colors';
 import { formatAmount, formatMoney, readAmount } from '../src/utils/money';
@@ -28,6 +28,8 @@ import { Toast } from '../src/utils/toast';
 const BACKGROUND_IMAGE = 'https://images.unsplash.com/photo-1571161535093-e7642c4bd0c8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjh8MHwxfHNlYXJjaHwzfHxjYWxtJTIwbmF0dXJlJTIwbGFuZHNjYXBlfGVufDB8fHxibHVlfDE3Njk3OTQ3ODF8MA&ixlib=rb-4.1.0&q=85';
 
 type Tab = 'writeOffs' | 'counts';
+// A count item by item: what was bought, how much of it is there.
+type CountLine = { item: PurchaseItem; quantity: string };
 
 // "2026-11-12" as "12.11.2026".
 const fullDay = (text: string) => text.split('-').reverse().join('.');
@@ -55,6 +57,14 @@ export default function StockRecordsScreen() {
   const [value, setValue] = useState('');
   const [reason, setReason] = useState('');
   const [note, setNote] = useState('');
+  // The item picked from what was bought: its last purchase price values the
+  // write-off, until the value is typed by hand.
+  const [picked, setPicked] = useState<PurchaseItem | null>(null);
+  const [valueTyped, setValueTyped] = useState(false);
+  // A count: one total, or item by item at their last purchase prices.
+  const [countByItems, setCountByItems] = useState(false);
+  const [countSearch, setCountSearch] = useState('');
+  const [countLines, setCountLines] = useState<CountLine[]>([]);
 
   const load = useCallback(async () => {
     try {
@@ -84,7 +94,33 @@ export default function StockRecordsScreen() {
     setValue('');
     setReason('');
     setNote('');
+    setPicked(null);
+    setValueTyped(false);
+    setCountLines([]);
+    setCountSearch('');
   };
+
+  // At the last purchase price: the quantity times it, until a value is typed.
+  const priced = (howMuch: string, item: PurchaseItem | null) => {
+    const amount = readAmount(howMuch);
+    if (!item || !(amount > 0) || valueTyped) return;
+    setValue(formatAmount(Math.round(amount * item.unit_price * 100) / 100, 2));
+  };
+
+  const pickItem = (bought: PurchaseItem) => {
+    setPicked(bought);
+    setItem(itemTitle(bought.item_name));
+    if (bought.unit) setUnit(bought.unit);
+    setValueTyped(false);
+    const amount = readAmount(quantity);
+    if (amount > 0) setValue(formatAmount(Math.round(amount * bought.unit_price * 100) / 100, 2));
+  };
+
+  const lineValue = (line: CountLine) => {
+    const amount = readAmount(line.quantity);
+    return amount > 0 ? Math.round(amount * line.item.unit_price * 100) / 100 : 0;
+  };
+  const countTotal = countLines.reduce((sum, line) => sum + lineValue(line), 0);
 
   const save = async () => {
     const date = format(day, 'yyyy-MM-dd');
@@ -97,7 +133,10 @@ export default function StockRecordsScreen() {
       }
       setSaving(true);
       try {
-        await api.createWriteOff({ date, item_name: item.trim(), quantity: howMuch, unit: unit.trim() || 'бр.', value: amount, reason: reason.trim() });
+        await api.createWriteOff({
+          date, item_name: item.trim(), quantity: howMuch, unit: unit.trim() || 'бр.', value: amount, reason: reason.trim(),
+          unit_price: picked ? picked.unit_price : null,
+        });
         clearForm();
         Toast.success(t('stock.saved'));
         await load();
@@ -108,13 +147,18 @@ export default function StockRecordsScreen() {
       }
       return;
     }
-    if (Number.isNaN(amount)) {
-      Alert.alert(t('common.error'), t('stock.fillCount'));
+    const lines: StockLine[] = countLines
+      .filter((line) => readAmount(line.quantity) > 0)
+      .map((line) => ({ item_name: line.item.item_name, quantity: readAmount(line.quantity), unit: line.item.unit, unit_price: line.item.unit_price }));
+    if (countByItems ? lines.length === 0 : Number.isNaN(amount)) {
+      Alert.alert(t('common.error'), countByItems ? t('stock.fillCountLines') : t('stock.fillCount'));
       return;
     }
     setSaving(true);
     try {
-      await api.createStockCount({ date, value: amount, note: note.trim() || null });
+      await api.createStockCount(countByItems
+        ? { date, value: countTotal, note: note.trim() || null, lines }
+        : { date, value: amount, note: note.trim() || null });
       clearForm();
       Toast.success(t('stock.saved'));
       await load();
@@ -192,14 +236,23 @@ export default function StockRecordsScreen() {
                 {tab === 'writeOffs' ? (
                   <>
                     {field(t('stock.item'), (
-                      <TextInput style={styles.input} value={item} onChangeText={setItem} placeholder={t('stock.item')}
-                        placeholderTextColor={COLORS.textMuted} accessibilityLabel={t('stock.item')} maxLength={120} />
+                      <PurchasedItemPicker
+                        inputStyle={styles.input}
+                        value={item}
+                        onChangeText={(text) => {
+                          setItem(text);
+                          if (picked && text !== itemTitle(picked.item_name)) setPicked(null);
+                        }}
+                        onPick={pickItem}
+                        placeholder={t('stock.itemSearch')}
+                        accessibilityLabel={t('stock.item')}
+                      />
                     ))}
                     <View style={styles.pair}>
                       <View style={{ flex: 1 }}>
                         {field(t('stock.quantity'), (
-                          <TextInput style={styles.input} value={quantity} onChangeText={setQuantity} keyboardType="decimal-pad"
-                            placeholder="0" placeholderTextColor={COLORS.textMuted} accessibilityLabel={t('stock.quantity')} />
+                          <TextInput style={styles.input} value={quantity} onChangeText={(text) => { setQuantity(text); priced(text, picked); }}
+                            keyboardType="decimal-pad" placeholder="0" placeholderTextColor={COLORS.textMuted} accessibilityLabel={t('stock.quantity')} />
                         ))}
                       </View>
                       <View style={{ width: 110 }}>
@@ -210,9 +263,18 @@ export default function StockRecordsScreen() {
                       </View>
                     </View>
                     {field(t('stock.value'), (
-                      <TextInput style={styles.input} value={value} onChangeText={setValue} keyboardType="decimal-pad"
-                        placeholder="0,00 €" placeholderTextColor={COLORS.textMuted} accessibilityLabel={t('stock.value')} />
+                      <TextInput style={styles.input} value={value} onChangeText={(text) => { setValue(text); setValueTyped(true); }}
+                        keyboardType="decimal-pad" placeholder="0,00 €" placeholderTextColor={COLORS.textMuted} accessibilityLabel={t('stock.value')} />
                     ))}
+                    {picked && (
+                      <Text style={styles.priceHint}>
+                        {t('stock.atLastPrice')
+                          .replace('{price}', formatMoney(picked.unit_price))
+                          .replace('{unit}', picked.unit || unit)
+                          .replace('{supplier}', picked.supplier || '—')
+                          .replace('{date}', picked.date ? fullDay(picked.date) : '—')}
+                      </Text>
+                    )}
                     {field(t('stock.reason'), (
                       <TextInput style={styles.input} value={reason} onChangeText={setReason} placeholder={t('stock.reasonHint')}
                         placeholderTextColor={COLORS.textMuted} accessibilityLabel={t('stock.reason')} maxLength={300} />
@@ -220,7 +282,66 @@ export default function StockRecordsScreen() {
                   </>
                 ) : (
                   <>
-                    {field(t('stock.stockValue'), (
+                    <View style={styles.modeRow}>
+                      {[false, true].map((byItems) => (
+                        <TouchableOpacity
+                          key={String(byItems)}
+                          style={[styles.modeChip, countByItems === byItems && styles.modeChipActive]}
+                          onPress={() => setCountByItems(byItems)}
+                          accessibilityRole="button"
+                        >
+                          <Text style={[styles.modeChipText, countByItems === byItems && styles.modeChipTextActive]}>
+                            {t(byItems ? 'stock.countByItems' : 'stock.countTotal')}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                    {countByItems ? (
+                      <>
+                        <Text style={styles.hint}>{t('stock.countByItemsHint')}</Text>
+                        <PurchasedItemPicker
+                          inputStyle={styles.input}
+                          value={countSearch}
+                          onChangeText={setCountSearch}
+                          onPick={(bought) => {
+                            setCountSearch('');
+                            setCountLines((lines) => lines.some((line) => line.item.item_name === bought.item_name && line.item.unit === bought.unit)
+                              ? lines : [...lines, { item: bought, quantity: '' }]);
+                          }}
+                          placeholder={t('stock.addCountItem')}
+                          accessibilityLabel={t('stock.addCountItem')}
+                        />
+                        {countLines.map((line, index) => (
+                          <View key={`${line.item.item_name}|${line.item.unit || ''}`} style={styles.countLine}>
+                            <View style={{ flex: 1, minWidth: 0 }}>
+                              <Text style={styles.countName} numberOfLines={1}>{itemTitle(line.item.item_name)}</Text>
+                              <Text style={styles.countMeta}>
+                                {formatMoney(line.item.unit_price)}{line.item.unit ? ` / ${line.item.unit}` : ''} · {formatMoney(lineValue(line))}
+                              </Text>
+                            </View>
+                            <TextInput
+                              style={[styles.input, styles.countQuantity]}
+                              value={line.quantity}
+                              onChangeText={(text) => setCountLines((lines) => lines.map((other, at) => (at === index ? { ...other, quantity: text } : other)))}
+                              keyboardType="decimal-pad"
+                              placeholder={line.item.unit || '0'}
+                              placeholderTextColor={COLORS.textMuted}
+                              accessibilityLabel={`${t('stock.quantity')}: ${itemTitle(line.item.item_name)}`}
+                            />
+                            <TouchableOpacity
+                              onPress={() => setCountLines((lines) => lines.filter((_, at) => at !== index))}
+                              accessibilityLabel={t('common.delete')}
+                              style={styles.delete}
+                            >
+                              <Ionicons name="close" size={18} color={COLORS.textMuted} />
+                            </TouchableOpacity>
+                          </View>
+                        ))}
+                        {countLines.length > 0 && (
+                          <Text style={styles.countTotal}>{t('stock.countTotalIs').replace('{amount}', formatMoney(countTotal))}</Text>
+                        )}
+                      </>
+                    ) : field(t('stock.stockValue'), (
                       <TextInput style={styles.input} value={value} onChangeText={setValue} keyboardType="decimal-pad"
                         placeholder="0,00 €" placeholderTextColor={COLORS.textMuted} accessibilityLabel={t('stock.stockValue')} />
                     ))}
@@ -264,6 +385,9 @@ export default function StockRecordsScreen() {
                   <View key={row.id} style={styles.row}>
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={styles.rowTitle}>{fullDay(row.date)}</Text>
+                      {!!row.lines?.length && (
+                        <Text style={styles.rowSub}>{t('stock.countedItems').replace('{count}', String(row.lines.length))}</Text>
+                      )}
                       {!!row.note && <Text style={styles.rowSub} numberOfLines={2}>{row.note}</Text>}
                     </View>
                     <Text style={styles.rowAmount}>{formatMoney(row.value)}</Text>
@@ -336,6 +460,17 @@ const styles = StyleSheet.create({
   },
   inputText: { color: 'white', fontSize: 15 },
   pair: { flexDirection: 'row', gap: 10 },
+  priceHint: { color: COLORS.textSecondary, fontSize: 12, lineHeight: 17, marginTop: -4 },
+  modeRow: { flexDirection: 'row', gap: 8 },
+  modeChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: COLORS.background },
+  modeChipActive: { backgroundColor: COLORS.primary },
+  modeChipText: { color: COLORS.textSecondary, fontSize: 13, fontWeight: '600' },
+  modeChipTextActive: { color: 'white' },
+  countLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  countName: { color: 'white', fontSize: 14, fontWeight: '600' },
+  countMeta: { color: COLORS.textSecondary, fontSize: 12, marginTop: 2 },
+  countQuantity: { width: 90, textAlign: 'right' },
+  countTotal: { color: 'white', fontSize: 15, fontWeight: '700', textAlign: 'right' },
   primaryButton: { backgroundColor: COLORS.primary, borderRadius: 12, padding: 13, alignItems: 'center', marginTop: 4 },
   primaryButtonText: { color: 'white', fontSize: 15, fontWeight: '600' },
   empty: { color: COLORS.textMuted, fontSize: 13, textAlign: 'center', marginTop: 8 },

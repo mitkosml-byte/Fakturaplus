@@ -7809,6 +7809,8 @@ from routers import stock_records as stock_records_router
 app.include_router(stock_records_router.router)
 from routers import calendar as calendar_router
 app.include_router(calendar_router.router)
+from routers import suppliers as suppliers_router
+app.include_router(suppliers_router.router)
 
 _cors_origins_env = os.environ.get("CORS_ORIGINS", "")
 if _cors_origins_env:

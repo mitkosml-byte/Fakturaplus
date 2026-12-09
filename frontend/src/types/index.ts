@@ -1664,6 +1664,17 @@ export interface WriteOff {
   unit: string;
   value: number;
   reason: string;
+  // The purchase price per unit it was valued at, when picked from what was bought.
+  unit_price?: number | null;
+}
+
+// An item of what was bought, counted, at its last purchase price.
+export interface StockLine {
+  item_name: string;
+  quantity: number;
+  unit: string | null;
+  unit_price: number;
+  value?: number;
 }
 
 export interface StockCount {
@@ -1672,6 +1683,8 @@ export interface StockCount {
   date: string;
   value: number;
   note: string | null;
+  // Counted item by item - the value is what they come to.
+  lines?: StockLine[] | null;
 }
 
 // A 30-day period's card income at the bank against the till's card part.
@@ -2461,6 +2474,40 @@ export interface CalendarView {
   today: string;
   items: CalendarItem[];
   can: { events: boolean; deadlines: boolean };
+}
+
+// A supplier of the business's invoices, with its card (backend routers/suppliers.py).
+export interface SupplierInput {
+  eik?: string | null;
+  vat_number?: string | null;
+  address?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  iban?: string | null;
+  notes?: string | null;
+}
+
+export interface Supplier extends SupplierInput {
+  id: string;
+  name: string;
+}
+
+export interface SupplierListItem extends Supplier {
+  total: number;
+  invoice_count: number;
+  last_date: string | null;
+  unpaid: number;
+  overdue: number;
+}
+
+export interface SupplierCard {
+  supplier: Supplier;
+  totals: { total: number; invoice_count: number; first_date: string | null; last_date: string | null; unpaid: number; overdue: number };
+  open_invoices: { id: string; invoice_number: string | null; date: string; due_date: string | null; left: number; overdue: boolean }[];
+  recent_invoices: { id: string; invoice_number: string | null; date: string; total_amount: number; document_type: string; is_paid: boolean }[];
+  items: { item_name: string; unit: string | null; unit_price: number; date: string | null; change_percent: number | null }[];
+  delivery_weekdays: number[]; // 0 Monday ... 6 Sunday
+  recurring: { id: string; description: string; amount: number; day_of_month: number; interval_months: number }[];
 }
 
 export interface CalendarEventInput {

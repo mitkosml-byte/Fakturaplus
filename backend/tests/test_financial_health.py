@@ -438,6 +438,39 @@ def test_write_offs_and_stock_counts_are_kept(client):
     assert client.get("/api/write-offs", headers=owner).json() == []
 
 
+def test_write_offs_and_counts_pick_what_was_bought(client):
+    company_id, _, owner = _company()
+    bought = client.post("/api/invoices", headers=owner, json={
+        "supplier": "Мелница Пробна ООД", "invoice_number": "SK-1", "date": _ago(5), "payment_method": "cash",
+        "amount_without_vat": 60, "vat_amount": 12, "total_amount": 72,
+        "items": [{"name": "Брашно тип 500", "quantity": 25, "unit": "кг", "unit_price": 1.6},
+                  {"name": "Захар", "quantity": 10, "unit": "кг", "unit_price": 2.0}],
+    })
+    assert bought.status_code == 200, bought.text
+    # What was bought, each with its last purchase price - to pick from.
+    [flour] = client.get("/api/price-list/purchase-items?q=брашно", headers=owner).json()
+    assert (flour["item_name"], flour["unit"], flour["unit_price"]) == ("брашно тип 500", "кг", 1.6)
+
+    # A write-off valued at it - the price it was valued at is kept.
+    off = client.post("/api/write-offs", headers=owner, json={
+        "date": _ago(1), "item_name": flour["item_name"], "quantity": 3, "unit": "кг", "value": 4.8,
+        "reason": "Навлажняло", "unit_price": flour["unit_price"],
+    }).json()
+    assert (off["value"], off["unit_price"]) == (4.8, 1.6)
+
+    # A count item by item: its value is what the items come to.
+    counted = client.post("/api/stock-counts", headers=owner, json={
+        "date": _ago(0), "value": 0, "lines": [
+            {"item_name": "брашно тип 500", "quantity": 12.5, "unit": "кг", "unit_price": 1.6},
+            {"item_name": "захар", "quantity": 4, "unit": "кг", "unit_price": 2.0},
+        ],
+    })
+    assert counted.status_code == 200, counted.text
+    assert counted.json()["value"] == 28.0
+    [kept] = client.get("/api/stock-counts", headers=owner).json()
+    assert [(line["item_name"], line["value"]) for line in kept["lines"]] == [("брашно тип 500", 20.0), ("захар", 8.0)]
+
+
 def _written_off(company_id, owner_id, value_of):
     """A write-off in each of the last three 30-day periods of `value_of(period)` €."""
     now = datetime.now(timezone.utc)

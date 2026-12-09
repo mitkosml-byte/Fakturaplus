@@ -5,8 +5,11 @@ at the purchase prices. Kept by whoever handles the purchases; read by
 Финансово здраве, which compares the write-offs with the purchases and
 the stock with what is bought, each against the business's own normal.
 
-The value is the owner's (at the price the goods were bought for); the
-program does not price a protocol or a count by itself."""
+The value is the owner's (at the price the goods were bought for). Both
+pick the goods from what the business bought (GET /price-list/purchase-
+items): a write-off is valued at the item's last purchase price, which the
+owner can change, and a count can go item by item, each at its last
+purchase price - the count's value is then their sum."""
 from fastapi import APIRouter
 from server import *
 import server
@@ -25,6 +28,16 @@ class WriteOffCreate(BaseModel):
     # At the price the goods were bought for, without VAT.
     value: float = Field(ge=0, le=10_000_000)
     reason: str = Field(min_length=1, max_length=300)
+    # The purchase price per unit it was valued at, when picked from what was bought.
+    unit_price: Optional[float] = Field(default=None, ge=0, le=10_000_000)
+
+
+class StockLine(BaseModel):
+    # An item of what was bought, as many of it as were counted, at its price.
+    item_name: str = Field(min_length=1, max_length=120)
+    quantity: float = Field(gt=0, le=1_000_000)
+    unit: Optional[str] = Field(default=None, max_length=20)
+    unit_price: float = Field(ge=0, le=10_000_000)
 
 
 class StockCountCreate(BaseModel):
@@ -32,6 +45,8 @@ class StockCountCreate(BaseModel):
     # All the stock at the prices it was bought for, without VAT.
     value: float = Field(ge=0, le=100_000_000)
     note: Optional[str] = Field(default=None, max_length=300)
+    # Counted item by item - the value is then what they come to.
+    lines: Optional[List[StockLine]] = Field(default=None, max_length=500)
 
 
 def _require(user: User) -> None:
@@ -73,7 +88,9 @@ async def create_write_off(payload: WriteOffCreate, current_user: User = Depends
     doc = {
         "id": str(uuid.uuid4()), "company_id": company_id, "user_id": current_user.user_id, "date": day.isoformat(),
         "item_name": payload.item_name.strip(), "quantity": round(payload.quantity, 3), "unit": payload.unit.strip(),
-        "value": round(payload.value, 2), "reason": payload.reason.strip(), "created_at": datetime.now(timezone.utc),
+        "value": round(payload.value, 2), "reason": payload.reason.strip(),
+        "unit_price": round(payload.unit_price, 4) if payload.unit_price is not None else None,
+        "created_at": datetime.now(timezone.utc),
     }
     await server.db.write_offs.insert_one(dict(doc))
     await audit_service.log_action(
@@ -112,15 +129,22 @@ async def create_stock_count(payload: StockCountCreate, current_user: User = Dep
     _require(current_user)
     company_id, _ = await get_company_scope(current_user)
     day = _past_day(payload.date)
+    lines: List[Dict[str, Any]] = [
+        {"item_name": line.item_name.strip(), "quantity": round(line.quantity, 3), "unit": (line.unit or "").strip() or None,
+         "unit_price": round(line.unit_price, 4), "value": round(line.quantity * line.unit_price, 2)}
+        for line in payload.lines or []
+    ]
     doc = {
         "id": str(uuid.uuid4()), "company_id": company_id, "user_id": current_user.user_id, "date": day.isoformat(),
-        "value": round(payload.value, 2), "note": (payload.note or "").strip() or None,
+        "value": round(sum(float(line["value"]) for line in lines), 2) if lines else round(payload.value, 2),
+        "note": (payload.note or "").strip() or None, "lines": lines or None,
         "created_at": datetime.now(timezone.utc),
     }
     await server.db.stock_counts.insert_one(dict(doc))
     await audit_service.log_action(
         user_id=current_user.user_id, user_name=current_user.name, action="create", entity_type="stock_count",
-        entity_id=doc["id"], company_id=company_id, details={"date": doc["date"], "value": doc["value"]},
+        entity_id=doc["id"], company_id=company_id,
+        details={"date": doc["date"], "value": doc["value"], "items": len(lines)},
     )
     doc.pop("created_at")
     doc.pop("company_id")

@@ -258,3 +258,17 @@ def test_n11_locations_come_along_in_a_backup(client, on_today, no_rate_limit): 
     again = client.post("/api/backup/restore", headers=owner, json=backup).json()
     assert again["restored"]["total"] == 0
     assert len(client.get("/api/locations", headers=owner).json()) == 1
+
+
+def test_a_persons_card_says_where_their_forms_start(client, on_today):
+    company_id, _, owner = _company()
+    cashier_id, cashier = _user(company_id, "staff", ["add_revenue"], "Касиер Примеров")
+    shop = _location(client, owner, "Магазин Център")
+    # No place on the card yet: the forms keep their own choice.
+    assert client.get("/api/locations/mine", headers=cashier).json() == {"location_id": None}
+    [card] = [p for p in client.get("/api/employees", headers=owner).json() if p["key"] == cashier_id]
+    assert client.put(f"/api/employees/{card['id']}", headers=owner, json={"location_id": shop["id"]}).status_code == 200
+    assert client.get("/api/locations/mine", headers=cashier).json() == {"location_id": shop["id"]}
+    # A closed location is no place to start from.
+    client.put(f"/api/locations/{shop['id']}", headers=owner, json={"is_active": False})
+    assert client.get("/api/locations/mine", headers=cashier).json() == {"location_id": None}

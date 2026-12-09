@@ -13,6 +13,8 @@ from fastapi import APIRouter
 from server import *
 import server
 
+from services import people
+
 router = APIRouter(prefix="/api")
 
 
@@ -64,6 +66,21 @@ async def list_locations(current_user: User = Depends(get_current_user)):
         {key: location.get(key) for key in ("id", "name", "address")} | {"is_active": location.get("is_active", True)}
         for location in await company_locations(company_id)
     ]
+
+
+@router.get("/locations/mine")
+async def my_location(current_user: User = Depends(get_current_user)):
+    """Where the viewer works, as their card in the team says (services/
+    people) - the location their forms start with, instead of being picked
+    again on every one of them."""
+    company_id, _ = await get_company_scope(current_user)
+    person = await people.person_for_key(server.db, company_id, current_user.user_id, active_only=True) if company_id else None
+    location_id = (person or {}).get("location_id")
+    if location_id and not any(
+        location["id"] == location_id and location.get("is_active", True) for location in await company_locations(company_id)
+    ):
+        location_id = None
+    return {"location_id": location_id}
 
 
 @router.post("/locations")

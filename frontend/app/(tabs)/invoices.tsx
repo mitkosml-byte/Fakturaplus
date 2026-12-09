@@ -87,6 +87,8 @@ export default function InvoicesScreen() {
   const { hasPermission } = useAuth();
   // A bank statement records payments on supplier invoices and customer debts.
   const canReadStatement = hasPermission('manage_invoices') || hasPermission('add_revenue');
+  // Each supplier's card: what was bought from it, left to pay, its prices.
+  const canSeeSuppliers = hasPermission('manage_invoices') || hasPermission('view_statistics');
   const usesBilling = useModules().uses('billing');
   const router = useRouter();
   const params = useLocalSearchParams<{ paymentFilter?: string; invoiceId?: string }>();
@@ -713,13 +715,19 @@ export default function InvoicesScreen() {
               category - they're all documents/money with the outside
               world, the same subject matter as the invoice list right
               below, so a visible link belongs here instead. */}
-          {((usesBilling && (hasPermission('add_revenue') || hasPermission('issue_invoices'))) || hasPermission('view_statistics') || canReadStatement) && (
+          {((usesBilling && (hasPermission('add_revenue') || hasPermission('issue_invoices'))) || hasPermission('view_statistics') || canReadStatement || canSeeSuppliers) && (
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
               style={styles.quickLinksRow}
               contentContainerStyle={styles.quickLinksContent}
             >
+              {canSeeSuppliers && (
+                <TouchableOpacity style={styles.quickLinkChip} onPress={() => router.push('/suppliers')}>
+                  <Ionicons name="business-outline" size={15} color={COLORS.warning} />
+                  <Text style={styles.quickLinkChipText}>{t('suppliers.title')}</Text>
+                </TouchableOpacity>
+              )}
               {usesBilling && hasPermission('add_revenue') && (
                 <TouchableOpacity style={styles.quickLinkChip} onPress={() => router.push('/receivables')}>
                   <Ionicons name="cash-outline" size={15} color={COLORS.success} />
