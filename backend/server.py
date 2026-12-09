@@ -7310,6 +7310,13 @@ async def create_indexes():
         await db.pilot_members.create_index([("company_id", 1)], unique=True)
         await db.pilot_codes.create_index([("code", 1)], unique=True)
         await db.operator_actions.create_index([("kind", 1), ("at", -1)])
+        await db.billing_events.create_index([("stripe_id", 1), ("kind", 1)], unique=True)
+        # One line in the history for each payment, however often its
+        # message comes (credit_purchase writes it by the payment).
+        await db.scan_transactions.create_index(
+            [("payment_reference", 1)], unique=True,
+            partialFilterExpression={"payment_reference": {"$type": "string"}},
+        )
 
         logger.info("Database indexes created successfully")
     except Exception as e:

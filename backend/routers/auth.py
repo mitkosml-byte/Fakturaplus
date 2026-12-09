@@ -39,6 +39,10 @@ from services import two_factor as tf
 
 router = APIRouter(prefix="/api")
 
+AUTO_RELOAD_NOT_STOPPED_ON_DELETE = (
+    "Не успяхме да спрем автоматичното презареждане в Stripe, затова акаунтът не е изтрит. Опитайте отново след малко."
+)
+
 # A login waiting for its second step: good for 10 minutes, 5 tries.
 LOGIN_CHALLENGE_MINUTES = 10
 LOGIN_CHALLENGE_TRIES = 5
@@ -759,6 +763,25 @@ async def delete_account(
                 "Добавете друг собственик или прехвърлете правата, преди да изтриете акаунта си."
             ).format(", ".join(blocking_company_names)),
         )
+
+    # A monthly auto-reload must not go on charging the card of someone who
+    # is gone: stopped in Stripe for each company left with no owner, and
+    # the account stays until it is.
+    if server.BILLING_ENABLED:
+        for company_id in owned_company_ids:
+            if await server.db.users.count_documents({
+                "company_id": company_id, "role": "owner", "user_id": {"$ne": current_user.user_id},
+            }):
+                continue
+            subscription_id = await server.scan_credit_service.get_auto_reload_subscription_id(company_id, current_user.user_id)
+            if not subscription_id:
+                continue
+            try:
+                stripe.Subscription.cancel(subscription_id)
+            except stripe.error.StripeError as error:
+                logger.error(f"Stripe subscription cancel on account deletion failed: {error}")
+                raise HTTPException(status_code=502, detail=AUTO_RELOAD_NOT_STOPPED_ON_DELETE)
+            await server.scan_credit_service.set_auto_reload(company_id, current_user.user_id, enabled=False)
 
     # Logged under the still-active company (if any) before the user doc
     # disappears - the one place GET /audit-logs lets the remaining team see

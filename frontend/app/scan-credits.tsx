@@ -11,7 +11,6 @@ import {
   ImageBackground,
   Linking,
   Platform,
-  Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -43,6 +42,11 @@ const PACKAGE_NAME_KEYS: Record<string, string> = {
 
 const LAST_FREE_REMAINING_KEY = 'scan_credits_last_free_remaining';
 
+// The server's own limits: under ten, the card's fee would take most of
+// the payment.
+const CUSTOM_MIN = 10;
+const CUSTOM_MAX = 1000;
+
 function openCheckout(url: string) {
   if (Platform.OS === 'web') {
     window.location.href = url;
@@ -72,9 +76,11 @@ export default function ScanCreditsScreen() {
   const [depletionForecast, setDepletionForecast] = useState<Awaited<ReturnType<typeof api.getScanCreditsForecast>> | null>(null);
 
   const [customQuantity, setCustomQuantity] = useState(50);
+  // What the field shows while it is typed in: "1" on the way to "15" is
+  // not yet a number to buy, and is not jumped to ten under the finger.
+  const [customText, setCustomText] = useState('50');
   const [customBuying, setCustomBuying] = useState(false);
 
-  const [autoReloadPickerVisible, setAutoReloadPickerVisible] = useState(false);
   const [autoReloadBusy, setAutoReloadBusy] = useState(false);
 
   const loadData = useCallback(async () => {
@@ -140,7 +146,19 @@ export default function ScanCreditsScreen() {
     else if (quantity <= medium.total_scans) rate = medium.price_eur / medium.total_scans;
     else if (quantity <= large.total_scans) rate = large.price_eur / large.total_scans;
     else rate = business.price_eur / business.total_scans;
-    return Math.round(quantity * rate * 100) / 100;
+    // As on the server: never less than the biggest package it holds, so a
+    // larger amount never costs less than a smaller one.
+    const floor = Math.max(0, ...packages.filter(p => p.total_scans <= quantity).map(p => p.price_eur));
+    return Math.round(Math.max(quantity * rate, floor) * 100) / 100;
+  };
+
+  const typedQuantity = parseInt(customText, 10);
+  const customTypedValid = typedQuantity >= CUSTOM_MIN && typedQuantity <= CUSTOM_MAX;
+
+  const settleCustomText = () => {
+    const clamped = isNaN(typedQuantity) ? CUSTOM_MIN : Math.min(CUSTOM_MAX, Math.max(CUSTOM_MIN, typedQuantity));
+    setCustomQuantity(clamped);
+    setCustomText(String(clamped));
   };
 
   const handleBuyPackage = async (pkg: ScanPackage) => {
@@ -164,19 +182,6 @@ export default function ScanCreditsScreen() {
       Alert.alert(t('common.error'), error.message);
     } finally {
       setCustomBuying(false);
-    }
-  };
-
-  const handleEnableAutoReload = async (pkg: ScanPackage) => {
-    setAutoReloadPickerVisible(false);
-    setAutoReloadBusy(true);
-    try {
-      const result = await api.setScanAutoReload(true, pkg.id);
-      if (result.checkout_url) openCheckout(result.checkout_url);
-    } catch (error: any) {
-      Alert.alert(t('common.error'), error.message);
-    } finally {
-      setAutoReloadBusy(false);
     }
   };
 
@@ -363,11 +368,11 @@ export default function ScanCreditsScreen() {
                 <Text style={styles.emptyHint}>{t('scanCredits.customAmountHint')}</Text>
                 <SimpleSlider
                   style={{ width: '100%', marginTop: 14 }}
-                  minimumValue={1}
-                  maximumValue={1000}
+                  minimumValue={CUSTOM_MIN}
+                  maximumValue={CUSTOM_MAX}
                   step={1}
                   value={customQuantity}
-                  onValueChange={setCustomQuantity}
+                  onValueChange={(v) => { setCustomQuantity(v); setCustomText(String(v)); }}
                   minimumTrackTintColor={COLORS.primary}
                   maximumTrackTintColor={COLORS.border}
                   thumbTintColor={COLORS.primary}
@@ -377,21 +382,31 @@ export default function ScanCreditsScreen() {
                   <TextInput
                     style={styles.customInput}
                     keyboardType="number-pad"
-                    value={String(customQuantity)}
+                    value={customText}
+                    maxLength={4}
                     onChangeText={(v) => {
-                      const n = parseInt(v, 10);
-                      if (!isNaN(n)) setCustomQuantity(Math.min(1000, Math.max(1, n)));
-                      else if (v === '') setCustomQuantity(1);
+                      const digits = v.replace(/[^0-9]/g, '');
+                      setCustomText(digits);
+                      const n = parseInt(digits, 10);
+                      if (n >= CUSTOM_MIN && n <= CUSTOM_MAX) setCustomQuantity(n);
                     }}
+                    onBlur={settleCustomText}
                   />
                   <View style={{ flex: 1, alignItems: 'flex-end' }}>
-                    <Text style={styles.packagePrice}>{formatMoney(customPriceEur(customQuantity))}</Text>
-                    <Text style={styles.packagePerScan}>
-                      {t('scanCredits.perScan').replace('{price}', formatAmount((customPriceEur(customQuantity) / customQuantity)))}
-                    </Text>
+                    {/* No price for a number that cannot be bought. */}
+                    <Text style={styles.packagePrice}>{customTypedValid ? formatMoney(customPriceEur(customQuantity)) : '—'}</Text>
+                    {customTypedValid && (
+                      <Text style={styles.packagePerScan}>
+                        {t('scanCredits.perScan').replace('{price}', formatAmount((customPriceEur(customQuantity) / customQuantity)))}
+                      </Text>
+                    )}
                   </View>
                 </View>
-                <TouchableOpacity style={styles.buyWideButton} onPress={handleBuyCustom} disabled={customBuying}>
+                <TouchableOpacity
+                  style={[styles.buyWideButton, !customTypedValid && { opacity: 0.5 }]}
+                  onPress={handleBuyCustom}
+                  disabled={customBuying || !customTypedValid}
+                >
                   {customBuying ? <ActivityIndicator size="small" color="white" /> : (
                     <Text style={styles.buyButtonText}>{t('scanCredits.buyThisAmount')}</Text>
                   )}
@@ -399,61 +414,33 @@ export default function ScanCreditsScreen() {
               </View>
             )}
 
-            {/* Auto-reload - same owner-only gate. */}
-            {canManageBilling && (
+            {/* Auto-reload - same owner-only gate. New ones are closed (a
+                monthly payment's first month could be lost, and the
+                plans are paid ahead with no renewal); one that runs
+                already is shown only so it can still be stopped. */}
+            {canManageBilling && balance.auto_reload_enabled && (
               <View style={styles.card}>
                 <View style={styles.cardHeaderRow}>
                   <Text style={styles.cardTitle}>{t('scanCredits.autoReload')}</Text>
                   {autoReloadBusy && <ActivityIndicator size="small" color={COLORS.primary} />}
                 </View>
-                {balance.auto_reload_enabled && autoReloadPackage ? (
-                  <>
-                    <Text style={styles.emptyHint}>
-                      {t('scanCredits.autoReloadActiveWith')
-                        .replace('{name}', packageName(autoReloadPackage))
-                        .replace('{count}', String(autoReloadPackage.total_scans))}
-                    </Text>
-                    <TouchableOpacity style={styles.stopAutoReloadButton} onPress={handleStopAutoReload} disabled={autoReloadBusy}>
-                      <Text style={styles.stopAutoReloadText}>{t('scanCredits.stopAutoReload')}</Text>
-                    </TouchableOpacity>
-                  </>
-                ) : (
-                  <>
-                    <Text style={styles.emptyHint}>{t('scanCredits.autoReloadHint')}</Text>
-                    <TouchableOpacity
-                      style={styles.secondaryButton}
-                      onPress={() => setAutoReloadPickerVisible(true)}
-                      disabled={autoReloadBusy}
-                    >
-                      <Ionicons name="repeat" size={14} color={COLORS.textSecondary} />
-                      <Text style={styles.secondaryButtonText}>{t('scanCredits.chooseAutoReloadPackage')}</Text>
-                    </TouchableOpacity>
-                  </>
+                {autoReloadPackage && (
+                  <Text style={styles.emptyHint}>
+                    {t('scanCredits.autoReloadActiveWith')
+                      .replace('{name}', packageName(autoReloadPackage))
+                      .replace('{count}', String(autoReloadPackage.total_scans))}
+                  </Text>
                 )}
+                <Text style={styles.emptyHint}>{t('scanCredits.autoReloadClosed')}</Text>
+                <TouchableOpacity style={styles.stopAutoReloadButton} onPress={handleStopAutoReload} disabled={autoReloadBusy}>
+                  <Text style={styles.stopAutoReloadText}>{t('scanCredits.stopAutoReload')}</Text>
+                </TouchableOpacity>
               </View>
             )}
           </ScrollView>
         </SafeAreaView>
       </View>
 
-      <Modal visible={autoReloadPickerVisible} animationType="fade" transparent onRequestClose={() => setAutoReloadPickerVisible(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <Text style={styles.cardTitle}>{t('scanCredits.chooseAutoReloadPackage')}</Text>
-            <View style={{ gap: 8, marginTop: 14 }}>
-              {packages.map((pkg) => (
-                <TouchableOpacity key={pkg.id} style={styles.modalPackageRow} onPress={() => handleEnableAutoReload(pkg)}>
-                  <Text style={styles.modalPackageText}>{packageLine(pkg)}</Text>
-                  <Text style={styles.packagePrice}>{formatMoney(pkg.price_eur)}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-            <TouchableOpacity style={styles.closeModalButton} onPress={() => setAutoReloadPickerVisible(false)}>
-              <Text style={styles.closeModalText}>{t('scanCredits.close')}</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
     </ImageBackground>
     </ScreenEnter>
   );
@@ -535,13 +522,4 @@ const styles = StyleSheet.create({
   },
   stopAutoReloadButton: { marginTop: 14, padding: 10, borderRadius: 10, alignItems: 'center' },
   stopAutoReloadText: { color: COLORS.textMuted, fontSize: 13, fontWeight: '600' },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', padding: 24 },
-  modalContent: { width: '100%', backgroundColor: COLORS.surface, borderRadius: 20, padding: 22 },
-  modalPackageRow: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    padding: 12, borderRadius: 10, backgroundColor: COLORS.background, borderWidth: 1, borderColor: COLORS.border,
-  },
-  modalPackageText: { flex: 1, fontSize: 13, color: 'white', marginRight: 10 },
-  closeModalButton: { marginTop: 16, padding: 10, alignItems: 'center' },
-  closeModalText: { color: COLORS.textMuted, fontSize: 13, fontWeight: '600' },
 });

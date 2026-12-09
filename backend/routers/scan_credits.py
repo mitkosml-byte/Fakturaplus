@@ -39,6 +39,12 @@ from services import pilot
 
 router = APIRouter(prefix="/api")
 
+# Monthly auto-reload is closed to new sign-ups until it is rebuilt (see
+# set_scan_auto_reload); a stop of one already running always works.
+AUTO_RELOAD_OPEN = False
+AUTO_RELOAD_PAUSED = "Автоматичното презареждане е временно спряно. Купете пакет, когато ви трябват кредити."
+AUTO_RELOAD_NOT_STOPPED = "Не успяхме да спрем презареждането в Stripe. Опитайте отново след малко."
+
 @router.post("/ocr/scan", response_model=OCRResult)
 @limiter.limit("20/minute")
 async def scan_invoice(request: Request, image_base64: Optional[str] = None, current_user: User = Depends(get_current_user)):
@@ -391,7 +397,10 @@ async def set_scan_auto_reload(request: Request, payload: AutoReloadRequest, cur
             try:
                 stripe.Subscription.cancel(subscription_id)
             except stripe.error.StripeError as e:
+                # Said as it is: a stop Stripe did not take must not show
+                # as stopped while the card goes on being charged.
                 logger.error(f"Stripe subscription cancel error: {e}")
+                raise HTTPException(status_code=502, detail=AUTO_RELOAD_NOT_STOPPED)
         await scan_credit_service.set_auto_reload(current_user.company_id, current_user.user_id, enabled=False)
         await audit_service.log_action(
             user_id=current_user.user_id, user_name=current_user.name,
@@ -399,7 +408,13 @@ async def set_scan_auto_reload(request: Request, payload: AutoReloadRequest, cur
         )
         return {"auto_reload_enabled": False}
 
+    # A new monthly subscription waits until it is rebuilt (the payments'
+    # cold analysis): its first month could go unrecorded, a newer Stripe
+    # could leave every month unrecorded, and two windows could start two.
+    # Packages bought once are the way until then; a stop always works.
     _require_billing_enabled()
+    if not AUTO_RELOAD_OPEN:
+        raise HTTPException(status_code=410, detail=AUTO_RELOAD_PAUSED)
     pkg = scan_credit_service_module.SCAN_PACKAGES.get(payload.package_id or "")
     if not pkg:
         raise HTTPException(status_code=400, detail="Непознат пакет")
@@ -457,13 +472,60 @@ async def stripe_webhook(request: Request):
         logger.error("Stripe webhook: invalid payload or signature")
         raise HTTPException(status_code=400, detail="Invalid signature")
 
-    # Idempotency - Stripe redelivers events on any non-2xx response or
-    # timeout, so the exact same event id can arrive more than once. This
-    # must be checked before any balance mutation, not after.
-    first_time = await scan_credit_service.mark_webhook_event_processed(event["id"])
-    if not first_time:
+    # Stripe redelivers an event on any non-2xx answer or timeout. One that
+    # was handled to the end is skipped; it is marked only once handled, so
+    # a server stopped halfway lets the next delivery finish the job - and
+    # what is done again is safe to repeat (credit_purchase takes each
+    # payment once).
+    if await scan_credit_service.webhook_event_seen(event["id"]):
         return {"status": "already_processed"}
+    await _handle_stripe_event(event)
+    await scan_credit_service.mark_webhook_event_processed(event["id"])
+    return {"status": "ok"}
 
+
+def _invoice_subscription(invoice: Dict[str, Any]) -> Optional[str]:
+    """The subscription an invoice is for: Stripe's newer versions keep it
+    under parent.subscription_details, the older ones at the top."""
+    details = (invoice.get("parent") or {}).get("subscription_details") or {}
+    return invoice.get("subscription") or details.get("subscription")
+
+
+async def _record_billing_event(kind: str, stripe_object: Dict[str, Any]) -> None:
+    """A refund or a disputed payment, kept for the owner of the program
+    to settle by hand (credits taken back from the panel) - at this scale
+    better seen than undone by itself. Stripe's charge (refund) or dispute
+    names the payment; the purchase it was for names the company.
+
+    A payment refunded in parts comes again with the total refunded so
+    far: the line follows that total and is to be settled again."""
+    payment_intent = stripe_object.get("payment_intent")
+    amount_eur = round((stripe_object.get("amount_refunded") or stripe_object.get("amount") or 0) / 100, 2)
+    bought = await server.db.scan_transactions.find_one(
+        {"payment_intent": payment_intent, "type": "purchase"}, {"_id": 0},
+    ) if payment_intent else None
+    line = {"stripe_id": stripe_object.get("id"), "kind": kind}
+    await server.db.billing_events.update_one(
+        line,
+        {"$setOnInsert": {
+            "id": str(uuid.uuid4()), "kind": kind, "stripe_id": stripe_object.get("id"),
+            "payment_intent": payment_intent, "at": datetime.now(timezone.utc),
+            "amount_eur": amount_eur,
+            "company_id": (bought or {}).get("company_id"),
+            "description": (bought or {}).get("description"),
+            "delta": (bought or {}).get("delta"),
+            "settled": False,
+        }},
+        upsert=True,
+    )
+    await server.db.billing_events.update_one(
+        {**line, "amount_eur": {"$lt": amount_eur}},
+        {"$set": {"amount_eur": amount_eur, "settled": False, "at": datetime.now(timezone.utc)}},
+    )
+
+
+async def _handle_stripe_event(event: Dict[str, Any]) -> None:
+    """What a verified Stripe event does - all of it safe to do twice."""
     event_type = event["type"]
     data = event["data"]["object"]
 
@@ -485,6 +547,7 @@ async def stripe_webhook(request: Request):
             await scan_credit_service.credit_purchase(
                 company_id, user_id, user_name, scans=scans, description=label,
                 price_eur=price_eur, payment_reference=data.get("id"),
+                payment_intent=data.get("payment_intent"),
             )
         elif purchase_type == "auto_reload_setup" and user_id:
             # The Checkout Session itself only sets up the subscription;
@@ -504,7 +567,7 @@ async def stripe_webhook(request: Request):
             )
 
     elif event_type == "invoice.payment_succeeded":
-        subscription_id = data.get("subscription")
+        subscription_id = _invoice_subscription(data)
         if subscription_id:
             balance_doc = await server.db.scan_balances.find_one({"auto_reload_subscription_id": subscription_id})
             if balance_doc and balance_doc.get("auto_reload_enabled"):
@@ -524,6 +587,7 @@ async def stripe_webhook(request: Request):
                         scans=total_scans,
                         description=f"Автоматично презареждане — {pkg['name']}",
                         price_eur=pkg["price_eur"], payment_reference=data.get("id"),
+                        payment_intent=data.get("payment_intent"),
                     )
 
     elif event_type == "customer.subscription.deleted":
@@ -535,4 +599,15 @@ async def stripe_webhook(request: Request):
                 {"$set": {"auto_reload_enabled": False, "auto_reload_package_id": None, "auto_reload_subscription_id": None}},
             )
 
-    return {"status": "ok"}
+    elif event_type == "charge.refunded":
+        await _record_billing_event("refund", data)
+
+    elif event_type == "charge.dispute.created":
+        await _record_billing_event("dispute", data)
+
+    elif event_type == "charge.dispute.closed":
+        # Its end on its line: won, lost or closed with a warning.
+        await _record_billing_event("dispute", data)
+        await server.db.billing_events.update_one(
+            {"stripe_id": data.get("id"), "kind": "dispute"}, {"$set": {"outcome": data.get("status")}},
+        )

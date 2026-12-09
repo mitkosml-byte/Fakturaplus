@@ -38,7 +38,10 @@ SCAN_PACKAGES: Dict[str, Dict[str, Any]] = {
 SCAN_PACKAGE_ORDER = ["small", "medium", "large", "business"]
 
 FREE_SCANS_PER_MONTH = 10
-CUSTOM_MIN_SCANS = 1
+# From the smallest package up: a single credit (0.25 EUR) is below what
+# Stripe takes at all, and two or three would leave most of the price to
+# the card's fee.
+CUSTOM_MIN_SCANS = 10
 CUSTOM_MAX_SCANS = 1000
 
 # One credit is one AI action a person starts - each is named so in the
@@ -72,7 +75,12 @@ def custom_price_eur(quantity: int) -> float:
     """Stepped pricing matching the package brackets - the whole purchase
     is priced at the per-scan rate of whichever bracket its quantity falls
     into (a flat lookup, not a marginal/progressive calculation), so it
-    reads the same way as "this is basically the next package up"."""
+    reads the same way as "this is basically the next package up".
+
+    Never less than the biggest package it holds: at a bracket's step the
+    rate falls, and 51 credits came to 10.20 EUR where the 50-credit package
+    costs 11.00 - more for less made the packages pointless. Now a larger
+    amount never costs less than a smaller one."""
     if quantity <= SCAN_PACKAGES["small"]["paid_scans"]:
         rate = SCAN_PACKAGES["small"]["price_eur"] / SCAN_PACKAGES["small"]["paid_scans"]
     elif quantity <= package_total_scans("medium"):
@@ -81,7 +89,11 @@ def custom_price_eur(quantity: int) -> float:
         rate = SCAN_PACKAGES["large"]["price_eur"] / package_total_scans("large")
     else:
         rate = SCAN_PACKAGES["business"]["price_eur"] / package_total_scans("business")
-    return round(quantity * rate, 2)
+    floor = max(
+        (pkg["price_eur"] for pkg_id, pkg in SCAN_PACKAGES.items() if package_total_scans(pkg_id) <= quantity),
+        default=0.0,
+    )
+    return round(max(quantity * rate, floor), 2)
 
 
 def monthly_free(balance: Dict[str, Any]) -> int:
@@ -320,23 +332,46 @@ class ScanCreditService:
         self, company_id: Optional[str], user_id: str, user_name: str,
         scans: int, description: str,
         price_eur: Optional[float] = None, payment_reference: Optional[str] = None,
-    ) -> None:
+        payment_intent: Optional[str] = None,
+    ) -> bool:
         """Adds purchased credits. ONLY ever called from a verified Stripe
         webhook handler - never from a plain client-authenticated endpoint,
         so a tampered request can't mint credits for itself. Purchased
-        credits never expire."""
+        credits never expire.
+
+        One payment is credited once and only once, however often its
+        message comes and wherever the server stopped before: the balance
+        keeps the payments it holds and takes a new one in the same atomic
+        step as the credits; the line in the history is written by the
+        payment too, so a second try writes it if the first did not.
+        Returns whether the credits were added now."""
         await self.get_or_create_balance(company_id, user_id)
         scope = self.scope_id(company_id, user_id)
         # A purchase changes the picture the depletion alert was sent
         # about - let it fire again if the new balance still earns it.
-        await self.db.scan_balances.update_one(
-            {"_id": scope}, {"$inc": {"purchased_balance": scans}, "$set": {"depletion_alert_sent_at": None}}
+        guard: Dict[str, Any] = {"_id": scope}
+        change: Dict[str, Any] = {"$inc": {"purchased_balance": scans}, "$set": {"depletion_alert_sent_at": None}}
+        if payment_reference:
+            guard["applied_payments"] = {"$ne": payment_reference}
+            change["$push"] = {"applied_payments": payment_reference}
+        added = (await self.db.scan_balances.update_one(guard, change)).matched_count > 0
+        if not payment_reference:
+            await self._log_transaction(
+                scope=scope, company_id=company_id, user_id=user_id, user_name=user_name,
+                type_="purchase", delta=scans, description=description, price_eur=price_eur,
+            )
+            return added
+        await self.db.scan_transactions.update_one(
+            {"payment_reference": payment_reference, "type": "purchase"},
+            {"$setOnInsert": {
+                "id": str(uuid.uuid4()), "scope_id": scope, "company_id": company_id, "user_id": user_id,
+                "user_name": user_name, "type": "purchase", "delta": scans, "description": description,
+                "price_eur": price_eur, "payment_reference": payment_reference,
+                "payment_intent": payment_intent, "action": None, "created_at": datetime.now(timezone.utc),
+            }},
+            upsert=True,
         )
-        await self._log_transaction(
-            scope=scope, company_id=company_id, user_id=user_id, user_name=user_name,
-            type_="purchase", delta=scans, description=description,
-            price_eur=price_eur, payment_reference=payment_reference,
-        )
+        return added
 
     async def set_auto_reload(
         self, company_id: Optional[str], user_id: str, enabled: bool,
@@ -464,13 +499,15 @@ class ScanCreditService:
         })
         return transaction_id
 
+    async def webhook_event_seen(self, event_id: str) -> bool:
+        """Whether this Stripe event was already handled to the end."""
+        return bool(await self.db.webhook_events.find_one({"_id": event_id}, {"_id": 1}))
+
     async def mark_webhook_event_processed(self, event_id: str) -> bool:
-        """Returns True the first time this Stripe event id is seen, False
-        on every retry/replay of the same event. insert_one on an
-        _id-keyed collection is atomic, so this stays race-safe even if
-        Stripe redelivers the same event to two overlapping requests -
-        exactly the idempotency guard a webhook handler needs to avoid
-        double-crediting a purchase."""
+        """Marks a Stripe event as handled - only once it has been, so a
+        server stopped halfway lets Stripe's next try do it again (what it
+        does is safe to repeat: see credit_purchase). Returns True the first
+        time; False if two deliveries of the same event got here together."""
         try:
             await self.db.webhook_events.insert_one({
                 "_id": event_id,

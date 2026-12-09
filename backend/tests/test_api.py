@@ -1132,12 +1132,14 @@ def test_scan_credits(client):
     company_id = me["company_id"]
 
     async def _run():
-        # Stepped custom pricing matches the package brackets exactly.
-        assert server.scan_credit_service_module.custom_price_eur(10) == 2.50
-        assert server.scan_credit_service_module.custom_price_eur(11) == round(11 * (11.00 / 50), 2)
-        assert server.scan_credit_service_module.custom_price_eur(50) == round(50 * (11.00 / 50), 2)
-        assert server.scan_credit_service_module.custom_price_eur(51) == round(51 * (30.00 / 150), 2)
-        assert server.scan_credit_service_module.custom_price_eur(1000) == round(1000 * (72.00 / 400), 2)
+        # Stepped custom pricing matches the package brackets, and never
+        # costs less than the biggest package the amount holds.
+        price = server.scan_credit_service_module.custom_price_eur
+        assert price(10) == 2.50
+        assert price(11) == 2.50  # 11 x 0.22 would be 2.42, under the 10-credit package
+        assert price(50) == round(50 * (11.00 / 50), 2)
+        assert price(51) == 11.00  # 51 x 0.20 would be 10.20, under the 50-credit package
+        assert price(1000) == round(1000 * (72.00 / 400), 2)
 
         # Spend down the free quota one at a time; the 11th spend with
         # nothing purchased must fail closed, never go negative.

@@ -2312,8 +2312,8 @@ export const translations: Translations = {
     en: 'Custom amount',
   },
   'scanCredits.customAmountHint': {
-    bg: 'До 1000 кредита, цена на стъпки като пакетите',
-    en: 'Up to 1000 credits, priced in brackets like the packages',
+    bg: 'От 10 до 1000 кредита, цена на стъпки като пакетите',
+    en: 'From 10 to 1000 credits, priced in steps like the packages',
   },
   'scanCredits.quantityLabel': {
     bg: 'Брой:',
@@ -2327,9 +2327,9 @@ export const translations: Translations = {
     bg: 'Автоматично презареждане',
     en: 'Auto-reload',
   },
-  'scanCredits.autoReloadHint': {
-    bg: 'Избираш пакет, който се купува автоматично всеки месец в деня на абонамента ти. Спираш по всяко време с един клик — без въпроси.',
-    en: 'Pick a package that is purchased automatically every month, on the day you subscribed. Stop any time with one click — no questions asked.',
+  'scanCredits.autoReloadClosed': {
+    bg: 'Новите месечни презареждания са временно спрени. Ако спреш това, засега няма да можеш да го пуснеш отново — купуваш пакет, когато ти трябват кредити.',
+    en: 'New monthly auto-reloads are paused for now. If you stop this one, you cannot turn it back on for the time being — buy a package whenever you need credits.',
   },
   'scanCredits.autoReloadActiveWith': {
     bg: 'Активно: {name} ({count} кредита/месец)',
@@ -2338,10 +2338,6 @@ export const translations: Translations = {
   'scanCredits.stopAutoReload': {
     bg: 'Спри автоматичното презареждане',
     en: 'Stop auto-reload',
-  },
-  'scanCredits.chooseAutoReloadPackage': {
-    bg: 'Избери пакет за автоматично презареждане',
-    en: 'Choose a package for auto-reload',
   },
   'scanCredits.noScansLeft': {
     bg: 'Нямаш оставащи AI кредити',
@@ -2354,10 +2350,6 @@ export const translations: Translations = {
   'scanCredits.goToPackages': {
     bg: 'Към AI кредитите',
     en: 'Go to AI credits',
-  },
-  'scanCredits.close': {
-    bg: 'Затвори',
-    en: 'Close',
   },
   'scanCredits.loadError': {
     bg: 'Грешка при зареждане на баланса',
