@@ -411,7 +411,19 @@ export default function WorkScheduleScreen() {
   const handleGridCellLongPress = (userId: string, dateKey: string, dayOccs: ShiftOccurrence[], leave?: ScheduleLeaveEntry) => {
     if (dayOccs.length > 0 || leave) return;
     if (!employeeIdByUserId[userId]) {
-      Alert.alert(t('schedule.noLinkedEmployeeTitle'), t('schedule.noLinkedEmployeeHint'));
+      // Leave belongs to a payroll card: who can make one is taken straight
+      // there, with this person's name and account already filled in.
+      const member = directory.find((d) => d.user_id === userId);
+      Alert.alert(
+        t('schedule.noLinkedEmployeeTitle'),
+        t(canPay ? 'schedule.noLinkedEmployeeHint' : 'schedule.noLinkedEmployeeAsk'),
+        canPay
+          ? [
+              { text: t('common.cancel'), style: 'cancel' },
+              { text: t('schedule.linkToPayroll'), onPress: () => router.push({ pathname: '/payroll', params: { link: userId, name: member?.name || '' } }) },
+            ]
+          : undefined,
+      );
       return;
     }
     setLeaveFormUserId(userId);
@@ -749,6 +761,12 @@ export default function WorkScheduleScreen() {
                     <View style={styles.emptyContainer}>
                       <Ionicons name="people-outline" size={64} color={COLORS.border} />
                       <Text style={styles.emptyText}>{t('schedule.gridEmptyTeam')}</Text>
+                      {hasPermission('manage_users') && (
+                        <TouchableOpacity style={styles.emptyAddButton} onPress={() => router.push('/users-management?invite=1')} accessibilityRole="button">
+                          <Ionicons name="person-add" size={16} color="white" />
+                          <Text style={styles.emptyAddText}>{t('team.inviteColleague')}</Text>
+                        </TouchableOpacity>
+                      )}
                     </View>
                   ) : (
                     <>
@@ -1287,7 +1305,12 @@ const styles = StyleSheet.create({
   title: { fontSize: 18, fontWeight: 'bold', color: 'white' },
   content: { flex: 1, padding: 16 },
   emptyContainer: { alignItems: 'center', paddingVertical: 60 },
-  emptyText: { fontSize: 16, color: COLORS.textMuted, marginTop: 16 },
+  emptyText: { fontSize: 16, color: COLORS.textMuted, marginTop: 16, textAlign: 'center', paddingHorizontal: 24 },
+  emptyAddButton: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16,
+    backgroundColor: COLORS.primary, borderRadius: 12, paddingHorizontal: 18, paddingVertical: 11,
+  },
+  emptyAddText: { color: 'white', fontSize: 14, fontWeight: '700' },
   leaveExcludedNote: {
     fontSize: 12,
     color: COLORS.textMuted,

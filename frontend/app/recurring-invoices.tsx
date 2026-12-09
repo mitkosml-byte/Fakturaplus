@@ -255,7 +255,14 @@ export default function RecurringInvoicesScreen() {
             {loading ? (
               <ActivityIndicator size="large" color={COLORS.primary} style={{ marginTop: 40 }} />
             ) : templates.length === 0 ? (
-              <Text style={styles.empty}>{t('recurringInvoices.empty')}</Text>
+              <View>
+                <Text style={styles.empty}>{t('recurringInvoices.empty')}</Text>
+                {/* Made from an issued invoice: straight to them. */}
+                <TouchableOpacity style={styles.emptyButton} onPress={() => router.push('/billing-documents')} accessibilityRole="button">
+                  <Ionicons name="document-text-outline" size={16} color="white" />
+                  <Text style={styles.emptyButtonText}>{t('recurringInvoices.toInvoices')}</Text>
+                </TouchableOpacity>
+              </View>
             ) : (
               templates.map((template) => (
                 <TouchableOpacity key={template.id} style={styles.card} onPress={() => openEdit(template)} activeOpacity={0.85}>
@@ -432,6 +439,11 @@ const styles = StyleSheet.create({
   content: { flex: 1, padding: 16 },
   intro: { fontSize: 13, color: COLORS.textSecondary, lineHeight: 19, marginBottom: 12 },
   empty: { color: COLORS.textSecondary, textAlign: 'center', marginTop: 24, lineHeight: 20 },
+  emptyButton: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, alignSelf: 'center', marginTop: 16,
+    backgroundColor: COLORS.primary, borderRadius: 12, paddingHorizontal: 18, paddingVertical: 11,
+  },
+  emptyButtonText: { color: 'white', fontSize: 14, fontWeight: '700' },
   card: { backgroundColor: COLORS.surface, borderRadius: 14, padding: 14, marginBottom: 10 },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   customer: { flex: 1, color: 'white', fontSize: 15, fontWeight: '600' },

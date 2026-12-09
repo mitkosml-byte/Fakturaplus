@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Alert } from '../src/utils/alert';
 import { Toast } from '../src/utils/toast';
 import { Haptics } from '../src/utils/haptics';
@@ -49,8 +49,10 @@ export default function UsersManagementScreen() {
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [ownerActions, setOwnerActions] = useState<OwnerAction[]>([]);
 
-  // Invitation modal
-  const [showInviteModal, setShowInviteModal] = useState(false);
+  // Invitation modal - open on arrival from a "+ invite a colleague"
+  // elsewhere (?invite=1: the schedule or messages with no one to pick).
+  const params = useLocalSearchParams<{ invite?: string }>();
+  const [showInviteModal, setShowInviteModal] = useState(params.invite === '1');
   const [inviteEmail, setInviteEmail] = useState('');
   const [invitePhone, setInvitePhone] = useState('');
   const [inviteRole, setInviteRole] = useState<PickableRole>('staff');
@@ -1017,18 +1019,18 @@ const styles = StyleSheet.create({
     color: COLORS.textMuted,
     marginVertical: 8,
   },
+  // Two by two: four roles in one row left "Счетоводител" no room on a
+  // phone and its label ran past the chip's border.
   roleSelector: {
     flexDirection: 'row',
-    gap: 12,
+    flexWrap: 'wrap',
+    gap: 10,
   },
   roleOption: {
-    flex: 1,
-    // Flex items default to min-width: auto on web, which refuses to
-    // shrink a chip below its text's natural (unwrapped) width - the
-    // longest role label ("Счетоводител") then overflowed past its
-    // border in a 4-column row instead of wrapping to a second line.
-    minWidth: 0,
-    padding: 16,
+    flexBasis: '46%',
+    flexGrow: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
     borderRadius: 12,
     backgroundColor: COLORS.background,
     alignItems: 'center',

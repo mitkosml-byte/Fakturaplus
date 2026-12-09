@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { Alert } from '../src/utils/alert';
 import { api } from '../src/services/api';
@@ -44,6 +44,11 @@ export default function PayrollScreen() {
   const { t, dateLocale } = useTranslation();
   const { hasPermission } = useAuth();
   const router = useRouter();
+  // From another screen: ?new=1 opens a new employee's form; ?link=<user>
+  // with &name= gives that team member a payroll card (theirs, if one with
+  // their name is not linked yet).
+  const params = useLocalSearchParams<{ new?: string; link?: string; name?: string }>();
+  const openedFromLink = useRef(false);
 
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [entries, setEntries] = useState<PayrollEntry[]>([]);
@@ -150,6 +155,27 @@ export default function PayrollScreen() {
     });
     setEmployeeModalVisible(true);
   };
+
+  useEffect(() => {
+    if (loading || openedFromLink.current || !hasPermission('manage_payroll')) return;
+    if (params.link) {
+      openedFromLink.current = true;
+      const wanted = (params.name || '').trim().toLowerCase();
+      const unlinked = employees.filter((e) => !e.linked_user_id && wanted && e.name.trim().toLowerCase() === wanted);
+      if (unlinked.length === 1) {
+        openEditEmployee(unlinked[0]);
+        setEmployeeForm((form) => ({ ...form, linked_user_id: params.link as string }));
+      } else {
+        setEditingEmployee(null);
+        setEmployeeForm({ ...emptyEmployeeForm(), name: params.name || '', linked_user_id: params.link });
+        setEmployeeModalVisible(true);
+      }
+    } else if (params.new) {
+      openedFromLink.current = true;
+      openNewEmployee();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, params.link, params.new]);
 
   const saveEmployee = async () => {
     if (!employeeForm.name.trim() || !employeeForm.base_salary) {
@@ -448,6 +474,10 @@ export default function PayrollScreen() {
               <Ionicons name="people-outline" size={56} color={COLORS.border} />
               <Text style={styles.emptyText}>{t('payroll.noEmployees')}</Text>
               <Text style={styles.emptyHint}>{t('payroll.noEmployeesHint')}</Text>
+              <TouchableOpacity style={styles.emptyAddButton} onPress={openNewEmployee} accessibilityRole="button">
+                <Ionicons name="person-add" size={16} color="white" />
+                <Text style={styles.emptyAddText}>{t('payroll.newEmployee')}</Text>
+              </TouchableOpacity>
             </View>
           ) : (
             employees.map((emp) => {
@@ -893,6 +923,11 @@ const styles = StyleSheet.create({
   emptyContainer: { alignItems: 'center', paddingVertical: 50 },
   emptyText: { fontSize: 16, color: COLORS.textMuted, marginTop: 14 },
   emptyHint: { fontSize: 13, color: COLORS.borderLight, marginTop: 6, textAlign: 'center', paddingHorizontal: 24 },
+  emptyAddButton: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16,
+    backgroundColor: COLORS.primary, borderRadius: 12, paddingHorizontal: 18, paddingVertical: 11,
+  },
+  emptyAddText: { color: 'white', fontSize: 14, fontWeight: '700' },
   employeeCard: { backgroundColor: COLORS.surface, borderRadius: 14, padding: 14, marginBottom: 12 },
   employeeCardMain: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10 },
   employeeAvatar: {

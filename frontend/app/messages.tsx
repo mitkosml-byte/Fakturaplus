@@ -186,7 +186,22 @@ export default function MessagesScreen() {
                         <Text style={styles.memberName}>{item.name}</Text>
                       </TouchableOpacity>
                     )}
-                    ListEmptyComponent={<Text style={styles.emptyText}>{t('messages.noMembers')}</Text>}
+                    ListEmptyComponent={
+                      <View>
+                        <Text style={styles.emptyText}>{t('messages.noMembers')}</Text>
+                        {/* No one to write to yet: who can invite is taken there. */}
+                        {hasPermission('manage_users') && (
+                          <TouchableOpacity
+                            style={styles.inviteButton}
+                            accessibilityRole="button"
+                            onPress={() => { setPickerVisible(false); router.push('/users-management?invite=1'); }}
+                          >
+                            <Ionicons name="person-add" size={16} color="white" />
+                            <Text style={styles.inviteButtonText}>{t('team.inviteColleague')}</Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    }
                   />
                 )}
                 <TouchableOpacity style={styles.cancelButton} onPress={() => setPickerVisible(false)}>
@@ -238,6 +253,11 @@ const styles = StyleSheet.create({
   pushBannerText: { flex: 1, fontSize: 13, color: COLORS.primaryLight, fontWeight: '500' },
   emptyContainer: { alignItems: 'center', paddingVertical: 60 },
   emptyText: { fontSize: 16, color: COLORS.textMuted, marginTop: 16 },
+  inviteButton: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 14,
+    backgroundColor: COLORS.primary, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 11,
+  },
+  inviteButtonText: { color: 'white', fontSize: 14, fontWeight: '700' },
   conversationRow: {
     flexDirection: 'row',
     alignItems: 'center',

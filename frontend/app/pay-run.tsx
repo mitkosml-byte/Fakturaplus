@@ -41,6 +41,9 @@ export default function PayRunScreen() {
   const [loading, setLoading] = useState(true);
   const [pendingEmployees, setPendingEmployees] = useState<Employee[]>([]);
   const [pendingMembers, setPendingMembers] = useState<PendingMember[]>([]);
+  // Whether there is anyone to pay at all this month - with no one, "everyone
+  // is paid" would not be true, and the way on is to add an employee.
+  const [anyoneToPay, setAnyoneToPay] = useState(true);
   const [selectedEmployeeIds, setSelectedEmployeeIds] = useState<Set<string>>(new Set());
   const [selectedMemberIds, setSelectedMemberIds] = useState<Set<string>>(new Set());
   const [processing, setProcessing] = useState(false);
@@ -88,6 +91,7 @@ export default function PayRunScreen() {
           };
         });
       setPendingMembers(members);
+      setAnyoneToPay(employees.length > 0 || Object.values(totalsByUser).some((totals) => totals.pay > 0));
 
       // Selections from a previous period aren't meaningful once the
       // underlying pending list changes.
@@ -243,10 +247,24 @@ export default function PayRunScreen() {
               )}
 
               {pendingEmployees.length === 0 && pendingMembers.length === 0 ? (
-                <View style={styles.emptyContainer}>
-                  <Ionicons name="checkmark-done-circle-outline" size={64} color={COLORS.border} />
-                  <Text style={styles.emptyText}>{t('payRun.allPaid')}</Text>
-                </View>
+                anyoneToPay ? (
+                  <View style={styles.emptyContainer}>
+                    <Ionicons name="checkmark-done-circle-outline" size={64} color={COLORS.border} />
+                    <Text style={styles.emptyText}>{t('payRun.allPaid')}</Text>
+                  </View>
+                ) : (
+                  <View style={styles.emptyContainer}>
+                    <Ionicons name="people-outline" size={64} color={COLORS.border} />
+                    <Text style={styles.emptyText}>{t('payRun.noOne')}</Text>
+                    <Text style={styles.emptyHintText}>{t('payRun.noOneHint')}</Text>
+                    {canManage && (
+                      <TouchableOpacity style={styles.emptyAddButton} onPress={() => router.push('/payroll?new=1')} accessibilityRole="button">
+                        <Ionicons name="person-add" size={16} color="white" />
+                        <Text style={styles.emptyAddText}>{t('payroll.newEmployee')}</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                )
               ) : (
                 <>
                   {pendingEmployees.length > 0 && (
@@ -344,6 +362,12 @@ const styles = StyleSheet.create({
   content: { flex: 1, padding: 16 },
   emptyContainer: { alignItems: 'center', paddingVertical: 60 },
   emptyText: { fontSize: 16, color: COLORS.textMuted, marginTop: 16, textAlign: 'center' },
+  emptyHintText: { fontSize: 13, color: COLORS.textMuted, marginTop: 6, textAlign: 'center', paddingHorizontal: 24, lineHeight: 19 },
+  emptyAddButton: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16,
+    backgroundColor: COLORS.primary, borderRadius: 12, paddingHorizontal: 18, paddingVertical: 11,
+  },
+  emptyAddText: { color: 'white', fontSize: 14, fontWeight: '700' },
   section: { marginBottom: 20 },
   sectionTitle: { fontSize: 14, fontWeight: '700', color: COLORS.primaryLight, marginBottom: 10 },
   row: {

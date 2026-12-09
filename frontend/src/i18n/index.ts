@@ -5752,6 +5752,14 @@ export const translations: Translations = {
   'payRun.payAnywayCount': { bg: 'Плати и тях ({count}) – отделни плащания са', en: 'Pay them too ({count}) – they are separate payments' },
   'payRun.title': { bg: 'Плащане на екипа', en: 'Pay the team' },
   'payRun.allPaid': { bg: 'Всички са платени за този месец', en: 'Everyone is paid for this month' },
+  'payRun.noOne': {
+    bg: 'Още няма на кого да се плаща',
+    en: 'No one to pay yet',
+  },
+  'payRun.noOneHint': {
+    bg: 'Добавете служителите си във „Ведомост“ - после заплатите им се плащат оттук.',
+    en: 'Add your employees in Payroll - their pay is then paid from here.',
+  },
   'payRun.fixedSalary': { bg: 'Фиксирана заплата', en: 'Fixed salary' },
   'payRun.hourly': { bg: 'Почасово по график', en: 'Hourly (Work Schedule)' },
   'payRun.pickAtLeastOne': { bg: 'Изберете поне един служител', en: 'Pick at least one person' },
@@ -5956,7 +5964,10 @@ export const translations: Translations = {
   // days as columns, a colored block per shift.
   'schedule.viewList': { bg: 'Списък', en: 'List' },
   'schedule.viewGrid': { bg: 'Решетка', en: 'Grid' },
-  'schedule.gridEmptyTeam': { bg: 'Добавете служители в екипа, за да ги видите тук', en: 'Add team members to see them here' },
+  'schedule.gridEmptyTeam': {
+    bg: 'Тук се виждат колегите с профил в приложението. Поканете ги в екипа.',
+    en: 'Colleagues with an account in the app show here. Invite them to the team.',
+  },
   'schedule.gridTapHint': {
     bg: 'Докоснете празна клетка за смяна, задръжте за отпуска',
     en: 'Tap an empty cell for a shift, hold it for leave',
@@ -5978,8 +5989,20 @@ export const translations: Translations = {
   'schedule.deleteLeaveConfirm': { bg: 'Да изтрием ли тази отпуска?', en: 'Delete this leave entry?' },
   'schedule.noLinkedEmployeeTitle': { bg: 'Няма връзка с ведомостта', en: 'Not linked to payroll' },
   'schedule.noLinkedEmployeeHint': {
-    bg: 'За да добавите отпуска, свържете този служител с картон във "Ведомост".',
-    en: 'To log leave, link this team member to a payroll record in Payroll.',
+    bg: 'Отпуската се записва в картона му във „Ведомост“. Свържете го - името и профилът му са вече попълнени.',
+    en: 'Leave is recorded on their payroll card. Link them - their name and account are already filled in.',
+  },
+  'schedule.noLinkedEmployeeAsk': {
+    bg: 'Отпуската се записва в картона му във „Ведомост“ - помолете собственика да го свърже.',
+    en: 'Leave is recorded on their payroll card - ask the owner to link them.',
+  },
+  'schedule.linkToPayroll': {
+    bg: 'Свържи с ведомостта',
+    en: 'Link to payroll',
+  },
+  'team.inviteColleague': {
+    bg: 'Покани колега',
+    en: 'Invite a colleague',
   },
   'schedule.edit': { bg: 'Редактирай', en: 'Edit' },
   'schedule.adjustShort': { bg: 'Коригирай часове', en: 'Correct hours' },
@@ -6107,7 +6130,26 @@ export const translations: Translations = {
   'absences.addHolidayWork': { bg: 'Работа на празник', en: 'Holiday work' },
   'absences.addLeave': { bg: 'Нова отпуска', en: 'New leave' },
   'absences.employee': { bg: 'Служител', en: 'Employee' },
-  'absences.noEmployees': { bg: 'Нямате добавени служители', en: 'No employees added yet' },
+  'absences.noEmployees': {
+    bg: 'Още нямате служители - добавете първия с „Нов служител“.',
+    en: 'No employees yet - add the first with "New employee".',
+  },
+  'absences.noEmployeesAskOwner': {
+    bg: 'Още няма служители. Добавят се във „Ведомост“ - помолете собственика.',
+    en: 'No employees yet. They are added in Payroll - ask the owner.',
+  },
+  'employees.addChip': {
+    bg: 'Нов служител',
+    en: 'New employee',
+  },
+  'employees.quickAddHint': {
+    bg: 'Ваучерите, обектът и връзката с профила се добавят после във „Ведомост“.',
+    en: 'Vouchers, the location and the link to an account are added later in Payroll.',
+  },
+  'employees.quickAddSave': {
+    bg: 'Добави служителя',
+    en: 'Add the employee',
+  },
   'absences.holiday': { bg: 'Празник', en: 'Holiday' },
   'absences.leaveType': { bg: 'Вид отсъствие', en: 'Leave type' },
   'absences.startDate': { bg: 'От дата', en: 'Start date' },
@@ -6620,6 +6662,10 @@ export const translations: Translations = {
   'recurringInvoices.empty': {
     bg: 'Няма повтарящи се фактури. Направете от издадена фактура - бутонът ↻ при нея в „Фактури, оферти и сметки“, или тук с „+“.',
     en: 'No repeating invoices yet. Make one from an issued invoice - its ↻ button in "Invoices, quotes and bills", or here with "+".',
+  },
+  'recurringInvoices.toInvoices': {
+    bg: 'Към фактурите',
+    en: 'To the invoices',
   },
   'recurringInvoices.perMonth': { bg: '{amount} на месец', en: '{amount} a month' },
   'recurringInvoices.everyDay': { bg: 'всеки месец на {day}-о число', en: 'every month on day {day}' },
