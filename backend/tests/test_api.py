@@ -16,6 +16,18 @@ from services.business_calendar import today_local
 
 from .conftest import auth_headers as h
 
+
+def person_of(client, headers, user_id, **changes):
+    """The team's own record of the person with this account (services/
+    people) - made by itself; given the changes asked for."""
+    people = client.get("/api/employees", headers=headers).json()
+    person = next(p for p in people if p["key"] == user_id)
+    if changes:
+        r = client.put(f"/api/employees/{person['id']}", headers=headers, json=changes)
+        assert r.status_code == 200, r.text
+        person = r.json()
+    return person
+
 TS = int(time.time())
 # The month on the business's clock, as the program counts it - not the
 # server's UTC clock, still on the last month in the first hours of a new one.
@@ -1799,11 +1811,7 @@ def test_proactive_signals_schedule_and_leave(client):
     })
     assert r.status_code == 200, r.text
 
-    r = client.post("/api/employees", headers=owner, json={
-        "name": "Signal Staff", "base_salary": 1200, "linked_user_id": staff_id,
-    })
-    assert r.status_code == 200, r.text
-    employee_id = r.json()["id"]
+    employee_id = person_of(client, owner, staff_id, base_salary=1200)["id"]
     r = client.post("/api/employees/leave", headers=owner, json={
         "employee_id": employee_id, "leave_type": "sick", "start_date": month_date, "end_date": month_date,
     })
@@ -2298,14 +2306,10 @@ def test_work_schedule(client):
     assert summary["estimated_pay"] == 320
     assert summary["shift_count"] == 4
 
-    # Link a payroll Employee record to this staff member, then record
-    # leave overlapping one of the already-scheduled occurrences - that
-    # SAME occurrence must now flag a conflict, no re-creation needed.
-    r = client.post("/api/employees", headers=owner, json={
-        "name": "Sched Staff", "base_salary": 1500, "linked_user_id": staff_id,
-    })
-    assert r.status_code == 200, r.text
-    employee_id = r.json()["id"]
+    # The staff member's own record in the team (made by itself for their
+    # account), then leave overlapping one of the already-scheduled
+    # occurrences - that SAME occurrence must now flag a conflict.
+    employee_id = person_of(client, owner, staff_id, base_salary=1500)["id"]
 
     r = client.post("/api/employees/leave", headers=owner, json={
         "employee_id": employee_id, "leave_type": "paid", "start_date": "2026-09-14", "end_date": "2026-09-14",
@@ -2756,11 +2760,7 @@ def test_team_profile_and_notes(client):
     staff = h(staff_token)
     co_manager = h(mgr_token)
 
-    r = client.post("/api/employees", headers=owner, json={
-        "name": "Profile Staff", "position": "Barista", "base_salary": 1400, "linked_user_id": staff_id,
-    })
-    assert r.status_code == 200, r.text
-    employee_id = r.json()["id"]
+    employee_id = person_of(client, owner, staff_id, position="Barista", base_salary=1400)["id"]
 
     r = client.post("/api/employees/leave", headers=owner, json={
         "employee_id": employee_id, "leave_type": "sick", "start_date": "2025-01-05", "end_date": "2025-01-06",
@@ -2853,11 +2853,9 @@ def test_team_profile_and_notes(client):
 
 def test_schedule_leave(client):
     """The work-schedule grid shows a team member's approved leave as a
-    block in otherwise-empty cells - GET /schedule/leave resolves each
-    leave entry's employee_id to the SAME person's linked_user_id, so the
-    frontend never has to cross-reference employees itself. An employee
-    with no linked account is silently excluded (nothing for the grid to
-    attach it to), not an error."""
+    block in otherwise-empty cells - GET /schedule/leave names each leave
+    entry by the person's schedule key: their account, or "person:<id>"
+    for one without an account, who is on the grid too (services/people)."""
     owner = h(STATE["owner_token"])
 
     import asyncio
@@ -2886,7 +2884,7 @@ def test_schedule_leave(client):
     asyncio.run(_make_leave_staff())
     staff = h(staff_token)
 
-    # An employee with no linked_user_id - their leave must never show up.
+    # A person of the team without an account - their leave shows under their own key.
     r = client.post("/api/employees", headers=owner, json={"name": "Unlinked Employee", "base_salary": 1000})
     assert r.status_code == 200, r.text
     unlinked_employee_id = r.json()["id"]
@@ -2895,11 +2893,7 @@ def test_schedule_leave(client):
     })
     assert r.status_code == 200, r.text
 
-    r = client.post("/api/employees", headers=owner, json={
-        "name": "Leave Staff", "base_salary": 1300, "linked_user_id": staff_id,
-    })
-    assert r.status_code == 200, r.text
-    employee_id = r.json()["id"]
+    employee_id = person_of(client, owner, staff_id, base_salary=1300)["id"]
 
     r = client.post("/api/employees/leave", headers=owner, json={
         "employee_id": employee_id, "leave_type": "sick", "start_date": "2026-05-10", "end_date": "2026-05-12", "note": "Flu",
@@ -2912,12 +2906,12 @@ def test_schedule_leave(client):
 
     r = client.get("/api/schedule/leave?start=2026-05-01&end=2026-05-31", headers=owner)
     assert r.status_code == 200, r.text
-    leave = r.json()["leave"]
-    assert len(leave) == 1
-    assert leave[0]["user_id"] == staff_id
-    assert leave[0]["leave_type"] == "sick"
-    assert leave[0]["start_date"] == "2026-05-10"
-    assert leave[0]["note"] == "Flu"
+    leave = {entry["user_id"]: entry for entry in r.json()["leave"]}
+    assert set(leave) == {staff_id, f"person:{unlinked_employee_id}"}
+    assert leave[staff_id]["leave_type"] == "sick"
+    assert leave[staff_id]["start_date"] == "2026-05-10"
+    assert leave[staff_id]["note"] == "Flu"
+    assert leave[f"person:{unlinked_employee_id}"]["employee_name"] == "Unlinked Employee"
 
     # Outside the requested window, it's gone (the overlap filter still applies).
     r = client.get("/api/schedule/leave?start=2026-06-01&end=2026-06-30", headers=owner)

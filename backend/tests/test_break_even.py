@@ -80,7 +80,8 @@ def test_n5_this_months_break_even_and_todays_target(client, monkeypatch):
     assert abs(result["missing"] - (fixed / margin - 4250)) < 0.011
 
     # The month's payroll recorded: the same cost, once (not recorded + expected).
-    [employee] = client.get("/api/employees", headers=owner).json()
+    # The salaried one - the owner is in the team too, without a salary.
+    [employee] = [p for p in client.get("/api/employees", headers=owner).json() if p["base_salary"] > 0]
     client.post("/api/payroll", headers=owner, json={"employee_id": employee["id"], "period_month": 11, "period_year": 2026, "gross_amount": 1000})
     assert client.get("/api/statistics/break-even", headers=owner).json()["fixed_costs"]["payroll"] == round(payroll, 2)
 

@@ -304,8 +304,8 @@ export default function ProfileScreen() {
         ...(hasPermission('manage_users')
           ? [{
               key: 'users',
-              title: t('profile.users'),
-              subtitle: t('profile.usersDesc'),
+              title: t('team.people'),
+              subtitle: t('team.menuDesc'),
               icon: 'people' as const,
               iconBg: 'rgba(236, 72, 153, 0.15)',
               iconColor: COLORS.pink,

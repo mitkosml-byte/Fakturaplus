@@ -14,6 +14,7 @@ from services.business_calendar import now_local
 
 from routers.schedule import get_schedule_summary
 from routers.payroll import list_leave, list_holiday_work
+from services import people
 
 router = APIRouter(prefix="/api")
 
@@ -28,9 +29,8 @@ async def create_team_note(payload: TeamNoteCreate, current_user: User = Depends
         raise HTTPException(status_code=400, detail="Текстът е задължителен")
 
     company_id, _ = await get_company_scope(current_user)
-    member = await server.db.users.find_one(
-        {"user_id": payload.user_id, "company_id": company_id}, {"_id": 0, "user_id": 1}
-    )
+    # Anyone of the team, with an account or without one (services/people).
+    member = await people.key_in_company(server.db, company_id, payload.user_id)
     if not member:
         raise HTTPException(status_code=404, detail="Служителят не е намерен")
 
@@ -100,18 +100,31 @@ async def get_team_member_profile(user_id: str, current_user: User = Depends(get
     the private performance notes with their net score."""
     require_permission(current_user, "manage_budget")
     company_id, _ = await get_company_scope(current_user)
+    await people.sync_company(server.db, company_id)
 
-    member = await server.db.users.find_one(
-        {"user_id": user_id, "company_id": company_id},
-        {"_id": 0, "user_id": 1, "name": 1, "email": 1, "picture": 1, "role": 1, "permissions": 1, "created_at": 1},
-    )
-    if not member:
-        raise HTTPException(status_code=404, detail="Служителят не е намерен")
+    # A person of the team by their key: their account, or - without one -
+    # their own record (services/people).
+    person = await people.person_for_key(server.db, company_id, user_id)
+    member: Optional[Dict[str, Any]]
+    if people.person_id_of(user_id):
+        if not person:
+            raise HTTPException(status_code=404, detail="Служителят не е намерен")
+        member = {
+            "user_id": user_id, "name": person.get("name") or "", "email": None, "picture": None,
+            "role": None, "permissions": [], "created_at": person.get("created_at"),
+        }
+    else:
+        member = await server.db.users.find_one(
+            {"user_id": user_id, "company_id": company_id},
+            {"_id": 0, "user_id": 1, "name": 1, "email": 1, "picture": 1, "role": 1, "permissions": 1, "created_at": 1},
+        )
+        if not member:
+            raise HTTPException(status_code=404, detail="Служителят не е намерен")
+        # One person, one name: the team's, as in its list.
+        if person and person.get("name"):
+            member["name"] = person["name"]
 
-    employee_doc = await server.db.employees.find_one(
-        {"company_id": company_id, "linked_user_id": user_id},
-        {"_id": 0, "id": 1, "name": 1, "position": 1, "hire_date": 1, "active": 1},
-    )
+    employee_doc = {k: person.get(k) for k in ("id", "name", "position", "hire_date", "active")} if person else None
 
     month_start, month_end = _month_bounds(now_local())
     schedule_summary = await get_schedule_summary(

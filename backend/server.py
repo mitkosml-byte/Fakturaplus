@@ -52,6 +52,7 @@ import services.scan_credit_service as scan_credit_service_module
 from services.scan_credit_service import CreditHold, ScanCreditService
 from services import ai_pause
 from services import plans as plans_service
+from services import people as people_service
 from services.business_calendar import (
     BUSINESS_TZ, OPEN_END, OPEN_START, Period, business_day, day_start_utc, days_in_month, is_stored_day,
     now_local, stored_day, today_local,
@@ -541,12 +542,16 @@ class Invitation(BaseModel):
     status: str = "pending"  # "pending", "accepted", "cancelled", "expired"
     expires_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc) + timedelta(days=7))
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    # The person of the team this access is for (services/people): taken
+    # up, the account becomes theirs instead of a new person.
+    employee_id: Optional[str] = None
 
 class InvitationCreate(BaseModel):
     email: Optional[str] = None
     phone: Optional[str] = None
     role: str = "staff"
     permissions: Optional[List[str]] = None  # None = ролята по подразбиране
+    employee_id: Optional[str] = Field(default=None, max_length=64)
 
 class CompanyMembership(BaseModel):
     """Проследява ВСИЧКИ фирми, до които потребител има достъп - не само
@@ -4110,9 +4115,12 @@ async def month_payroll(company_id: Optional[str], scope: dict, year: int, month
         have = {e.get("employee_id") for e in entries}
         month_key = f"{year}-{month:02d}"
         employees = await db.employees.find({**scope, "active": True}, {"_id": 0}).to_list(ALL_ROWS)
+        # Only who has a salary here: a person of the team without one (the
+        # owner, someone paid by the hour - services/people) expects none.
         pending = [
             e for e in employees
-            if e.get("id") not in have and not (e.get("hire_date") and str(e["hire_date"])[:7] > month_key)
+            if e.get("id") not in have and float(e.get("base_salary") or 0) > 0
+            and not (e.get("hire_date") and str(e["hire_date"])[:7] > month_key)
         ]
         if pending:
             rates = await get_payroll_rates_dict(company_id, year, month)
@@ -5854,12 +5862,31 @@ class Employee(BaseModel):
     annual_leave_days: float = 20
     leave_carryover: Optional[Dict[str, Any]] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    # Made by itself for an account that works here (services/people).
+    from_account: bool = False
+    # Day and month ("MM-DD") of a person without an account - one with an
+    # account sets their own.
+    birthday: Optional[str] = None
+
+
+class EmployeeOut(Employee):
+    """A person of the team as the screens show them: their key in the
+    schedule, and what their account is - its role and picture, its email
+    for who manages access - and whether they were invited."""
+    key: str = ""
+    has_account: bool = False
+    role: Optional[str] = None
+    picture: Optional[str] = None
+    email: Optional[str] = None
+    invited: bool = False
 
 class EmployeeCreate(BaseModel):
-    name: str
+    name: str = Field(min_length=1, max_length=120)
     position: Optional[str] = None
     hire_date: Optional[str] = None
-    base_salary: float
+    # A person of the team with no salary here (the owner, someone paid by
+    # the hour from the schedule) has none: 0.
+    base_salary: float = Field(default=0, ge=0)
     agreement_type: PayrollAgreementType = PayrollAgreementType.GROSS
     food_vouchers: float = 0
     additional_insurance: float = 0
@@ -5868,7 +5895,8 @@ class EmployeeCreate(BaseModel):
     location_id: Optional[str] = Field(default=None, max_length=64)
 
 class EmployeeUpdate(BaseModel):
-    name: Optional[str] = None
+    name: Optional[str] = Field(default=None, min_length=1, max_length=120)
+    birthday: Optional[str] = Field(default=None, max_length=5)
     position: Optional[str] = None
     hire_date: Optional[str] = None
     base_salary: Optional[float] = None
@@ -6466,16 +6494,12 @@ def _expand_shift_occurrences(shift: dict, range_start: str, range_end: str) -> 
     return occurrences
 
 async def _leave_conflict_for(company_id: Optional[str], user_id: str, occ_date: str) -> Optional[dict]:
-    """Whether this team member already has recorded leave covering
-    occ_date, by way of an Employee payroll record explicitly linked to
-    their account (linked_user_id) - returns None (no conflict data, not
-    "no conflict") when no such link exists, same soft-skip the proactive
-    signals engine uses elsewhere for a permission/data gap."""
+    """Whether this person already has recorded leave covering occ_date -
+    the person their schedule key names (services/people: their account,
+    or their own record when they have none); None when there is none."""
     if not company_id:
         return None
-    employee = await db.employees.find_one(
-        {"company_id": company_id, "linked_user_id": user_id}, {"_id": 0, "id": 1}
-    )
+    employee = await people_service.person_for_key(db, company_id, user_id)
     if not employee:
         return None
     return await db.employee_leave.find_one(

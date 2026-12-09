@@ -39,6 +39,7 @@ import server
 import uuid
 
 from routers.payroll import list_leave
+from services import people
 
 router = APIRouter(prefix="/api")
 
@@ -62,7 +63,8 @@ async def create_shift(payload: WorkShiftCreate, current_user: User = Depends(ge
     if not company_id:
         raise HTTPException(status_code=400, detail="Нямате активна фирма")
 
-    assignee = await server.db.users.find_one({"user_id": payload.user_id, **scope}, {"_id": 0, "user_id": 1})
+    # Anyone of the team - with an account, or without one (services/people).
+    assignee = await people.key_in_company(server.db, company_id, payload.user_id)
     if not assignee:
         raise HTTPException(status_code=404, detail="Потребителят не е намерен в тази фирма")
 
@@ -96,9 +98,7 @@ async def formal_payroll_months(company_id: str, user_id: str, start: str, end: 
     employee linked to their account) already has a counted payroll entry -
     "MM.YYYY" each. Paying the same month again through the schedule is a
     double payment unless it really is a separate one."""
-    employee = await server.db.employees.find_one(
-        {"company_id": company_id, "linked_user_id": user_id}, {"_id": 0, "id": 1},
-    )
+    employee = await people.person_for_key(server.db, company_id, user_id)
     if not employee:
         return []
     period = Period.parse(start, end)
@@ -113,13 +113,13 @@ async def formal_payroll_months(company_id: str, user_id: str, start: str, end: 
 
 
 async def schedule_paid_months(company_id: str, employee: dict, year: int, month: int) -> bool:
-    """Whether the employee's linked team member was already paid through
-    Work Schedule for days of this month."""
-    if not employee.get("linked_user_id"):
+    """Whether this person was already paid through Work Schedule for days
+    of this month - under their key (services/people)."""
+    if not employee.get("id"):
         return False
     whole = Period.month(year, month)
     return bool(await server.db.schedule_payments.find_one({
-        "company_id": company_id, "user_id": employee["linked_user_id"],
+        "company_id": company_id, "user_id": people.person_key(employee),
         "period_start": {"$lte": whole.end_text}, "period_end": {"$gte": whole.start_text},
     }, {"_id": 1}))
 
@@ -136,11 +136,9 @@ def payable_totals(occurrences: List[dict]) -> tuple:
 
 
 async def _resolve_occurrences(shifts: List[dict], company_id: Optional[str], start: str, end: str) -> List[dict]:
-    user_ids = {s["user_id"] for s in shifts}
-    users = await server.db.users.find(
-        {"user_id": {"$in": list(user_ids)}}, {"_id": 0, "user_id": 1, "name": 1}
-    ).to_list(1000) if user_ids else []
-    name_by_id = {u["user_id"]: u["name"] for u in users}
+    # Every account tied to its person before their leave is looked up.
+    await people.sync_company(server.db, company_id)
+    name_by_id = await people.names_for_keys(server.db, company_id, {s["user_id"] for s in shifts})
 
     shift_ids = [s["id"] for s in shifts]
     adjustment_rows = await server.db.shift_adjustments.find(
@@ -302,12 +300,10 @@ async def get_schedule_summary(
 
 @router.get("/schedule/leave")
 async def get_schedule_leave(start: str, end: str, current_user: User = Depends(get_current_user)):
-    """Approved leave for every team member who has a linked payroll
-    record, resolved from employee_id to their real account's user_id -
-    lets the grid show "on leave" blocks directly, without the frontend
-    having to cross-reference employees itself. Reuses list_leave's own
-    overlap query and manage_budget gate directly rather than
-    re-deriving either."""
+    """Approved leave for every person of the team, under their schedule
+    key (services/people: their account, or their own record) - lets the
+    grid show "on leave" blocks directly. Reuses list_leave's own overlap
+    query and manage_budget gate directly rather than re-deriving either."""
     require_permission(current_user, "manage_budget")
     company_id, _ = await get_company_scope(current_user)
     if not company_id:
@@ -321,11 +317,11 @@ async def get_schedule_leave(start: str, end: str, current_user: User = Depends(
     employees = await server.db.employees.find(
         {"id": {"$in": employee_ids}, "company_id": company_id}, {"_id": 0, "id": 1, "linked_user_id": 1}
     ).to_list(1000)
-    linked_by_employee = {e["id"]: e.get("linked_user_id") for e in employees}
+    key_by_employee = {e["id"]: people.person_key(e) for e in employees}
 
     result = []
     for entry in leave_entries:
-        user_id = linked_by_employee.get(entry.employee_id)
+        user_id = key_by_employee.get(entry.employee_id)
         if not user_id:
             continue
         result.append({
@@ -430,7 +426,7 @@ async def create_schedule_payment(payload: SchedulePaymentCreate, current_user: 
     if payload.period_end < payload.period_start:
         raise HTTPException(status_code=400, detail="Крайната дата е преди началната")
 
-    member = await server.db.users.find_one({"user_id": payload.user_id, **scope}, {"_id": 0, "user_id": 1, "name": 1})
+    member = await people.key_in_company(server.db, company_id, payload.user_id)
     if not member:
         raise HTTPException(status_code=404, detail="Потребителят не е намерен в тази фирма")
 

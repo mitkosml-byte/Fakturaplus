@@ -29,13 +29,13 @@ type CardDef = {
   icon: keyof typeof Ionicons.glyphMap;
   iconBg: string;
   iconColor: string;
-  route: '/calendar' | '/messages' | '/payroll' | '/employee-absences' | '/work-schedule';
+  route: '/calendar' | '/messages' | '/payroll' | '/employee-absences' | '/work-schedule' | '/users-management';
 };
 
 export default function TeamScreen() {
   const { t, language } = useTranslation();
   const router = useRouter();
-  const { hasPermission, isLoading: authLoading } = useAuth();
+  const { hasPermission, isLoading: authLoading, user } = useAuth();
   const { uses } = useModules();
   const team = uses('team');
   const payroll = uses('payroll');
@@ -59,6 +59,19 @@ export default function TeamScreen() {
   }, [params.revenueDate, entersRevenue]);
 
   const cards: CardDef[] = [
+    // The people of the team, once: every screen below picks from them
+    // (server: services/people) - for who works with people.
+    ...(user?.role === 'owner' || hasPermission('manage_users') || hasPermission('manage_payroll') || hasPermission('manage_budget')
+      ? [{
+          key: 'people',
+          title: t('team.people'),
+          subtitle: t('team.menuDesc'),
+          icon: 'people-circle' as const,
+          iconBg: withAlpha(COLORS.pink, 0.15),
+          iconColor: COLORS.pink,
+          route: '/users-management' as const,
+        }]
+      : []),
     // Not permission-gated, unlike every other card here - a work
     // schedule is relevant to EVERY team member (they see their own
     // shifts even with no special permission at all), not just managers

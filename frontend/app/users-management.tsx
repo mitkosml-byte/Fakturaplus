@@ -21,7 +21,8 @@ import { Alert } from '../src/utils/alert';
 import { Toast } from '../src/utils/toast';
 import { Haptics } from '../src/utils/haptics';
 import { api } from '../src/services/api';
-import { User, Invitation, OwnerAction } from '../src/types';
+import { User, Invitation, OwnerAction, Employee, PayrollAgreementType } from '../src/types';
+import { formatMoney, parseAmount } from '../src/utils/money';
 import { useAuth } from '../src/contexts/AuthContext';
 import { useTranslation, useLanguageStore } from '../src/i18n';
 import * as Clipboard from 'expo-clipboard';
@@ -38,21 +39,48 @@ import { COLORS, withAlpha } from '../src/theme/colors';
 
 const BACKGROUND_IMAGE = 'https://images.unsplash.com/photo-1571161535093-e7642c4bd0c8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjh8MHwxfHNlYXJjaHwzfHxjYWxtJTIwbmF0dXJlJTIwbGFuZHNjYXBlfGVufDB8fHxibHVlfDE3Njk3OTQ3ODF8MA&ixlib=rb-4.1.0&q=85';
 
+// Екип: the one list of the people who work here (server: services/people)
+// - with their access to the app and their pay, both things a person has,
+// not lists of their own. A person is added here only; every other screen
+// (leave, schedule, pay run, payroll) picks from this list.
 export default function UsersManagementScreen() {
   const { t } = useTranslation();
   const { language } = useLanguageStore();
-  const { user: currentUser, refreshUser } = useAuth();
-  
+  const { user: currentUser, refreshUser, hasPermission } = useAuth();
+  const isOwner = currentUser?.role === 'owner';
+  // Who sees the team, who adds a person to it, who sets pay; access to the
+  // app (invitations, roles) stays with the owner.
+  const canSee = isOwner || hasPermission('manage_users') || hasPermission('manage_payroll') || hasPermission('manage_budget');
+  const canAdd = isOwner || hasPermission('manage_users') || hasPermission('manage_payroll');
+  const canPay = hasPermission('manage_payroll');
+  const canLink = hasPermission('manage_users');
+
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [people, setPeople] = useState<Employee[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [ownerActions, setOwnerActions] = useState<OwnerAction[]>([]);
 
-  // Invitation modal - open on arrival from a "+ invite a colleague"
-  // elsewhere (?invite=1: the schedule or messages with no one to pick).
-  const params = useLocalSearchParams<{ invite?: string }>();
-  const [showInviteModal, setShowInviteModal] = useState(params.invite === '1');
+  // The add form: a new person (access and pay optional), access for a
+  // person already here, or an accountant from outside. Opens on arrival
+  // from elsewhere: ?add=1 (payroll), ?invite=1 (messages: with access).
+  const params = useLocalSearchParams<{ invite?: string; add?: string }>();
+  const [showInviteModal, setShowInviteModal] = useState(params.invite === '1' || params.add === '1');
+  const [addMode, setAddMode] = useState<'person' | 'access' | 'accountant'>('person');
+  const [accessFor, setAccessFor] = useState<Employee | null>(null);
+  const [addName, setAddName] = useState('');
+  const [addPosition, setAddPosition] = useState('');
+  const [addWithAccess, setAddWithAccess] = useState(params.invite === '1' && isOwner);
+  const [addWithPay, setAddWithPay] = useState(false);
+  const [addAgreement, setAddAgreement] = useState<PayrollAgreementType>('gross');
+  const [addSalary, setAddSalary] = useState('');
+  // A person opened: their name, position, birthday, access and pay.
+  const [openPerson, setOpenPerson] = useState<Employee | null>(null);
+  const [personName, setPersonName] = useState('');
+  const [personPosition, setPersonPosition] = useState('');
+  const [personBirthday, setPersonBirthday] = useState('');
+  const [savingPerson, setSavingPerson] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
   const [invitePhone, setInvitePhone] = useState('');
   const [inviteRole, setInviteRole] = useState<PickableRole>('staff');
@@ -66,11 +94,14 @@ export default function UsersManagementScreen() {
 
   const loadData = useCallback(async () => {
     try {
-      const [usersData, invitationsData, ownerActionsData] = await Promise.all([
-        api.getCompanyUsers(),
-        api.getInvitations(),
-        api.getOwnerActions(),
+      // Access to the app is the owner's to see and change.
+      const [peopleData, usersData, invitationsData, ownerActionsData] = await Promise.all([
+        api.getEmployees(true).catch(() => [] as Employee[]),
+        isOwner ? api.getCompanyUsers() : Promise.resolve([] as User[]),
+        isOwner ? api.getInvitations() : Promise.resolve([] as Invitation[]),
+        isOwner ? api.getOwnerActions() : Promise.resolve([] as OwnerAction[]),
       ]);
+      setPeople(peopleData);
       setUsers(usersData);
       setInvitations(invitationsData);
       setOwnerActions(ownerActionsData);
@@ -79,7 +110,7 @@ export default function UsersManagementScreen() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isOwner]);
 
   useEffect(() => {
     loadData();
@@ -106,39 +137,180 @@ export default function UsersManagementScreen() {
     );
   };
 
+  // The add form, opened for one of its three uses.
+  const openAdd = (mode: 'person' | 'access' | 'accountant', person: Employee | null = null) => {
+    setAddMode(mode);
+    setAccessFor(person);
+    setAddName('');
+    setAddPosition('');
+    setAddWithAccess(mode !== 'person');
+    setAddWithPay(false);
+    setAddAgreement('gross');
+    setAddSalary('');
+    setInviteEmail('');
+    setInvitePhone('');
+    handleSelectInviteRole(mode === 'accountant' ? 'accountant' : 'staff');
+    setOpenPerson(null);
+    setShowInviteModal(true);
+  };
+
+  const resetAddForm = () => {
+    setInviteEmail('');
+    setInvitePhone('');
+    setInviteRole('staff');
+    setInvitePermissions(ROLE_DEFAULT_PERMISSIONS.staff);
+    setAddName('');
+    setAddPosition('');
+    setAddSalary('');
+    setAccessFor(null);
+  };
+
+  // A person added once, here: the person first (with their pay, when
+  // given), then the invitation for them - the account becomes theirs.
+  // An accountant from outside gets access only, not a place in the team.
   const handleInvite = async () => {
-    if (!inviteEmail && !invitePhone) {
+    const withAccess = addMode !== 'person' || addWithAccess;
+    if (addMode === 'person' && !addName.trim()) {
+      Alert.alert(t('common.error'), t('team.enterName'));
+      return;
+    }
+    if (withAccess && !inviteEmail && !invitePhone) {
       Alert.alert(t('common.error'), t('users.enterEmailOrPhone'));
+      return;
+    }
+    if (addMode === 'person' && addWithPay && !(parseAmount(addSalary) > 0)) {
+      Alert.alert(t('common.error'), t('msg.fillRequired'));
       return;
     }
 
     setInviting(true);
     try {
-      const result = await api.createInvitation({
-        email: inviteEmail || undefined,
-        phone: invitePhone || undefined,
-        role: inviteRole,
-        // Owner always carries the full fixed permission set server-side -
-        // omitting the field (not sending []) is what tells resolve_permissions
-        // to use that default instead of intersecting against an empty ceiling.
-        permissions: inviteRole === 'owner' ? undefined : invitePermissions,
-      });
-
-      setInvitationCode(result.invitation.code);
-      setCompanyName(result.invitation.company_name);
+      let personId: string | undefined = accessFor?.id;
+      if (addMode === 'person') {
+        const person = await api.createEmployee({
+          name: addName.trim(),
+          position: addPosition.trim() || undefined,
+          ...(addWithPay ? { base_salary: parseAmount(addSalary), agreement_type: addAgreement } : {}),
+        });
+        personId = person.id;
+      }
+      if (withAccess) {
+        const result = await api.createInvitation({
+          email: inviteEmail || undefined,
+          phone: invitePhone || undefined,
+          role: inviteRole,
+          // Owner always carries the full fixed permission set server-side -
+          // omitting the field (not sending []) is what tells resolve_permissions
+          // to use that default instead of intersecting against an empty ceiling.
+          permissions: inviteRole === 'owner' ? undefined : invitePermissions,
+          employee_id: addMode === 'accountant' ? undefined : personId,
+        });
+        setInvitationCode(result.invitation.code);
+        setCompanyName(result.invitation.company_name);
+        setShowCodeModal(true);
+      } else {
+        Toast.success(t('team.added').replace('{name}', addName.trim()));
+        Haptics.success();
+      }
       setShowInviteModal(false);
-      setShowCodeModal(true);
-      setInviteEmail('');
-      setInvitePhone('');
-      setInviteRole('staff');
-      setInvitePermissions(ROLE_DEFAULT_PERMISSIONS.staff);
-
+      resetAddForm();
       await loadData();
     } catch (error: any) {
       Alert.alert(t('common.error'), error.message);
     } finally {
       setInviting(false);
     }
+  };
+
+  // A person opened, to correct their name and position (and the birthday
+  // of one without an account), give them access or see their pay.
+  const showPerson = (person: Employee) => {
+    setOpenPerson(person);
+    setPersonName(person.name);
+    setPersonPosition(person.position || '');
+    const day = person.birthday ? person.birthday.split('-') : null;
+    setPersonBirthday(day && day.length === 2 ? `${day[1]}.${day[0]}` : '');
+  };
+
+  const savePerson = async () => {
+    if (!openPerson) return;
+    if (!personName.trim()) {
+      Alert.alert(t('common.error'), t('team.enterName'));
+      return;
+    }
+    let birthday: string | null | undefined;
+    if (!openPerson.has_account) {
+      const match = personBirthday.trim().match(/^(\d{1,2})[.\/-](\d{1,2})$/);
+      if (personBirthday.trim() && !match) {
+        Alert.alert(t('common.error'), t('team.birthdayFormat'));
+        return;
+      }
+      birthday = match ? `${match[2].padStart(2, '0')}-${match[1].padStart(2, '0')}` : undefined;
+    }
+    setSavingPerson(true);
+    try {
+      await api.updateEmployee(openPerson.id, {
+        name: personName.trim(),
+        position: personPosition.trim(),
+        ...(birthday ? { birthday } : {}),
+      });
+      setOpenPerson(null);
+      await loadData();
+      Toast.success(t('team.saved'));
+    } catch (error: any) {
+      Alert.alert(t('common.error'), error.message);
+    } finally {
+      setSavingPerson(false);
+    }
+  };
+
+  // A card and an account that are the same person under two names
+  // ("Мария" in payroll, "Мария Примерова" signing in): made one.
+  const joinAccount = (card: Employee, account: Employee) => {
+    const userId = account.key || account.linked_user_id;
+    if (!userId) return;
+    Alert.alert(
+      t('team.sameAs'),
+      t('team.sameAsConfirm').replace('{card}', card.name).replace('{account}', account.name),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('team.sameAsJoin'),
+          onPress: async () => {
+            try {
+              await api.joinEmployeeAccount(card.id, userId);
+              setOpenPerson(null);
+              await loadData();
+              Toast.success(t('team.sameAsDone'));
+              Haptics.success();
+            } catch (error: any) {
+              Alert.alert(t('common.error'), error.message);
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  // One without an account who no longer works here: out of every list,
+  // their history kept.
+  const markLeft = (person: Employee) => {
+    Alert.alert(t('team.leftTitle'), t('team.leftConfirm').replace('{name}', person.name), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('team.leftTitle'),
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await api.updateEmployee(person.id, { active: false });
+            setOpenPerson(null);
+            await loadData();
+          } catch (error: any) {
+            Alert.alert(t('common.error'), error.message);
+          }
+        },
+      },
+    ]);
   };
 
   const handleCopyCode = async () => {
@@ -233,13 +405,16 @@ export default function UsersManagementScreen() {
     }
   };
 
-  const handleRemoveUser = async (user: User) => {
+  // From a person of the team, access ends and the person stays on the
+  // team (server: people.sync_company unlinks them); an outside
+  // accountant simply leaves.
+  const handleRemoveUser = async (user: User, fromTeam = false) => {
     const isOwnerTarget = user.role === 'owner';
     Alert.alert(
       t('users.removeTitle'),
       isOwnerTarget
         ? t('users.removeOwnerWarning').replace('{name}', user.name)
-        : t('users.removeConfirmNamed').replace('{name}', user.name),
+        : t(fromTeam ? 'team.removeAccessConfirm' : 'users.removeConfirmNamed').replace('{name}', user.name),
       [
         { text: t('common.cancel'), style: 'cancel' },
         {
@@ -297,8 +472,8 @@ export default function UsersManagementScreen() {
     );
   }
 
-  // Only owner can access this screen
-  if (currentUser?.role !== 'owner') {
+  // The team is seen by who works with people (access, pay, schedule).
+  if (!canSee) {
     return (
       <ImageBackground source={{ uri: BACKGROUND_IMAGE }} style={styles.backgroundImage}>
         <View style={styles.overlay}>
@@ -309,14 +484,14 @@ export default function UsersManagementScreen() {
                 <Ionicons name="arrow-back" size={24} color="white" />
               </TouchableOpacity>
               <Text style={styles.headerTitle}>
-                {t('users.headerTitle')}
+                {t('team.people')}
               </Text>
               <View style={styles.headerRight} />
             </View>
             <View style={styles.noAccessContainer}>
               <Ionicons name="lock-closed" size={64} color={COLORS.danger} />
               <Text style={styles.noAccessText}>
-                {t('users.ownerOnlyAccess')}
+                {t('team.noAccess')}
               </Text>
             </View>
           </SafeAreaView>
@@ -339,11 +514,15 @@ export default function UsersManagementScreen() {
               <Ionicons name="arrow-back" size={24} color="white" />
             </TouchableOpacity>
             <Text style={styles.headerTitle}>
-              {t('users.headerTitle')}
+              {t('team.people')}
             </Text>
-            <TouchableOpacity style={styles.addButton} onPress={() => setShowInviteModal(true)}>
-              <Ionicons name="person-add" size={24} color={COLORS.primary} />
-            </TouchableOpacity>
+            {canAdd ? (
+              <TouchableOpacity style={styles.addButton} onPress={() => openAdd('person')} accessibilityLabel={t('team.addPerson')}>
+                <Ionicons name="person-add" size={24} color={COLORS.primary} />
+              </TouchableOpacity>
+            ) : (
+              <View style={styles.headerRight} />
+            )}
           </View>
 
           <ScrollView
@@ -357,52 +536,88 @@ export default function UsersManagementScreen() {
               />
             }
           >
-            {/* Users List */}
+            {/* The people of the team: each once, with their access and pay. */}
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>
-                {t('users.companyMembers')} ({users.length})
-              </Text>
-              
-              {users.map((user) => (
-                <View key={user.user_id} style={styles.userCard}>
+              <Text style={styles.sectionHint}>{t('team.peopleHint')}</Text>
+
+              {people.map((person) => (
+                <TouchableOpacity key={person.id} style={styles.userCard} onPress={() => showPerson(person)} activeOpacity={0.85}>
                   <View style={styles.userInfo}>
                     <View style={styles.avatarContainer}>
-                      <Avatar uri={user.picture} name={user.name} size={40} />
+                      <Avatar uri={person.picture} name={person.name} size={40} />
                     </View>
                     <View style={styles.userDetails}>
-                      <Text style={styles.userName}>{user.name}</Text>
-                      <Text style={styles.userEmail}>{user.email}</Text>
+                      <Text style={styles.userName}>{person.name}</Text>
+                      <Text style={styles.userEmail} numberOfLines={1}>
+                        {[person.position, person.email].filter(Boolean).join(' · ') || (person.has_account ? '' : t('team.noAccountLine'))}
+                      </Text>
+                      {canPay && (
+                        <Text style={styles.personPay}>
+                          {person.base_salary > 0 ? formatMoney(person.base_salary) : t('team.noSalary')}
+                        </Text>
+                      )}
                     </View>
                   </View>
-                  
                   <View style={styles.userActions}>
-                    <RoleBadge
-                      label={getRoleName(user.role)}
-                      color={getRoleColor(user.role)}
-                      style={[styles.roleBadge, { backgroundColor: getRoleColor(user.role) + '20' }]}
-                      textStyle={[styles.roleText, { color: getRoleColor(user.role) }]}
-                    />
-                    
-                    {user.user_id !== currentUser?.user_id && (
+                    {person.has_account && person.role ? (
+                      <RoleBadge
+                        label={getRoleName(person.role)}
+                        color={getRoleColor(person.role)}
+                        style={[styles.roleBadge, { backgroundColor: getRoleColor(person.role) + '20' }]}
+                        textStyle={[styles.roleText, { color: getRoleColor(person.role) }]}
+                      />
+                    ) : (
+                      <View style={[styles.roleBadge, { backgroundColor: withAlpha(person.invited ? COLORS.warning : COLORS.textMuted, 0.15) }]}>
+                        <Text style={[styles.roleText, { color: person.invited ? COLORS.warning : COLORS.textMuted }]}>
+                          {person.invited ? t('team.invited') : t('team.noAccount')}
+                        </Text>
+                      </View>
+                    )}
+                    <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {/* An accountant from outside: access, not a place in the team. */}
+            {isOwner && (
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>{t('team.outside')}</Text>
+                {users.filter((u) => u.role === 'accountant').map((user) => (
+                  <View key={user.user_id} style={styles.userCard}>
+                    <View style={styles.userInfo}>
+                      <View style={styles.avatarContainer}>
+                        <Avatar uri={user.picture} name={user.name} size={40} />
+                      </View>
+                      <View style={styles.userDetails}>
+                        <Text style={styles.userName}>{user.name}</Text>
+                        <Text style={styles.userEmail}>{user.email}</Text>
+                      </View>
+                    </View>
+                    <View style={styles.userActions}>
+                      <RoleBadge
+                        label={getRoleName(user.role)}
+                        color={getRoleColor(user.role)}
+                        style={[styles.roleBadge, { backgroundColor: getRoleColor(user.role) + '20' }]}
+                        textStyle={[styles.roleText, { color: getRoleColor(user.role) }]}
+                      />
                       <View style={styles.actionButtons}>
-                        <TouchableOpacity
-                          style={styles.actionButton}
-                          onPress={() => openEditAccess(user)}
-                        >
+                        <TouchableOpacity style={styles.actionButton} onPress={() => openEditAccess(user)}>
                           <Ionicons name="create" size={18} color={COLORS.primary} />
                         </TouchableOpacity>
-                        <TouchableOpacity
-                          style={styles.actionButton}
-                          onPress={() => handleRemoveUser(user)}
-                        >
+                        <TouchableOpacity style={styles.actionButton} onPress={() => handleRemoveUser(user)}>
                           <Ionicons name="person-remove" size={18} color={COLORS.danger} />
                         </TouchableOpacity>
                       </View>
-                    )}
+                    </View>
                   </View>
-                </View>
-              ))}
-            </View>
+                ))}
+                <TouchableOpacity style={styles.outsideButton} onPress={() => openAdd('accountant')} accessibilityRole="button">
+                  <Ionicons name="briefcase-outline" size={16} color={COLORS.primary} />
+                  <Text style={styles.outsideButtonText}>{t('team.inviteAccountant')}</Text>
+                </TouchableOpacity>
+              </View>
+            )}
 
             {/* Pending owner removal/demotion requests - visible to every
                 owner, including the target, per the transparency-as-a-
@@ -487,20 +702,95 @@ export default function UsersManagementScreen() {
             <View style={{ height: 40 }} />
           </ScrollView>
 
-          {/* Invite Modal */}
+          {/* The add form: a new person (access and pay optional), access for
+              a person already here, or an accountant from outside. */}
           <BottomSheet visible={showInviteModal} onClose={() => setShowInviteModal(false)}>
               <View style={[styles.modalContent, styles.modalContentScrollable]}>
                 <View style={styles.modalHeader}>
                   <Text style={styles.modalTitle}>
-                    {t('users.inviteUser')}
+                    {addMode === 'access' && accessFor
+                      ? t('team.accessFor').replace('{name}', accessFor.name)
+                      : addMode === 'accountant' ? t('team.inviteAccountant') : t('team.addPerson')}
                   </Text>
                   <TouchableOpacity onPress={() => setShowInviteModal(false)}>
                     <Ionicons name="close" size={28} color={COLORS.textSecondary} />
                   </TouchableOpacity>
                 </View>
 
-                <ScrollView showsVerticalScrollIndicator={false}>
+                <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
 
+                {addMode === 'person' && (
+                  <>
+                    <View style={styles.inputGroup}>
+                      <Text style={styles.inputLabel}>{t('payroll.name')} *</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={addName}
+                        onChangeText={setAddName}
+                        placeholder={t('payroll.namePlaceholder')}
+                        placeholderTextColor={COLORS.textMuted}
+                      />
+                    </View>
+                    <View style={styles.inputGroup}>
+                      <Text style={styles.inputLabel}>{t('payroll.position')}</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={addPosition}
+                        onChangeText={setAddPosition}
+                        placeholder={t('payroll.positionPlaceholder')}
+                        placeholderTextColor={COLORS.textMuted}
+                      />
+                    </View>
+
+                    {canPay && (
+                      <TouchableOpacity style={styles.toggleRow} onPress={() => setAddWithPay((on) => !on)} accessibilityRole="checkbox" accessibilityState={{ checked: addWithPay }}>
+                        <Ionicons name={addWithPay ? 'checkbox' : 'square-outline'} size={22} color={COLORS.primary} />
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.toggleTitle}>{t('team.withPay')}</Text>
+                          <Text style={styles.toggleHint}>{t('team.withPayHint')}</Text>
+                        </View>
+                      </TouchableOpacity>
+                    )}
+                    {canPay && addWithPay && (
+                      <View style={styles.inputGroup}>
+                        <View style={styles.agreementRow}>
+                          {(['gross', 'net'] as PayrollAgreementType[]).map((kind) => (
+                            <TouchableOpacity
+                              key={kind}
+                              style={[styles.agreementChip, addAgreement === kind && styles.agreementChipActive]}
+                              onPress={() => setAddAgreement(kind)}
+                            >
+                              <Text style={[styles.agreementChipText, addAgreement === kind && styles.agreementChipTextActive]}>
+                                {t(kind === 'gross' ? 'payroll.grossAgreement' : 'payroll.netAgreement')}
+                              </Text>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+                        <TextInput
+                          style={[styles.input, { marginTop: 10 }]}
+                          value={addSalary}
+                          onChangeText={setAddSalary}
+                          keyboardType="decimal-pad"
+                          placeholder={t(addAgreement === 'net' ? 'payroll.netSalary' : 'payroll.grossSalary')}
+                          placeholderTextColor={COLORS.textMuted}
+                        />
+                      </View>
+                    )}
+
+                    {isOwner && (
+                      <TouchableOpacity style={styles.toggleRow} onPress={() => setAddWithAccess((on) => !on)} accessibilityRole="checkbox" accessibilityState={{ checked: addWithAccess }}>
+                        <Ionicons name={addWithAccess ? 'checkbox' : 'square-outline'} size={22} color={COLORS.primary} />
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.toggleTitle}>{t('team.withAccess')}</Text>
+                          <Text style={styles.toggleHint}>{t('team.withAccessHint')}</Text>
+                        </View>
+                      </TouchableOpacity>
+                    )}
+                  </>
+                )}
+
+                {(addMode !== 'person' || addWithAccess) && (
+                <>
                 <View style={styles.inputGroup}>
                   <Text style={styles.inputLabel}>
                     {t('users.emailLabel')}
@@ -535,9 +825,12 @@ export default function UsersManagementScreen() {
                 </View>
 
                 <View style={styles.inputGroup}>
-                  <Text style={styles.inputLabel}>
-                    {t('users.role')}
-                  </Text>
+                  {addMode !== 'accountant' && (
+                    <Text style={styles.inputLabel}>
+                      {t('users.role')}
+                    </Text>
+                  )}
+                  {addMode !== 'accountant' && (
                   <View style={styles.roleSelector}>
                     <TouchableOpacity
                       style={[styles.roleOption, inviteRole === 'staff' && styles.roleOptionActive]}
@@ -556,14 +849,6 @@ export default function UsersManagementScreen() {
                       </Text>
                     </TouchableOpacity>
                     <TouchableOpacity
-                      style={[styles.roleOption, inviteRole === 'accountant' && styles.roleOptionActive]}
-                      onPress={() => handleSelectInviteRole('accountant')}
-                    >
-                      <Text style={[styles.roleOptionText, inviteRole === 'accountant' && styles.roleOptionTextActive]}>
-                        {getRoleName('accountant')}
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
                       style={[styles.roleOption, inviteRole === 'owner' && styles.roleOptionActive]}
                       onPress={() => handleSelectInviteRole('owner')}
                     >
@@ -572,6 +857,7 @@ export default function UsersManagementScreen() {
                       </Text>
                     </TouchableOpacity>
                   </View>
+                  )}
                   {inviteRole === 'accountant' && (
                     <Text style={styles.accountantHint}>{t('invitations.accountantHint')}</Text>
                   )}
@@ -591,6 +877,8 @@ export default function UsersManagementScreen() {
                     />
                   </View>
                 )}
+                </>
+                )}
 
                 </ScrollView>
               <PressableScale
@@ -602,9 +890,9 @@ export default function UsersManagementScreen() {
                   <ActivityIndicator color="white" />
                 ) : (
                   <>
-                    <Ionicons name="send" size={20} color="white" />
+                    <Ionicons name={addMode !== 'person' || addWithAccess ? 'send' : 'person-add'} size={20} color="white" />
                     <Text style={styles.inviteButtonText}>
-                      {t('users.createInvitation')}
+                      {addMode !== 'person' || addWithAccess ? t('users.createInvitation') : t('team.addPersonSave')}
                     </Text>
                   </>
                 )}
@@ -706,6 +994,137 @@ export default function UsersManagementScreen() {
               </View>
           </BottomSheet>
 
+          {/* A person of the team: their name, position and (without an
+              account) birthday; their access to the app; their pay. */}
+          <BottomSheet visible={!!openPerson} onClose={() => setOpenPerson(null)}>
+            <View style={[styles.modalContent, styles.modalContentScrollable]}>
+              <View style={styles.modalHeader}>
+                <Text style={styles.modalTitle} numberOfLines={1}>{openPerson?.name}</Text>
+                <TouchableOpacity onPress={() => setOpenPerson(null)}>
+                  <Ionicons name="close" size={28} color={COLORS.textSecondary} />
+                </TouchableOpacity>
+              </View>
+              <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+                {openPerson && (
+                  <>
+                    <View style={styles.inputGroup}>
+                      <Text style={styles.inputLabel}>{t('payroll.name')}</Text>
+                      <TextInput style={styles.input} value={personName} onChangeText={setPersonName} editable={canAdd} />
+                    </View>
+                    <View style={styles.inputGroup}>
+                      <Text style={styles.inputLabel}>{t('payroll.position')}</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={personPosition}
+                        onChangeText={setPersonPosition}
+                        placeholder={t('payroll.positionPlaceholder')}
+                        placeholderTextColor={COLORS.textMuted}
+                        editable={canAdd}
+                      />
+                    </View>
+                    {!openPerson.has_account && (
+                      <View style={styles.inputGroup}>
+                        <Text style={styles.inputLabel}>{t('team.birthday')}</Text>
+                        <TextInput
+                          style={styles.input}
+                          value={personBirthday}
+                          onChangeText={setPersonBirthday}
+                          placeholder={t('team.birthdayPlaceholder')}
+                          placeholderTextColor={COLORS.textMuted}
+                          keyboardType="numbers-and-punctuation"
+                          editable={canAdd}
+                        />
+                        <Text style={styles.permissionsHint}>{t('team.birthdayHint')}</Text>
+                      </View>
+                    )}
+
+                    <View style={styles.personBlock}>
+                      <Text style={styles.personBlockTitle}>{t('team.access')}</Text>
+                      {openPerson.has_account ? (
+                        <>
+                          <Text style={styles.personBlockText}>
+                            {t('team.hasAccess').replace('{role}', getRoleName(openPerson.role || 'staff'))}
+                          </Text>
+                          {isOwner && openPerson.key !== currentUser?.user_id && (() => {
+                            const account = users.find((u) => u.user_id === openPerson.key);
+                            return account ? (
+                              <View style={styles.personActions}>
+                                <TouchableOpacity style={styles.personAction} onPress={() => { setOpenPerson(null); openEditAccess(account); }}>
+                                  <Ionicons name="create" size={16} color={COLORS.primary} />
+                                  <Text style={styles.personActionText}>{t('users.editAccess')}</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity style={styles.personAction} onPress={() => { setOpenPerson(null); handleRemoveUser(account, true); }}>
+                                  <Ionicons name="person-remove" size={16} color={COLORS.danger} />
+                                  <Text style={[styles.personActionText, { color: COLORS.danger }]}>{t('team.removeAccess')}</Text>
+                                </TouchableOpacity>
+                              </View>
+                            ) : null;
+                          })()}
+                        </>
+                      ) : openPerson.invited ? (
+                        <Text style={styles.personBlockText}>{t('team.invitedText')}</Text>
+                      ) : (
+                        <>
+                          <Text style={styles.personBlockText}>{t('team.noAccessText')}</Text>
+                          {isOwner && (
+                            <TouchableOpacity style={styles.personAction} onPress={() => openAdd('access', openPerson)}>
+                              <Ionicons name="send" size={16} color={COLORS.primary} />
+                              <Text style={styles.personActionText}>{t('team.giveAccess')}</Text>
+                            </TouchableOpacity>
+                          )}
+                          {canLink && people.some((p) => p.has_account && p.from_account) && (
+                            <View style={styles.sameAs}>
+                              <Text style={styles.personBlockTitle}>{t('team.sameAs')}</Text>
+                              <Text style={styles.sameAsHint}>{t('team.sameAsHint')}</Text>
+                              <View style={styles.personActions}>
+                                {people.filter((p) => p.has_account && p.from_account).map((p) => (
+                                  <TouchableOpacity key={p.id} style={styles.personAction} onPress={() => joinAccount(openPerson, p)}>
+                                    <Ionicons name="link" size={16} color={COLORS.primary} />
+                                    <Text style={styles.personActionText}>{p.name}</Text>
+                                  </TouchableOpacity>
+                                ))}
+                              </View>
+                            </View>
+                          )}
+                        </>
+                      )}
+                    </View>
+
+                    {canPay && (
+                      <View style={styles.personBlock}>
+                        <Text style={styles.personBlockTitle}>{t('team.pay')}</Text>
+                        <Text style={styles.personBlockText}>
+                          {openPerson.base_salary > 0
+                            ? `${formatMoney(openPerson.base_salary)} ${openPerson.agreement_type === 'net' ? t('payroll.netShort') : t('payroll.grossShort')}`
+                            : t('team.noSalaryText')}
+                        </Text>
+                        <TouchableOpacity
+                          style={styles.personAction}
+                          onPress={() => { const id = openPerson.id; setOpenPerson(null); router.push(`/payroll?person=${id}`); }}
+                        >
+                          <Ionicons name="wallet-outline" size={16} color={COLORS.primary} />
+                          <Text style={styles.personActionText}>{openPerson.base_salary > 0 ? t('team.payInPayroll') : t('team.setPay')}</Text>
+                        </TouchableOpacity>
+                      </View>
+                    )}
+
+                    {canAdd && !openPerson.has_account && (
+                      <TouchableOpacity style={styles.leftButton} onPress={() => markLeft(openPerson)}>
+                        <Ionicons name="exit-outline" size={16} color={COLORS.danger} />
+                        <Text style={styles.leftButtonText}>{t('team.leftTitle')}</Text>
+                      </TouchableOpacity>
+                    )}
+                  </>
+                )}
+              </ScrollView>
+              {openPerson && canAdd && (
+                <PressableScale style={[styles.inviteButton, savingPerson && styles.buttonDisabled]} onPress={savePerson} disabled={savingPerson}>
+                  {savingPerson ? <ActivityIndicator color="white" /> : <Text style={styles.inviteButtonText}>{t('users.saveChanges')}</Text>}
+                </PressableScale>
+              )}
+            </View>
+          </BottomSheet>
+
           {/* Invitation Code Modal */}
           <Modal visible={showCodeModal} animationType="fade" transparent>
             <View style={styles.modalOverlay}>
@@ -756,6 +1175,43 @@ export default function UsersManagementScreen() {
 }
 
 const styles = StyleSheet.create({
+  sectionHint: { fontSize: 13, color: COLORS.textMuted, lineHeight: 19, marginBottom: 12 },
+  personPay: { fontSize: 12, color: COLORS.textSecondary, marginTop: 2 },
+  outsideButton: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start',
+    paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: withAlpha(COLORS.primary, 0.6),
+  },
+  outsideButtonText: { color: COLORS.primary, fontSize: 14, fontWeight: '600' },
+  toggleRow: {
+    flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 12, marginBottom: 12,
+    borderRadius: 12, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.background,
+  },
+  toggleTitle: { color: 'white', fontSize: 15, fontWeight: '600' },
+  toggleHint: { color: COLORS.textMuted, fontSize: 12.5, lineHeight: 18, marginTop: 2 },
+  agreementRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  agreementChip: {
+    paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999,
+    borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.background,
+  },
+  agreementChipActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
+  agreementChipText: { color: COLORS.textSecondary, fontSize: 13 },
+  agreementChipTextActive: { color: 'white', fontWeight: '600' },
+  personBlock: {
+    marginTop: 4, marginBottom: 14, padding: 14, borderRadius: 14,
+    borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.background,
+  },
+  personBlockTitle: { color: COLORS.textSecondary, fontSize: 12.5, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4 },
+  personBlockText: { color: 'white', fontSize: 14.5, lineHeight: 20, marginTop: 6 },
+  personActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  sameAs: { marginTop: 16, paddingTop: 14, borderTopWidth: 1, borderTopColor: COLORS.border },
+  sameAsHint: { color: COLORS.textSecondary, fontSize: 13, lineHeight: 18, marginTop: 4 },
+  personAction: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginTop: 10,
+    paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: COLORS.border,
+  },
+  personActionText: { color: COLORS.primary, fontSize: 13.5, fontWeight: '600' },
+  leftButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 10, marginBottom: 8 },
+  leftButtonText: { color: COLORS.danger, fontSize: 13.5, fontWeight: '600' },
   backgroundImage: {
     flex: 1,
   },

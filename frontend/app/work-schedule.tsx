@@ -183,17 +183,20 @@ export default function WorkScheduleScreen() {
       setMonthEnd(mEnd);
 
       const filterUserId = canManage ? (selectedUserId || undefined) : undefined;
-      const [occData, dir, leaveData, employees] = await Promise.all([
+      const [occData, leaveData, employees] = await Promise.all([
         api.getShiftOccurrences(start, end, filterUserId),
-        canManage ? api.getCompanyDirectory() : Promise.resolve([]),
         canManage ? api.getScheduleLeave(start, end) : Promise.resolve({ leave: [] }),
         canManage ? api.getEmployees(true) : Promise.resolve([]),
       ]);
       setOccurrences(occData.occurrences);
-      setDirectory(dir);
+      // The people of the schedule are the team (server: services/people) -
+      // everyone who works here, with an account or without; each by their
+      // key, which shifts, payments and leave all use.
+      const team = employees.map((e) => ({ user_id: e.key || e.linked_user_id || `person:${e.id}`, name: e.name, picture: e.picture || null }));
+      setDirectory(team);
       setLeaveEntries(leaveData.leave);
       const linkMap: Record<string, string> = {};
-      employees.forEach((e) => { if (e.linked_user_id) linkMap[e.linked_user_id] = e.id; });
+      employees.forEach((e) => { linkMap[e.key || e.linked_user_id || `person:${e.id}`] = e.id; });
       setEmployeeIdByUserId(linkMap);
 
       // A summary only makes sense for ONE person - skip it in the
@@ -409,23 +412,8 @@ export default function WorkScheduleScreen() {
   };
 
   const handleGridCellLongPress = (userId: string, dateKey: string, dayOccs: ShiftOccurrence[], leave?: ScheduleLeaveEntry) => {
-    if (dayOccs.length > 0 || leave) return;
-    if (!employeeIdByUserId[userId]) {
-      // Leave belongs to a payroll card: who can make one is taken straight
-      // there, with this person's name and account already filled in.
-      const member = directory.find((d) => d.user_id === userId);
-      Alert.alert(
-        t('schedule.noLinkedEmployeeTitle'),
-        t(canPay ? 'schedule.noLinkedEmployeeHint' : 'schedule.noLinkedEmployeeAsk'),
-        canPay
-          ? [
-              { text: t('common.cancel'), style: 'cancel' },
-              { text: t('schedule.linkToPayroll'), onPress: () => router.push({ pathname: '/payroll', params: { link: userId, name: member?.name || '' } }) },
-            ]
-          : undefined,
-      );
-      return;
-    }
+    // Everyone on the grid is a person of the team, so leave is theirs.
+    if (dayOccs.length > 0 || leave || !employeeIdByUserId[userId]) return;
     setLeaveFormUserId(userId);
     const d = new Date(`${dateKey}T00:00:00`);
     setLeaveStartDate(d);
@@ -761,12 +749,10 @@ export default function WorkScheduleScreen() {
                     <View style={styles.emptyContainer}>
                       <Ionicons name="people-outline" size={64} color={COLORS.border} />
                       <Text style={styles.emptyText}>{t('schedule.gridEmptyTeam')}</Text>
-                      {hasPermission('manage_users') && (
-                        <TouchableOpacity style={styles.emptyAddButton} onPress={() => router.push('/users-management?invite=1')} accessibilityRole="button">
-                          <Ionicons name="person-add" size={16} color="white" />
-                          <Text style={styles.emptyAddText}>{t('team.inviteColleague')}</Text>
-                        </TouchableOpacity>
-                      )}
+                      <TouchableOpacity style={styles.emptyAddButton} onPress={() => router.push('/users-management')} accessibilityRole="button">
+                        <Ionicons name="people" size={16} color="white" />
+                        <Text style={styles.emptyAddText}>{t('team.toTeam')}</Text>
+                      </TouchableOpacity>
                     </View>
                   ) : (
                     <>

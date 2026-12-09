@@ -34,6 +34,7 @@ import html
 
 import server
 from routers.company import accept_invitation_code
+from services import people
 from services import pilot
 from services import two_factor as tf
 
@@ -362,6 +363,11 @@ async def register_user(request: Request, user_data: UserRegister, response: Res
     if invitation:
         await ensure_membership(user_id, company_id, role, permissions)
         await server.db.invitations.update_one({"id": invitation["id"]}, {"$set": {"status": "accepted"}})
+        # As when a code is typed in later: the person of the team the
+        # invitation was for gets this account, not a second place.
+        if invitation.get("employee_id"):
+            await people.link_account(server.db, company_id, invitation["employee_id"], user_id)
+        await people.sync_company(server.db, company_id)
 
     email_code_sent = await _send_email_code(new_user) if needs_check else False
 

@@ -190,7 +190,7 @@ export default function MessagesScreen() {
                       <View>
                         <Text style={styles.emptyText}>{t('messages.noMembers')}</Text>
                         {/* No one to write to yet: who can invite is taken there. */}
-                        {hasPermission('manage_users') && (
+                        {user?.role === 'owner' && (
                           <TouchableOpacity
                             style={styles.inviteButton}
                             accessibilityRole="button"

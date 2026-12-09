@@ -17,6 +17,7 @@ import server
 # (payload, current_user) is safe.
 from routers.payroll import create_payroll_entry
 from routers.schedule import create_schedule_payment
+from services import people
 
 router = APIRouter(prefix="/api")
 
@@ -61,11 +62,10 @@ async def batch_pay(payload: BatchPayRequest, current_user: User = Depends(get_c
 
     member_names: Dict[str, str] = {}
     if payload.schedule_payments:
-        user_ids = [item.user_id for item in payload.schedule_payments]
-        members = await server.db.users.find(
-            {"user_id": {"$in": user_ids}, **scope}, {"_id": 0, "user_id": 1, "name": 1}
-        ).to_list(1000)
-        member_names = {m["user_id"]: m["name"] for m in members}
+        # A person paid by the hour may have no account (services/people).
+        member_names = await people.names_for_keys(
+            server.db, company_id, [item.user_id for item in payload.schedule_payments],
+        )
 
     results: List[BatchPayResultItem] = []
 

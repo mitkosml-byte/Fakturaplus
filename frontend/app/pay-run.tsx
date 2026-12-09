@@ -16,7 +16,7 @@ import { format } from 'date-fns/format';
 import { Alert } from '../src/utils/alert';
 import { Haptics } from '../src/utils/haptics';
 import { api } from '../src/services/api';
-import { Employee, BatchPayResultItem } from '../src/types';
+import { BatchPayResultItem } from '../src/types';
 import { useTranslation } from '../src/i18n';
 import { useAuth } from '../src/contexts/AuthContext';
 import { AccessDenied, ScreenEnter, Avatar } from '../src/components';
@@ -29,7 +29,20 @@ function toDateStr(d: Date): string {
   return format(d, 'yyyy-MM-dd');
 }
 
-type PendingMember = { user_id: string; name: string; picture: string | null; total_hours: number; estimated_pay: number };
+// One row for each person of the team (server: services/people): their
+// salary not yet paid for the month and their hours from the schedule not
+// yet paid - one tick pays both. Before, the same person could stand twice,
+// once on each list.
+type PayRow = {
+  key: string;
+  name: string;
+  picture: string | null;
+  employeeId: string | null;
+  salary: number | null;
+  agreement: string | null;
+  hours: number;
+  hourlyPay: number;
+};
 
 export default function PayRunScreen() {
   const router = useRouter();
@@ -39,13 +52,11 @@ export default function PayRunScreen() {
 
   const [selectedMonth, setSelectedMonth] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [loading, setLoading] = useState(true);
-  const [pendingEmployees, setPendingEmployees] = useState<Employee[]>([]);
-  const [pendingMembers, setPendingMembers] = useState<PendingMember[]>([]);
+  const [rows, setRows] = useState<PayRow[]>([]);
   // Whether there is anyone to pay at all this month - with no one, "everyone
-  // is paid" would not be true, and the way on is to add an employee.
+  // is paid" would not be true.
   const [anyoneToPay, setAnyoneToPay] = useState(true);
-  const [selectedEmployeeIds, setSelectedEmployeeIds] = useState<Set<string>>(new Set());
-  const [selectedMemberIds, setSelectedMemberIds] = useState<Set<string>>(new Set());
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [processing, setProcessing] = useState(false);
   const [results, setResults] = useState<BatchPayResultItem[] | null>(null);
 
@@ -57,46 +68,51 @@ export default function PayRunScreen() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [employees, entries, occData, paymentsData, directory] = await Promise.all([
+      const [employees, entries, occData, paymentsData] = await Promise.all([
         api.getEmployees(true),
         api.getPayrollEntries({ month: periodMonth, year: periodYear }),
         api.getShiftOccurrences(monthStart, monthEnd),
         api.getSchedulePayments(monthStart, monthEnd),
-        api.getCompanyDirectory(),
       ]);
 
       const paidEmployeeIds = new Set(entries.map((e) => e.employee_id));
-      setPendingEmployees(employees.filter((e) => !paidEmployeeIds.has(e.id)));
-
-      const totalsByUser: Record<string, { hours: number; pay: number }> = {};
+      const totalsByKey: Record<string, { hours: number; pay: number; name: string }> = {};
       // The same rule the server pays by: a day of the person's leave is
       // not paid unless a manager recorded the hours actually worked.
       occData.occurrences.filter((o) => o.payable !== false).forEach((o) => {
-        const cur = totalsByUser[o.user_id] || { hours: 0, pay: 0 };
+        const cur = totalsByKey[o.user_id] || { hours: 0, pay: 0, name: o.user_name };
         cur.hours += o.hours;
         cur.pay += o.hours * (o.hourly_rate || 0);
-        totalsByUser[o.user_id] = cur;
+        totalsByKey[o.user_id] = cur;
       });
-      const paidUserIds = new Set(paymentsData.payments.map((p) => p.user_id));
-      const members: PendingMember[] = Object.entries(totalsByUser)
-        .filter(([userId, totals]) => totals.pay > 0 && !paidUserIds.has(userId))
-        .map(([userId, totals]) => {
-          const dirEntry = directory.find((d) => d.user_id === userId);
-          return {
-            user_id: userId,
-            name: dirEntry?.name || '?',
-            picture: dirEntry?.picture || null,
-            total_hours: Math.round(totals.hours * 100) / 100,
-            estimated_pay: Math.round(totals.pay * 100) / 100,
-          };
+      const paidKeys = new Set(paymentsData.payments.map((p) => p.user_id));
+
+      const byKey = new Map<string, PayRow>();
+      employees.forEach((e) => {
+        const key = e.key || e.linked_user_id || `person:${e.id}`;
+        byKey.set(key, {
+          key, name: e.name, picture: e.picture || null, employeeId: e.id,
+          salary: e.base_salary > 0 && !paidEmployeeIds.has(e.id) ? e.base_salary : null,
+          agreement: e.agreement_type, hours: 0, hourlyPay: 0,
         });
-      setPendingMembers(members);
-      setAnyoneToPay(employees.length > 0 || Object.values(totalsByUser).some((totals) => totals.pay > 0));
+      });
+      Object.entries(totalsByKey).forEach(([key, totals]) => {
+        if (totals.pay <= 0 || paidKeys.has(key)) return;
+        const row = byKey.get(key) || {
+          key, name: totals.name || '?', picture: null, employeeId: null, salary: null, agreement: null, hours: 0, hourlyPay: 0,
+        };
+        row.hours = Math.round(totals.hours * 100) / 100;
+        row.hourlyPay = Math.round(totals.pay * 100) / 100;
+        byKey.set(key, row);
+      });
+      setRows(Array.from(byKey.values()).filter((r) => r.salary !== null || r.hourlyPay > 0));
+      setAnyoneToPay(
+        employees.some((e) => e.base_salary > 0) || Object.values(totalsByKey).some((totals) => totals.pay > 0),
+      );
 
       // Selections from a previous period aren't meaningful once the
       // underlying pending list changes.
-      setSelectedEmployeeIds(new Set());
-      setSelectedMemberIds(new Set());
+      setSelected(new Set());
       setResults(null);
     } catch (error: any) {
       Alert.alert(t('common.error'), error.message);
@@ -112,35 +128,28 @@ export default function PayRunScreen() {
     setSelectedMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1));
   };
 
-  const toggleEmployee = (id: string) => {
-    setSelectedEmployeeIds((prev) => {
+  const toggle = (key: string) => {
+    setSelected((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) next.delete(id); else next.add(id);
-      return next;
-    });
-  };
-
-  const toggleMember = (id: string) => {
-    setSelectedMemberIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id); else next.add(id);
+      if (next.has(key)) next.delete(key); else next.add(key);
       return next;
     });
   };
 
   const handleProcess = async () => {
-    if (selectedEmployeeIds.size === 0 && selectedMemberIds.size === 0) {
+    const picked = rows.filter((r) => selected.has(r.key));
+    if (picked.length === 0) {
       Alert.alert(t('common.error'), t('payRun.pickAtLeastOne'));
       return;
     }
     setProcessing(true);
     try {
       const response = await api.batchPay({
-        payroll_entries: Array.from(selectedEmployeeIds).map((employee_id) => ({
-          employee_id, period_month: periodMonth, period_year: periodYear,
+        payroll_entries: picked.filter((r) => r.salary !== null && r.employeeId).map((r) => ({
+          employee_id: r.employeeId as string, period_month: periodMonth, period_year: periodYear,
         })),
-        schedule_payments: Array.from(selectedMemberIds).map((user_id) => ({
-          user_id, period_start: monthStart, period_end: monthEnd,
+        schedule_payments: picked.filter((r) => r.hourlyPay > 0).map((r) => ({
+          user_id: r.key, period_start: monthStart, period_end: monthEnd,
         })),
       });
       setResults(response.results);
@@ -183,9 +192,9 @@ export default function PayRunScreen() {
 
   if (!canManage) return <AccessDenied />;
 
-  const totalSelectedAmount =
-    pendingEmployees.filter((e) => selectedEmployeeIds.has(e.id)).reduce((sum, e) => sum + e.base_salary, 0) +
-    pendingMembers.filter((m) => selectedMemberIds.has(m.user_id)).reduce((sum, m) => sum + m.estimated_pay, 0);
+  const totalSelectedAmount = rows
+    .filter((r) => selected.has(r.key))
+    .reduce((sum, r) => sum + (r.salary || 0) + r.hourlyPay, 0);
 
   return (
     <ScreenEnter>
@@ -246,7 +255,7 @@ export default function PayRunScreen() {
                 </View>
               )}
 
-              {pendingEmployees.length === 0 && pendingMembers.length === 0 ? (
+              {rows.length === 0 ? (
                 anyoneToPay ? (
                   <View style={styles.emptyContainer}>
                     <Ionicons name="checkmark-done-circle-outline" size={64} color={COLORS.border} />
@@ -257,71 +266,46 @@ export default function PayRunScreen() {
                     <Ionicons name="people-outline" size={64} color={COLORS.border} />
                     <Text style={styles.emptyText}>{t('payRun.noOne')}</Text>
                     <Text style={styles.emptyHintText}>{t('payRun.noOneHint')}</Text>
-                    {canManage && (
-                      <TouchableOpacity style={styles.emptyAddButton} onPress={() => router.push('/payroll?new=1')} accessibilityRole="button">
-                        <Ionicons name="person-add" size={16} color="white" />
-                        <Text style={styles.emptyAddText}>{t('payroll.newEmployee')}</Text>
-                      </TouchableOpacity>
-                    )}
+                    <TouchableOpacity style={styles.emptyAddButton} onPress={() => router.push('/payroll')} accessibilityRole="button">
+                      <Ionicons name="wallet-outline" size={16} color="white" />
+                      <Text style={styles.emptyAddText}>{t('payRun.toPayroll')}</Text>
+                    </TouchableOpacity>
                   </View>
                 )
               ) : (
-                <>
-                  {pendingEmployees.length > 0 && (
-                    <View style={styles.section}>
-                      <Text style={styles.sectionTitle}>{t('payRun.fixedSalary')}</Text>
-                      {pendingEmployees.map((emp) => (
-                        <TouchableOpacity key={emp.id} style={styles.row} onPress={() => toggleEmployee(emp.id)}>
-                          <Ionicons
-                            name={selectedEmployeeIds.has(emp.id) ? 'checkbox' : 'square-outline'}
-                            size={22}
-                            color={COLORS.primary}
-                          />
-                          <View style={{ flex: 1, marginLeft: 10 }}>
-                            <Text style={styles.rowName}>{emp.name}</Text>
-                            <Text style={styles.rowMeta}>
-                              {formatMoney(emp.base_salary)} {emp.agreement_type === 'net' ? t('payroll.netShort') : t('payroll.grossShort')}
-                            </Text>
-                          </View>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                  )}
-
-                  {pendingMembers.length > 0 && (
-                    <View style={styles.section}>
-                      <Text style={styles.sectionTitle}>{t('payRun.hourly')}</Text>
-                      {pendingMembers.map((m) => (
-                        <TouchableOpacity key={m.user_id} style={styles.row} onPress={() => toggleMember(m.user_id)}>
-                          <Ionicons
-                            name={selectedMemberIds.has(m.user_id) ? 'checkbox' : 'square-outline'}
-                            size={22}
-                            color={COLORS.primary}
-                          />
-                          <Avatar uri={m.picture} name={m.name} size={28} />
-                          <View style={{ flex: 1, marginLeft: 10 }}>
-                            <Text style={styles.rowName}>{m.name}</Text>
-                            <Text style={styles.rowMeta}>
-                              {m.total_hours}ч · {formatMoney(m.estimated_pay)}
-                            </Text>
-                          </View>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                  )}
-                </>
+                <View style={styles.section}>
+                  {rows.map((r) => (
+                    <TouchableOpacity key={r.key} style={styles.row} onPress={() => toggle(r.key)}>
+                      <Ionicons name={selected.has(r.key) ? 'checkbox' : 'square-outline'} size={22} color={COLORS.primary} />
+                      <Avatar uri={r.picture} name={r.name} size={28} />
+                      <View style={{ flex: 1, marginLeft: 10 }}>
+                        <Text style={styles.rowName}>{r.name}</Text>
+                        {r.salary !== null && (
+                          <Text style={styles.rowMeta}>
+                            {t('payRun.salaryPart')}: {formatMoney(r.salary)} {r.agreement === 'net' ? t('payroll.netShort') : t('payroll.grossShort')}
+                          </Text>
+                        )}
+                        {r.hourlyPay > 0 && (
+                          <Text style={styles.rowMeta}>
+                            {t('payRun.hoursPart').replace('{hours}', String(r.hours))} · {formatMoney(r.hourlyPay)}
+                          </Text>
+                        )}
+                      </View>
+                    </TouchableOpacity>
+                  ))}
+                </View>
               )}
             </ScrollView>
           )}
 
-          {(selectedEmployeeIds.size > 0 || selectedMemberIds.size > 0) && (
+          {selected.size > 0 && (
             <View style={styles.footer}>
               <TouchableOpacity style={[styles.processButton, processing && { opacity: 0.6 }]} onPress={handleProcess} disabled={processing}>
                 {processing ? (
                   <ActivityIndicator color="white" />
                 ) : (
                   <Text style={styles.processButtonText}>
-                    {t('payRun.processSelected').replace('{count}', String(selectedEmployeeIds.size + selectedMemberIds.size)).replace('{amount}', formatAmount(totalSelectedAmount))}
+                    {t('payRun.processSelected').replace('{count}', String(selected.size)).replace('{amount}', formatAmount(totalSelectedAmount))}
                   </Text>
                 )}
               </TouchableOpacity>

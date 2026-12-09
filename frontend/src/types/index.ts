@@ -1831,6 +1831,21 @@ export interface Employee {
   // The location they work at - its payroll goes there.
   location_id?: string | null;
   created_at: string;
+  // The one team list (server: services/people). Every person who works
+  // here is one of these: one with an account gets theirs by itself.
+  // `key` names them in the schedule - their account, or "person:<id>".
+  key?: string;
+  has_account?: boolean;
+  // Their account's role, picture and (for who manages access) email.
+  role?: string | null;
+  picture?: string | null;
+  email?: string | null;
+  // An invitation sent for them is waiting.
+  invited?: boolean;
+  // Made by itself for an account.
+  from_account?: boolean;
+  // Day and month ("MM-DD") of a person without an account.
+  birthday?: string | null;
 }
 
 // An employee's paid leave in a year, in working days.
@@ -1850,8 +1865,9 @@ export interface EmployeeCreate {
   name: string;
   position?: string;
   hire_date?: string;
-  base_salary: number;
-  agreement_type: PayrollAgreementType;
+  // None for a person of the team without a salary here.
+  base_salary?: number;
+  agreement_type?: PayrollAgreementType;
   food_vouchers?: number;
   additional_insurance?: number;
   linked_user_id?: string | null;
@@ -2003,12 +2019,14 @@ export interface TeamNotesResponse {
   net_score: number;
 }
 
+// A person of the team (server: services/people). One without an account
+// has their key in user_id ("person:<id>") and no email or role.
 export interface TeamMemberIdentity {
   user_id: string;
   name: string;
-  email: string;
+  email: string | null;
   picture?: string | null;
-  role: 'owner' | 'manager' | 'staff' | 'accountant';
+  role: 'owner' | 'manager' | 'staff' | 'accountant' | null;
   permissions: string[];
   created_at: string;
 }

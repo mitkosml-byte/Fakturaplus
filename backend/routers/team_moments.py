@@ -132,6 +132,20 @@ async def greet_birthday(company: dict, person: dict) -> bool:
     return True
 
 
+async def announce_birthday(company: dict, person: dict) -> bool:
+    """The birthday of a person of the team without an account (their day
+    is kept with them in Екип): said to the team in its channel, so it is
+    greeted in person."""
+    company_id = company["id"]
+    if not await _once(f"birthday:{company_id}:person:{person['id']}:{dc.today_year()}", company_id):
+        return False
+    text = f"Днес е рожденият ден на {dc.first_name(person.get('name'))}! 🎉 Не забравяйте да го поздравите."
+    members = await get_team_members(company_id)
+    await _post(company_id, team_channel_id(company_id), APP_SENDER["user_id"], APP_SENDER["name"], text, "birthday",
+                [m["user_id"] for m in members], "Екипен чат")
+    return True
+
+
 async def remind_holiday(company: dict, today: date) -> bool:
     """The team, the day before an official holiday: does the business work?"""
     company_id = company["id"]
@@ -175,6 +189,19 @@ async def team_moments_tick(now: Optional[datetime] = None) -> Dict[str, int]:
             if not company or not company_modules(company)["team"] or not _moments(company)["birthdays"]:
                 continue
             sent["birthdays"] += int(await greet_birthday(company, person))
+        # People of the team without an account (services/people) - one
+        # with an account is greeted above, by their own day.
+        without_account = await server.db.employees.find(
+            {"birthday": {"$in": sorted(days)}, "linked_user_id": None, "active": True, "company_id": {"$ne": None}},
+            {"_id": 0, "id": 1, "name": 1, "birthday": 1, "company_id": 1},
+        ).to_list(ALL_ROWS)
+        for person in without_account:
+            if not dc.birthday_today(person.get("birthday"), today):
+                continue
+            company = await server.db.companies.find_one({"id": person["company_id"]}, {"_id": 0})
+            if not company or not company_modules(company)["team"] or not _moments(company)["birthdays"]:
+                continue
+            sent["birthdays"] += int(await announce_birthday(company, person))
     if now.hour >= REMINDER_HOUR and server._holiday_name_for_date((today + timedelta(days=1)).isoformat()):
         companies = await server.db.companies.find({}, {"_id": 0}).to_list(ALL_ROWS)
         for company in companies:

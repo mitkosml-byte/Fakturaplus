@@ -223,7 +223,8 @@ def test_salaries_not_entered_yet_are_expected(client, monkeypatch):
     assert september["costs"]["payroll"] == 0
 
     # November's payroll entered: it counts, and nothing is expected any more.
-    [employee] = client.get("/api/employees", headers=owner).json()
+    # The salaried one - the owner is in the team too, without a salary.
+    [employee] = [p for p in client.get("/api/employees", headers=owner).json() if p["base_salary"] > 0]
     client.post("/api/payroll", headers=owner, json={"employee_id": employee["id"], "period_month": 11, "period_year": 2026, "gross_amount": 1000})
     entered = client.get("/api/statistics/margins", headers=owner, params=NOVEMBER).json()
     assert entered["costs"]["payroll_expected"] == 0 and entered["costs"]["payroll"] == round(cost * 21 / 30, 2)

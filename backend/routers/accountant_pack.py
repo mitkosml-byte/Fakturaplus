@@ -13,6 +13,7 @@ from fastapi import APIRouter
 from server import *
 from server import _count_bg
 import server
+from services import people
 from services import photo_store
 from services.month_names import MONTHS_BG_TITLE
 
@@ -126,7 +127,10 @@ async def _pack_checks(company_id: Optional[str], scope: dict, period: Period, r
         })
     if modules["payroll"]:
         paid = {entry.get("employee_id") for entry in records["payroll"]}
-        employees = await server.db.employees.find({**scope, "active": True}, {"_id": 0, "id": 1, "name": 1, "hire_date": 1}).to_list(ALL_ROWS)
+        # Who has a salary here (a person of the team without one expects none).
+        employees = await server.db.employees.find(
+            {**scope, "active": True, "base_salary": {"$gt": 0}}, {"_id": 0, "id": 1, "name": 1, "hire_date": 1},
+        ).to_list(ALL_ROWS)
         without = [
             e for e in employees
             if e["id"] not in paid and not (e.get("hire_date") and str(e["hire_date"]) > period.end_text)
@@ -254,7 +258,8 @@ async def get_accountant_pack(month: Optional[str] = None, current_user: User = 
     ).sort("sent_at", -1).limit(1).to_list(1) if company_id else []
     return {
         **summary,
-        "accountant_email": (company or {}).get("accountant_email"),
+        # The accountant of the team, when none was typed in yet (services/people).
+        "accountant_email": (company or {}).get("accountant_email") or await people.accountant_email(server.db, company_id),
         "email_available": server.EMAIL_FEATURES_ENABLED,
         "last_sent": sent[0] if sent else None,
     }
@@ -288,7 +293,9 @@ async def send_accountant_pack(request: Request, payload: PackSend, current_user
     if not company_id:
         raise HTTPException(status_code=400, detail="Нямате фирма")
     company = await server.db.companies.find_one({"id": company_id}, {"_id": 0, "name": 1, "accountant_email": 1}) or {}
-    to_email = str(payload.email or company.get("accountant_email") or "").strip()
+    to_email = str(
+        payload.email or company.get("accountant_email") or await people.accountant_email(server.db, company_id) or ""
+    ).strip()
     if not to_email:
         raise HTTPException(status_code=400, detail="Въведете имейла на счетоводителя")
     period = _month_period(payload.month)

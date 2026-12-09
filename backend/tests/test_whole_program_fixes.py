@@ -10,6 +10,15 @@ import server
 from services.business_calendar import Period, today_local
 
 
+def _person_of(client, headers, user_id, **changes):
+    """The team's own record of the person with this account (services/
+    people) - made by itself; given the changes asked for."""
+    person = next(p for p in client.get("/api/employees", headers=headers).json() if p["key"] == user_id)
+    reply = client.put(f"/api/employees/{person['id']}", headers=headers, json=changes)
+    assert reply.status_code == 200, reply.text
+    return reply.json()
+
+
 def _user(company_id, role, permissions, name):
     user_id = f"user_{uuid.uuid4().hex[:12]}"
     token = uuid.uuid4().hex
@@ -345,9 +354,7 @@ def test_c1_duplicate_revenue_days_and_payroll_merge_into_one(monkeypatch):
 def test_z4_schedule_pay_leaves_out_days_of_leave(client):
     company_id, owner_id, owner = _company()
     worker_id, _ = _user(company_id, "staff", [], "Работник")
-    employee = client.post("/api/employees", headers=owner, json={
-        "name": "Работник", "base_salary": 1000, "linked_user_id": worker_id,
-    }).json()
+    employee = _person_of(client, owner, worker_id, base_salary=1000)
     # Mon-Fri 8h at 10 €/h, the Wednesday on leave.
     for day in ("2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11"):
         assert client.post("/api/schedule/shifts", headers=owner, json={
@@ -580,9 +587,7 @@ def test_z1_z2_p5_schedule_wages_are_payroll_on_the_days_worked_and_double_pay_a
 
     # The same person on formal payroll for that month: paying the schedule
     # too needs a yes, and so does a payroll month already paid by schedule.
-    employee = client.post("/api/employees", headers=owner, json={
-        "name": "Работник", "base_salary": 1100, "linked_user_id": worker_id,
-    }).json()
+    employee = _person_of(client, owner, worker_id, base_salary=1100)
     assert client.post("/api/payroll", headers=owner, json={
         "employee_id": employee["id"], "period_month": first.month, "period_year": first.year,
     }).status_code == 200

@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
 import { format } from 'date-fns/format';
 import { Alert } from '../utils/alert';
 import { Haptics } from '../utils/haptics';
@@ -27,8 +26,7 @@ type Props = {
 export function TeamMemberProfileSheet({ visible, userId, onClose }: Props) {
   const { t, dateLocale } = useTranslation();
   const { language } = useLanguageStore();
-  const { user: currentUser, hasPermission } = useAuth();
-  const router = useRouter();
+  const { user: currentUser } = useAuth();
 
   const [loading, setLoading] = useState(false);
   const [profile, setProfile] = useState<TeamMemberProfile | null>(null);
@@ -114,11 +112,18 @@ export function TeamMemberProfileSheet({ visible, userId, onClose }: Props) {
               <Avatar uri={profile.member.picture} name={profile.member.name} size={56} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.name} numberOfLines={1}>{profile.member.name}</Text>
-                <View style={[styles.roleBadge, { backgroundColor: `${getRoleColor(profile.member.role)}20` }]}>
-                  <Text style={[styles.roleBadgeText, { color: getRoleColor(profile.member.role) }]}>
-                    {getRoleName(profile.member.role, language)}
-                  </Text>
-                </View>
+                {/* A person of the team without an account has no role in the app. */}
+                {profile.member.role ? (
+                  <View style={[styles.roleBadge, { backgroundColor: `${getRoleColor(profile.member.role)}20` }]}>
+                    <Text style={[styles.roleBadgeText, { color: getRoleColor(profile.member.role) }]}>
+                      {getRoleName(profile.member.role, language)}
+                    </Text>
+                  </View>
+                ) : (
+                  <View style={[styles.roleBadge, { backgroundColor: `${COLORS.textMuted}20` }]}>
+                    <Text style={[styles.roleBadgeText, { color: COLORS.textMuted }]}>{t('team.noAccount')}</Text>
+                  </View>
+                )}
               </View>
               <TouchableOpacity onPress={onClose} hitSlop={8}>
                 <Ionicons name="close" size={26} color={COLORS.textSecondary} />
@@ -145,24 +150,7 @@ export function TeamMemberProfileSheet({ visible, userId, onClose }: Props) {
                   )}
                 </>
               ) : (
-                <>
-                  <Text style={styles.noLinkText}>{t('teamProfile.noEmployeeLink')}</Text>
-                  {/* The payroll card is made (or found by name) in Payroll,
-                      already tied to this person - not left to look for. */}
-                  {hasPermission('manage_payroll') && (
-                    <TouchableOpacity
-                      style={styles.linkButton}
-                      accessibilityRole="button"
-                      onPress={() => {
-                        onClose();
-                        router.push({ pathname: '/payroll', params: { link: profile.member.user_id, name: profile.member.name } });
-                      }}
-                    >
-                      <Ionicons name="link" size={14} color={COLORS.primary} />
-                      <Text style={styles.linkButtonText}>{t('schedule.linkToPayroll')}</Text>
-                    </TouchableOpacity>
-                  )}
-                </>
+                <Text style={styles.noLinkText}>{t('teamProfile.noEmployeeLink')}</Text>
               )}
             </View>
 
@@ -300,11 +288,7 @@ const styles = StyleSheet.create({
   infoLabel: { fontSize: 13, color: COLORS.textSecondary },
   infoValue: { fontSize: 13, color: 'white', fontWeight: '600' },
   noLinkText: { fontSize: 12, color: COLORS.textMuted, fontStyle: 'italic' },
-  linkButton: {
-    flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginTop: 8,
-    paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10, borderWidth: 1, borderColor: COLORS.primary,
-  },
-  linkButtonText: { fontSize: 13, color: COLORS.primary, fontWeight: '600' },
+
   sectionTitle: { fontSize: 14, fontWeight: '700', color: COLORS.primaryLight, marginTop: 18, marginBottom: 8 },
   statsRow: { flexDirection: 'row', backgroundColor: COLORS.background, borderRadius: 12, padding: 12, justifyContent: 'space-around' },
   statItem: { alignItems: 'center' },

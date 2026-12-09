@@ -34,6 +34,8 @@ _eik_check_digit,
 )
 import server
 from routers.locations import require_location
+from services import day_card as dc
+from services import people
 from pymongo.errors import DuplicateKeyError
 
 router = APIRouter(prefix="/api")
@@ -111,18 +113,40 @@ async def delete_payroll_rates_version(effective_from: str, current_user: User =
     )
     return await get_payroll_rates_dict(company_id)
 
-async def _validate_linked_user_id(linked_user_id: Optional[str], company_id: Optional[str], scope: dict) -> None:
-    if linked_user_id is None:
-        return
-    member = await server.db.users.find_one({"user_id": linked_user_id, **scope}, {"_id": 0, "user_id": 1})
-    if not member:
-        raise HTTPException(status_code=404, detail="Избраният потребител не е от вашата фирма")
+TEAM_RIGHTS = {"manage_payroll", "manage_users"}
+# Who manages access adds a person and keeps their name, position, birthday
+# and whether they still work here; pay, leave days, location, the hire date
+# and removing the card stay with payroll.
+TEAM_FIELDS = ("name", "position", "birthday", "active")
+PERSON_HAS_ACCOUNT_LEFT = (
+    "Този човек още влиза в приложението. Първо спрете достъпа му в „Екип“, "
+    "после го отбележете като напуснал."
+)
+PERSON_HAS_ACCOUNT_DELETE = (
+    "Този човек има профил в приложението. Махнете достъпа му в „Екип“, после го изтрийте - "
+    "или го отбележете като напуснал."
+)
+
+
+def _require_team_right(current_user: User) -> set:
+    """A person of the team is added or changed by who manages access or
+    payroll; their pay only by who has payroll."""
+    granted = set(current_user.permissions or [])
+    if not TEAM_RIGHTS & granted:
+        raise HTTPException(status_code=403, detail="Нямате права за тази операция")
+    return granted
+
 
 @router.post("/employees", response_model=Employee)
 async def create_employee(employee: EmployeeCreate, current_user: User = Depends(get_current_user)):
-    require_permission(current_user, "manage_payroll")
+    """A person added to the team - the one place people are added. An
+    account is never tied by hand: it becomes a person's through the
+    invitation sent for them, or by its name (services/people)."""
+    granted = _require_team_right(current_user)
     company_id, scope = await get_company_scope(current_user)
-    await _validate_linked_user_id(employee.linked_user_id, company_id, scope)
+    employee.linked_user_id = None
+    if "manage_payroll" not in granted:
+        employee = EmployeeCreate(name=employee.name, position=employee.position)
     employee.location_id = await require_location(company_id, employee.location_id)
 
     employee_obj = Employee(user_id=current_user.user_id, company_id=company_id, **employee.model_dump())
@@ -138,44 +162,91 @@ async def create_employee(employee: EmployeeCreate, current_user: User = Depends
     )
     return employee_obj
 
-@router.get("/employees", response_model=List[Employee])
+@router.get("/employees", response_model=List[EmployeeOut])
 async def get_employees(active_only: bool = False, current_user: User = Depends(get_current_user)):
-    # The team list is also what absences and the schedule pick people
-    # from ("Бюджет"); salaries in it only for who has payroll.
+    # The one list of the team (services/people): what Екип, payroll,
+    # absences, the schedule and the pay run all pick people from. Every
+    # account that works here is in it; salaries only for who has payroll,
+    # emails only for who manages access.
     granted = set(current_user.permissions or [])
-    if not {"manage_payroll", "manage_budget"} & granted:
+    if not {"manage_payroll", "manage_budget", "manage_users"} & granted:
         raise HTTPException(status_code=403, detail="Нямате права за тази операция")
     # Uses the same get_company_scope-based scope as update/delete_employee
     # and the payroll endpoints below (not simple_scope_query) - otherwise a
     # legacy pre-company-id employee record would still be reachable by ID
     # through those, but invisible in this very list (Module 1 audit finding).
-    _, scope = await get_company_scope(current_user)
+    company_id, scope = await get_company_scope(current_user)
 
     query = dict(scope)
     if active_only:
         query["active"] = True
 
+    await people.sync_company(server.db, company_id)
     employees = await server.db.employees.find(query, {"_id": 0}).sort("name", 1).to_list(1000)
     if "manage_payroll" not in granted:
         for e in employees:
             e["base_salary"] = 0
             e["food_vouchers"] = 0
             e["additional_insurance"] = 0
-    return [Employee(**e) for e in employees]
+    accounts = {m["user_id"]: m for m in await people.members(server.db, company_id)} if company_id else {}
+    invited = set(await server.db.invitations.distinct(
+        "employee_id", {"company_id": company_id, "status": "pending", "employee_id": {"$ne": None}},
+    )) if company_id else set()
+    out = []
+    for e in employees:
+        account = accounts.get(e.get("linked_user_id") or "")
+        out.append(EmployeeOut(
+            **e,
+            key=people.person_key(e),
+            has_account=bool(account),
+            role=(account or {}).get("role"),
+            picture=(account or {}).get("picture"),
+            email=(account or {}).get("email") if account and "manage_users" in granted else None,
+            invited=e["id"] in invited,
+        ))
+    return out
+
+async def _signs_in(employee_id: str, company_id: Optional[str], scope: Dict[str, Any]) -> bool:
+    """Whether the person is tied to an account that is still in the company."""
+    person = await server.db.employees.find_one({"id": employee_id, **scope}, {"_id": 0, "linked_user_id": 1})
+    if not person or not person.get("linked_user_id") or not company_id:
+        return False
+    return person["linked_user_id"] in {m["user_id"] for m in await people.members(server.db, company_id)}
+
+
+async def _cancel_invitations(company_id: Optional[str], employee_id: str) -> None:
+    """A waiting invitation for one who left or was removed opens nothing."""
+    if company_id:
+        await server.db.invitations.update_many(
+            {"company_id": company_id, "employee_id": employee_id, "status": "pending"},
+            {"$set": {"status": "cancelled"}},
+        )
+
 
 @router.put("/employees/{employee_id}", response_model=Employee)
 async def update_employee(employee_id: str, update: EmployeeUpdate, current_user: User = Depends(get_current_user)):
-    require_permission(current_user, "manage_payroll")
+    granted = _require_team_right(current_user)
     update_data = {k: v for k, v in update.model_dump().items() if v is not None}
+    # An account is tied only through an invitation or its name.
+    update_data.pop("linked_user_id", None)
+    if "manage_payroll" not in granted and any(field not in TEAM_FIELDS for field in update_data):
+        raise HTTPException(status_code=403, detail="Нямате права за тази операция")
+    if "birthday" in update_data and update_data["birthday"] and not dc.valid_birthday(update_data["birthday"]):
+        raise HTTPException(status_code=400, detail="Невалидна дата - ден и месец")
     company_id, scope = await get_company_scope(current_user)
-    if "linked_user_id" in update_data:
-        await _validate_linked_user_id(update_data["linked_user_id"], company_id, scope)
+    leaves = update_data.get("active") is False
+    # One who still signs in would vanish from the team while keeping
+    # access: access ends first.
+    if leaves and await _signs_in(employee_id, company_id, scope):
+        raise HTTPException(status_code=409, detail=PERSON_HAS_ACCOUNT_LEFT)
     if "location_id" in update_data:
         # "" takes them off any location.
         update_data["location_id"] = await require_location(company_id, update_data["location_id"])
     result = await server.db.employees.update_one({"id": employee_id, **scope}, {"$set": update_data})
     if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="Служителят не е намерен")
+    if leaves:
+        await _cancel_invitations(company_id, employee_id)
     employee = await server.db.employees.find_one({"id": employee_id}, {"_id": 0})
     if not employee:
         raise HTTPException(status_code=404, detail="Служителят не е намерен")
@@ -190,14 +261,48 @@ async def update_employee(employee_id: str, update: EmployeeUpdate, current_user
     )
     return Employee(**employee)
 
+class JoinAccount(BaseModel):
+    user_id: str = Field(min_length=1, max_length=64)
+
+
+@router.post("/employees/{employee_id}/account")
+async def join_employee_account(employee_id: str, payload: JoinAccount, current_user: User = Depends(get_current_user)):
+    """A card and an account of the team that are the same person, made one
+    (services/people.join_account) - by who manages access."""
+    require_permission(current_user, "manage_users")
+    company_id, _ = await get_company_scope(current_user)
+    if not company_id:
+        raise HTTPException(status_code=400, detail="Нямате активна фирма")
+    try:
+        joined = await people.join_account(server.db, company_id, employee_id, payload.user_id)
+    except people.JoinError as refused:
+        raise HTTPException(status_code=409, detail=str(refused))
+    if not joined:
+        raise HTTPException(status_code=404, detail="Служителят не е намерен")
+    await audit_service.log_action(
+        user_id=current_user.user_id,
+        user_name=current_user.name,
+        action="update",
+        entity_type="employee",
+        entity_id=employee_id,
+        company_id=company_id,
+        details={"joined_account": payload.user_id},
+    )
+    return {"ok": True}
+
+
 @router.delete("/employees/{employee_id}")
 async def delete_employee(employee_id: str, current_user: User = Depends(get_current_user)):
     require_permission(current_user, "manage_payroll")
     company_id, scope = await get_company_scope(current_user)
-    existing = await server.db.employees.find_one({"id": employee_id, **scope}, {"_id": 0, "name": 1})
+    existing = await server.db.employees.find_one({"id": employee_id, **scope}, {"_id": 0, "name": 1, "linked_user_id": 1})
     if not existing:
         raise HTTPException(status_code=404, detail="Служителят не е намерен")
+    # With an account it would come straight back (services/people).
+    if await _signs_in(employee_id, company_id, scope):
+        raise HTTPException(status_code=409, detail=PERSON_HAS_ACCOUNT_DELETE)
     await server.db.employees.delete_one({"id": employee_id, **scope})
+    await _cancel_invitations(company_id, employee_id)
     await audit_service.log_action(
         user_id=current_user.user_id,
         user_name=current_user.name,
@@ -235,6 +340,8 @@ async def preview_payroll(entry: PayrollEntryCreate, current_user: User = Depend
 async def create_payroll_entry(entry: PayrollEntryCreate, current_user: User = Depends(get_current_user)):
     require_permission(current_user, "manage_payroll")
     company_id, scope = await get_company_scope(current_user)
+    # The person tied to their account first - their schedule pay is under it.
+    await people.sync_company(server.db, company_id)
     employee = await server.db.employees.find_one({"id": entry.employee_id, **scope}, {"_id": 0})
     if not employee:
         raise HTTPException(status_code=404, detail="Служителят не е намерен")

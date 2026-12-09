@@ -345,7 +345,8 @@ class ApiService {
   }
   
   // Invitations
-  async createInvitation(data: { email?: string; phone?: string; role: string; permissions?: string[] }): Promise<{
+  // employee_id: access for a person already in the team - the account becomes theirs.
+  async createInvitation(data: { email?: string; phone?: string; role: string; permissions?: string[]; employee_id?: string }): Promise<{
     message: string;
     invitation: { id: string; code: string; expires_at: string; company_name: string };
   }> {
@@ -1794,8 +1795,13 @@ class ApiService {
     return this.fetch('/employees', { method: 'POST', body: JSON.stringify(employee) });
   }
 
-  async updateEmployee(id: string, update: Partial<EmployeeCreate & { active: boolean }>): Promise<Employee> {
+  async updateEmployee(id: string, update: Partial<EmployeeCreate & { active: boolean; birthday: string | null }>): Promise<Employee> {
     return this.fetch(`/employees/${id}`, { method: 'PUT', body: JSON.stringify(update) });
+  }
+
+  // A card and an account of the team that are the same person, made one.
+  async joinEmployeeAccount(id: string, userId: string): Promise<{ ok: boolean }> {
+    return this.fetch(`/employees/${id}/account`, { method: 'POST', body: JSON.stringify({ user_id: userId }) });
   }
 
   async deleteEmployee(id: string): Promise<void> {

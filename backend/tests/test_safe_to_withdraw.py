@@ -64,7 +64,8 @@ def test_a_payroll_entered_is_not_expected_again(client, monkeypatch):
     company_id, _, owner = _company()
     _on(monkeypatch, MID_NOVEMBER)
     _seed(client, owner)
-    [employee] = client.get("/api/employees", headers=owner).json()
+    # The salaried one - the owner is in the team too, without a salary.
+    [employee] = [p for p in client.get("/api/employees", headers=owner).json() if p["base_salary"] > 0]
     client.post("/api/payroll", headers=owner, json={"employee_id": employee["id"], "period_month": 11, "period_year": 2026, "gross_amount": 1500})
     summary = client.get("/api/personal-wallet/summary", headers=owner).json()
     assert summary["set_aside"]["salaries"] == 0

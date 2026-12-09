@@ -28,7 +28,6 @@ import { Employee, PublicHoliday, HolidayWorkEntry, LeaveEntry, LeaveEntryInput,
 import { useTranslation, useLanguageStore } from '../src/i18n';
 import { useAuth } from '../src/contexts/AuthContext';
 import { AccessDenied, ScreenEnter, PressableScale } from '../src/components';
-import { NewEmployeeForm } from '../src/components/NewEmployeeForm';
 import { COLORS, withAlpha } from '../src/theme/colors';
 import { readAmount } from '../src/utils/money';
 
@@ -88,36 +87,22 @@ export default function EmployeeAbsencesScreen() {
 
   // ---- Add holiday-work entry ----
   const [holidayModalVisible, setHolidayModalVisible] = useState(false);
-  // A new employee added from inside a form - which form it was opened in.
-  const [addingEmployeeIn, setAddingEmployeeIn] = useState<'holiday' | 'leave' | null>(null);
   const [holidayEmployeeId, setHolidayEmployeeId] = useState<string | null>(null);
   const [holidayDate, setHolidayDate] = useState<string | null>(null);
   const [holidayNote, setHolidayNote] = useState('');
   const [savingHoliday, setSavingHoliday] = useState(false);
 
   const openHolidayModal = () => {
-    setAddingEmployeeIn(null);
     setHolidayEmployeeId(employees[0]?.id || null);
     setHolidayDate(holidays[0]?.date || null);
     setHolidayNote('');
     setHolidayModalVisible(true);
   };
 
-  // Payroll's people are added only with its right; the rest are told who adds them.
-  const canAddEmployees = hasPermission('manage_payroll');
-
-  const employeeAdded = (employee: Employee) => {
-    setEmployees((current) => [...current, employee]);
-    if (addingEmployeeIn === 'holiday') setHolidayEmployeeId(employee.id);
-    else setLeaveEmployeeId(employee.id);
-    setAddingEmployeeIn(null);
-    Haptics.success();
-  };
-
-  // The people to pick from, a "+ new employee" at their end (or, without
-  // the right to add them, who does) - never a dead end.
-  const employeeChoices = (where: 'holiday' | 'leave', selected: string | null, pick: (id: string) => void) => (
-    <>
+  // The people to pick from: the one team list (Екип) - everyone who
+  // works here, with an account or without. People are added there only.
+  const employeeChoices = (selected: string | null, pick: (id: string) => void) => (
+    employees.length > 0 ? (
       <View style={styles.chipWrap}>
         {employees.map((emp) => (
           <TouchableOpacity
@@ -128,20 +113,20 @@ export default function EmployeeAbsencesScreen() {
             <Text style={[styles.chipText, selected === emp.id && styles.chipTextActive]}>{emp.name}</Text>
           </TouchableOpacity>
         ))}
-        {canAddEmployees && addingEmployeeIn !== where && (
-          <TouchableOpacity style={[styles.chip, styles.addChip]} onPress={() => setAddingEmployeeIn(where)} accessibilityRole="button">
-            <Ionicons name="add" size={15} color={COLORS.primary} />
-            <Text style={styles.addChipText}>{t('employees.addChip')}</Text>
-          </TouchableOpacity>
-        )}
       </View>
-      {employees.length === 0 && addingEmployeeIn !== where && (
-        <Text style={styles.emptyHint}>{t(canAddEmployees ? 'absences.noEmployees' : 'absences.noEmployeesAskOwner')}</Text>
-      )}
-      {addingEmployeeIn === where && (
-        <NewEmployeeForm onCreated={employeeAdded} onCancel={() => setAddingEmployeeIn(null)} />
-      )}
-    </>
+    ) : (
+      <View>
+        <Text style={styles.emptyHint}>{t('absences.noEmployees')}</Text>
+        <TouchableOpacity
+          style={[styles.chip, styles.teamChip]}
+          accessibilityRole="button"
+          onPress={() => { setHolidayModalVisible(false); setLeaveModalVisible(false); router.push('/users-management'); }}
+        >
+          <Ionicons name="people" size={15} color={COLORS.primary} />
+          <Text style={styles.teamChipText}>{t('team.toTeam')}</Text>
+        </TouchableOpacity>
+      </View>
+    )
   );
 
   const saveHolidayWork = async () => {
@@ -200,7 +185,6 @@ export default function EmployeeAbsencesScreen() {
 
   // An entry tapped opens it to correct (or delete); none starts a new one.
   const openLeaveForm = (kind: 'leave' | 'sick', entry?: LeaveEntry) => {
-    setAddingEmployeeIn(null);
     setFormKind(kind);
     setEditingLeave(entry ?? null);
     setLeaveEmployeeId(entry ? entry.employee_id : employees[0]?.id || null);
@@ -533,7 +517,7 @@ export default function EmployeeAbsencesScreen() {
             </View>
             <ScrollView style={{ maxHeight: 420 }}>
               <Text style={styles.fieldLabel}>{t('absences.employee')}</Text>
-              {employeeChoices('holiday', holidayEmployeeId, setHolidayEmployeeId)}
+              {employeeChoices(holidayEmployeeId, setHolidayEmployeeId)}
 
               <Text style={styles.fieldLabel}>{t('absences.holiday')}</Text>
               <View style={styles.holidayList}>
@@ -560,12 +544,9 @@ export default function EmployeeAbsencesScreen() {
                 onChangeText={setHolidayNote}
               />
             </ScrollView>
-            {/* While a new employee is being added, their own form's buttons lead. */}
-            {addingEmployeeIn !== 'holiday' && (
-              <PressableScale style={styles.saveButton} onPress={saveHolidayWork} disabled={savingHoliday}>
-                {savingHoliday ? <ActivityIndicator color="white" /> : <Text style={styles.saveButtonText}>{t('common.save')}</Text>}
-              </PressableScale>
-            )}
+            <PressableScale style={styles.saveButton} onPress={saveHolidayWork} disabled={savingHoliday}>
+              {savingHoliday ? <ActivityIndicator color="white" /> : <Text style={styles.saveButtonText}>{t('common.save')}</Text>}
+            </PressableScale>
           </View>
         </KeyboardAvoidingView>
       </Modal>
@@ -589,7 +570,7 @@ export default function EmployeeAbsencesScreen() {
               {editingLeave ? (
                 <Text style={styles.formEmployee}>{editingLeave.employee_name}</Text>
               ) : (
-                employeeChoices('leave', leaveEmployeeId, setLeaveEmployeeId)
+                employeeChoices(leaveEmployeeId, setLeaveEmployeeId)
               )}
 
               {formKind === 'leave' && (
@@ -726,11 +707,9 @@ export default function EmployeeAbsencesScreen() {
               />
               {formKind === 'sick' && <Text style={[styles.entryNote, { marginTop: 6 }]}>{t('absences.sickPrivacy')}</Text>}
             </ScrollView>
-            {addingEmployeeIn !== 'leave' && (
-              <PressableScale style={styles.saveButton} onPress={saveLeave} disabled={savingLeave}>
-                {savingLeave ? <ActivityIndicator color="white" /> : <Text style={styles.saveButtonText}>{t('common.save')}</Text>}
-              </PressableScale>
-            )}
+            <PressableScale style={styles.saveButton} onPress={saveLeave} disabled={savingLeave}>
+              {savingLeave ? <ActivityIndicator color="white" /> : <Text style={styles.saveButtonText}>{t('common.save')}</Text>}
+            </PressableScale>
             {editingLeave && (
               <TouchableOpacity style={styles.deleteButton} onPress={() => deleteLeave(editingLeave)}>
                 <Ionicons name="trash-outline" size={16} color={COLORS.danger} />
@@ -1038,14 +1017,15 @@ const styles = StyleSheet.create({
   chipTextActive: {
     color: 'white',
   },
-  addChip: {
+  teamChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    borderStyle: 'dashed',
+    alignSelf: 'flex-start',
+    gap: 6,
+    marginTop: 6,
     borderColor: withAlpha(COLORS.primary, 0.7),
   },
-  addChipText: {
+  teamChipText: {
     fontSize: 13,
     color: COLORS.primary,
     fontWeight: '600',

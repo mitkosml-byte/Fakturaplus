@@ -35,7 +35,6 @@ const emptyEmployeeForm = () => ({
   agreement_type: 'gross' as PayrollAgreementType,
   food_vouchers: '',
   additional_insurance: '',
-  linked_user_id: null as string | null,
   // Where they work (Н11): their payroll goes to that location.
   location_id: null as string | null,
 });
@@ -44,10 +43,8 @@ export default function PayrollScreen() {
   const { t, dateLocale } = useTranslation();
   const { hasPermission } = useAuth();
   const router = useRouter();
-  // From another screen: ?new=1 opens a new employee's form; ?link=<user>
-  // with &name= gives that team member a payroll card (theirs, if one with
-  // their name is not linked yet).
-  const params = useLocalSearchParams<{ new?: string; link?: string; name?: string }>();
+  // From Екип: ?person=<id> opens that person's pay to set it.
+  const params = useLocalSearchParams<{ person?: string }>();
   const openedFromLink = useRef(false);
 
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -62,10 +59,6 @@ export default function PayrollScreen() {
   const [pdfImportModalVisible, setPdfImportModalVisible] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [employeeForm, setEmployeeForm] = useState(emptyEmployeeForm());
-  // Optional link from this payroll record to the SAME person's own app
-  // account, so work-schedule can cross-check a shift against their
-  // already-recorded leave. Loaded once, used only to populate the picker.
-  const [directory, setDirectory] = useState<{ user_id: string; name: string; picture: string | null }[]>([]);
 
   const [payrollModalVisible, setPayrollModalVisible] = useState(false);
   const [payrollEmployee, setPayrollEmployee] = useState<Employee | null>(null);
@@ -94,16 +87,14 @@ export default function PayrollScreen() {
 
   const loadData = useCallback(async () => {
     try {
-      const [employeesData, entriesData, ratesData, directoryData] = await Promise.all([
+      const [employeesData, entriesData, ratesData] = await Promise.all([
         api.getEmployees(),
         api.getPayrollEntries({ month: periodMonth, year: periodYear }),
         api.getPayrollRates(),
-        api.getCompanyDirectory(),
       ]);
       setEmployees(employeesData);
       setEntries(entriesData);
       setRates(ratesData);
-      setDirectory(directoryData);
     } catch (error) {
       console.error('Error loading payroll data:', error);
     } finally {
@@ -135,12 +126,6 @@ export default function PayrollScreen() {
     .reduce((sum, e) => sum + e.total_employer_cost, 0);
 
   // ---- Employee CRUD ----
-  const openNewEmployee = () => {
-    setEditingEmployee(null);
-    setEmployeeForm(emptyEmployeeForm());
-    setEmployeeModalVisible(true);
-  };
-
   const openEditEmployee = (emp: Employee) => {
     setEditingEmployee(emp);
     setEmployeeForm({
@@ -150,32 +135,25 @@ export default function PayrollScreen() {
       agreement_type: emp.agreement_type,
       food_vouchers: emp.food_vouchers ? String(emp.food_vouchers) : '',
       additional_insurance: emp.additional_insurance ? String(emp.additional_insurance) : '',
-      linked_user_id: emp.linked_user_id || null,
       location_id: emp.location_id || null,
     });
     setEmployeeModalVisible(true);
   };
 
   useEffect(() => {
-    if (loading || openedFromLink.current || !hasPermission('manage_payroll')) return;
-    if (params.link) {
+    if (loading || openedFromLink.current || !params.person) return;
+    const person = employees.find((e) => e.id === params.person);
+    if (person) {
       openedFromLink.current = true;
-      const wanted = (params.name || '').trim().toLowerCase();
-      const unlinked = employees.filter((e) => !e.linked_user_id && wanted && e.name.trim().toLowerCase() === wanted);
-      if (unlinked.length === 1) {
-        openEditEmployee(unlinked[0]);
-        setEmployeeForm((form) => ({ ...form, linked_user_id: params.link as string }));
-      } else {
-        setEditingEmployee(null);
-        setEmployeeForm({ ...emptyEmployeeForm(), name: params.name || '', linked_user_id: params.link });
-        setEmployeeModalVisible(true);
-      }
-    } else if (params.new) {
-      openedFromLink.current = true;
-      openNewEmployee();
+      openEditEmployee(person);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, params.link, params.new]);
+  }, [loading, params.person]);
+
+  // Payroll is the team's pay: who has a salary here, and who of the team
+  // has none yet - one tap gives them one. People are added in Екип only.
+  const salaried = employees.filter((e) => e.base_salary > 0);
+  const withoutSalary = employees.filter((e) => e.active && !(e.base_salary > 0));
 
   const saveEmployee = async () => {
     if (!employeeForm.name.trim() || !employeeForm.base_salary) {
@@ -189,7 +167,6 @@ export default function PayrollScreen() {
       agreement_type: employeeForm.agreement_type,
       food_vouchers: parseAmount(employeeForm.food_vouchers),
       additional_insurance: parseAmount(employeeForm.additional_insurance),
-      linked_user_id: employeeForm.linked_user_id,
     };
     try {
       if (editingEmployee) {
@@ -205,18 +182,20 @@ export default function PayrollScreen() {
     }
   };
 
-  const deleteEmployee = (emp: Employee) => {
+  // Off the payroll, still in the team: their salary here is taken away;
+  // the person stays (removed from the team only in Екип).
+  const removeSalary = (emp: Employee) => {
     Alert.alert(
-      t('payroll.deleteEmployee'),
-      t('payroll.deleteEmployeeConfirm'),
+      t('payroll.removeSalary'),
+      t('payroll.removeSalaryConfirm').replace('{name}', emp.name),
       [
         { text: t('common.cancel'), style: 'cancel' },
         {
-          text: t('common.delete'),
+          text: t('payroll.removeSalary'),
           style: 'destructive',
           onPress: async () => {
             try {
-              await api.deleteEmployee(emp.id);
+              await api.updateEmployee(emp.id, { base_salary: 0, food_vouchers: 0, additional_insurance: 0 });
               setEmployeeModalVisible(false);
               await loadData();
             } catch (error: any) {
@@ -460,8 +439,12 @@ export default function PayrollScreen() {
         >
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>{t('payroll.employees')}</Text>
-            <TouchableOpacity style={styles.addButton} onPress={openNewEmployee}>
-              <Ionicons name="add" size={22} color="white" />
+            <TouchableOpacity
+              style={styles.addButton}
+              onPress={() => router.push('/users-management?add=1')}
+              accessibilityLabel={t('team.addPerson')}
+            >
+              <Ionicons name="person-add" size={20} color="white" />
             </TouchableOpacity>
           </View>
 
@@ -469,18 +452,14 @@ export default function PayrollScreen() {
             <View style={styles.loadingContainer}>
               <ActivityIndicator size="large" color={COLORS.primary} />
             </View>
-          ) : employees.length === 0 ? (
+          ) : salaried.length === 0 ? (
             <View style={styles.emptyContainer}>
               <Ionicons name="people-outline" size={56} color={COLORS.border} />
               <Text style={styles.emptyText}>{t('payroll.noEmployees')}</Text>
               <Text style={styles.emptyHint}>{t('payroll.noEmployeesHint')}</Text>
-              <TouchableOpacity style={styles.emptyAddButton} onPress={openNewEmployee} accessibilityRole="button">
-                <Ionicons name="person-add" size={16} color="white" />
-                <Text style={styles.emptyAddText}>{t('payroll.newEmployee')}</Text>
-              </TouchableOpacity>
             </View>
           ) : (
-            employees.map((emp) => {
+            salaried.map((emp) => {
               const entry = entryForEmployee(emp.id);
               return (
                 <View key={emp.id} style={styles.employeeCard}>
@@ -535,6 +514,22 @@ export default function PayrollScreen() {
                 </View>
               );
             })
+          )}
+
+          {/* Who of the team has no salary here yet - one tap gives them one. */}
+          {!loading && withoutSalary.length > 0 && (
+            <View style={styles.noSalaryBox}>
+              <Text style={styles.noSalaryTitle}>{t('payroll.withoutSalary')}</Text>
+              <Text style={styles.noSalaryHint}>{t('payroll.withoutSalaryHint')}</Text>
+              <View style={styles.noSalaryChips}>
+                {withoutSalary.map((emp) => (
+                  <TouchableOpacity key={emp.id} style={styles.noSalaryChip} onPress={() => openEditEmployee(emp)} accessibilityRole="button">
+                    <Ionicons name="add" size={14} color={COLORS.primary} />
+                    <Text style={styles.noSalaryChipText}>{emp.name}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
           )}
           <View style={{ height: 40 }} />
         </ScrollView>
@@ -629,30 +624,6 @@ export default function PayrollScreen() {
                 noneLabel={t('locations.noneTeam')}
               />
 
-              <Text style={styles.inputLabel}>{t('payroll.linkedAccount')}</Text>
-              <Text style={styles.linkedAccountHint}>{t('payroll.linkedAccountHint')}</Text>
-              <View style={styles.linkChipRow}>
-                <TouchableOpacity
-                  style={[styles.linkChip, !employeeForm.linked_user_id && styles.linkChipActive]}
-                  onPress={() => setEmployeeForm((p) => ({ ...p, linked_user_id: null }))}
-                >
-                  <Text style={[styles.linkChipText, !employeeForm.linked_user_id && styles.linkChipTextActive]}>
-                    {t('payroll.noLinkedAccount')}
-                  </Text>
-                </TouchableOpacity>
-                {directory.map((d) => (
-                  <TouchableOpacity
-                    key={d.user_id}
-                    style={[styles.linkChip, employeeForm.linked_user_id === d.user_id && styles.linkChipActive]}
-                    onPress={() => setEmployeeForm((p) => ({ ...p, linked_user_id: d.user_id }))}
-                  >
-                    <Text style={[styles.linkChipText, employeeForm.linked_user_id === d.user_id && styles.linkChipTextActive]}>
-                      {d.name}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-
               <View style={styles.modalButtons}>
                 <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setEmployeeModalVisible(false)}>
                   <Text style={styles.modalCancelText}>{t('common.cancel')}</Text>
@@ -662,10 +633,10 @@ export default function PayrollScreen() {
                 </TouchableOpacity>
               </View>
 
-              {editingEmployee && (
-                <TouchableOpacity style={styles.deleteEmployeeButton} onPress={() => deleteEmployee(editingEmployee)}>
-                  <Ionicons name="trash" size={16} color={COLORS.danger} />
-                  <Text style={styles.deleteEmployeeText}>{t('payroll.deleteEmployee')}</Text>
+              {editingEmployee && editingEmployee.base_salary > 0 && (
+                <TouchableOpacity style={styles.deleteEmployeeButton} onPress={() => removeSalary(editingEmployee)}>
+                  <Ionicons name="remove-circle-outline" size={16} color={COLORS.danger} />
+                  <Text style={styles.deleteEmployeeText}>{t('payroll.removeSalary')}</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -923,11 +894,6 @@ const styles = StyleSheet.create({
   emptyContainer: { alignItems: 'center', paddingVertical: 50 },
   emptyText: { fontSize: 16, color: COLORS.textMuted, marginTop: 14 },
   emptyHint: { fontSize: 13, color: COLORS.borderLight, marginTop: 6, textAlign: 'center', paddingHorizontal: 24 },
-  emptyAddButton: {
-    flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16,
-    backgroundColor: COLORS.primary, borderRadius: 12, paddingHorizontal: 18, paddingVertical: 11,
-  },
-  emptyAddText: { color: 'white', fontSize: 14, fontWeight: '700' },
   employeeCard: { backgroundColor: COLORS.surface, borderRadius: 14, padding: 14, marginBottom: 12 },
   employeeCardMain: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10 },
   employeeAvatar: {
@@ -967,12 +933,18 @@ const styles = StyleSheet.create({
   agreementChip: { flex: 1, minWidth: 0, paddingVertical: 10, borderRadius: 10, backgroundColor: COLORS.background, alignItems: 'center' },
   agreementChipActive: { backgroundColor: COLORS.primary },
   agreementChipText: { fontSize: 13, color: COLORS.textSecondary, fontWeight: '500', textAlign: 'center' },
-  linkedAccountHint: { fontSize: 12, color: COLORS.textMuted, marginBottom: 8 },
-  linkChipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  linkChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: COLORS.background },
-  linkChipActive: { backgroundColor: COLORS.primary },
-  linkChipText: { fontSize: 13, color: COLORS.textSecondary, fontWeight: '500' },
-  linkChipTextActive: { color: 'white' },
+  noSalaryBox: {
+    marginTop: 14, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: COLORS.border,
+    backgroundColor: COLORS.surface,
+  },
+  noSalaryTitle: { color: 'white', fontSize: 14, fontWeight: '700' },
+  noSalaryHint: { color: COLORS.textMuted, fontSize: 12.5, lineHeight: 18, marginTop: 4 },
+  noSalaryChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  noSalaryChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 8,
+    borderRadius: 999, borderWidth: 1, borderColor: withAlpha(COLORS.primary, 0.6),
+  },
+  noSalaryChipText: { color: COLORS.primary, fontSize: 13, fontWeight: '600' },
   agreementChipTextActive: { color: 'white' },
   attachButton: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14, alignSelf: 'flex-start' },
   attachButtonText: { fontSize: 13, color: COLORS.primary, fontWeight: '500' },

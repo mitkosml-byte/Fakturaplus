@@ -31,9 +31,13 @@ from server import (
     _team_channel_id,
 )
 import server
+from services import people
 from services import pilot
 
 router = APIRouter(prefix="/api")
+
+ACCOUNTANT_NOT_TEAM = "Счетоводителят отвън получава достъп, но не е човек от екипа - поканете го без да избирате човек."
+PERSON_HAS_ACCOUNT = "Този човек вече има профил в приложението."
 
 @router.get("/utils/validate-eik")
 async def check_eik(eik: str, current_user: User = Depends(get_current_user)):
@@ -135,7 +139,20 @@ async def create_invitation(invitation_data: InvitationCreate, current_user: Use
     })
     if pending:
         raise HTTPException(status_code=400, detail="Вече има активна покана за този контакт")
-    
+
+    # Access for a person already in the team: theirs once taken up.
+    if invitation_data.employee_id:
+        if invitation_data.role == "accountant":
+            raise HTTPException(status_code=400, detail=ACCOUNTANT_NOT_TEAM)
+        person = await server.db.employees.find_one(
+            {"id": invitation_data.employee_id, "company_id": current_user.company_id, "active": True},
+            {"_id": 0, "linked_user_id": 1},
+        )
+        if not person:
+            raise HTTPException(status_code=404, detail="Служителят не е намерен")
+        if person.get("linked_user_id"):
+            raise HTTPException(status_code=400, detail=PERSON_HAS_ACCOUNT)
+
     invitation = Invitation(
         company_id=current_user.company_id,
         invited_by=current_user.user_id,
@@ -143,6 +160,7 @@ async def create_invitation(invitation_data: InvitationCreate, current_user: Use
         phone=invitation_data.phone,
         role=invitation_data.role,
         permissions=resolve_permissions(invitation_data.role, invitation_data.permissions),
+        employee_id=invitation_data.employee_id,
     )
     
     await server.db.invitations.insert_one(invitation.model_dump())
@@ -309,6 +327,11 @@ async def accept_invitation_code(current_user: User, raw_code: str) -> dict:
         {"id": invitation["id"]},
         {"$set": {"status": "accepted"}}
     )
+    # The person of the team it was for gets this account - with their
+    # shifts and notes; without one, the team list finds or makes theirs.
+    if invitation.get("employee_id"):
+        await people.link_account(server.db, invitation["company_id"], invitation["employee_id"], current_user.user_id)
+    await people.sync_company(server.db, invitation["company_id"])
     
     # Get company info
     company = await server.db.companies.find_one({"id": invitation["company_id"]}, {"_id": 0})
