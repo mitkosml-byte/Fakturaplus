@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import DateTimePickerModal from '../src/components/AppDateTimePicker';
 import { differenceInCalendarDays } from 'date-fns/differenceInCalendarDays';
 import { format } from 'date-fns/format';
@@ -47,7 +47,9 @@ export default function EmployeeAbsencesScreen() {
   const { hasPermission } = useAuth();
 
   const [loading, setLoading] = useState(true);
-  const [viewMode, setViewMode] = useState<'holiday' | 'leave' | 'sick'>('holiday');
+  // From the calendar: on the tab of what was opened.
+  const { tab } = useLocalSearchParams<{ tab?: string }>();
+  const [viewMode, setViewMode] = useState<'holiday' | 'leave' | 'sick'>(tab === 'leave' || tab === 'sick' ? tab : 'holiday');
   const [year, setYear] = useState(new Date().getFullYear());
 
   const [employees, setEmployees] = useState<Employee[]>([]);

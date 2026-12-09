@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import DateTimePickerModal from '../src/components/AppDateTimePicker';
 import { format } from 'date-fns/format';
 import { startOfWeek } from 'date-fns/startOfWeek';
@@ -142,7 +142,11 @@ export default function WorkScheduleScreen() {
   // from the full form every time. Managers only; list view is the
   // fallback and the only view a plain staff member ever sees.
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('grid');
-  const [gridWeekStart, setGridWeekStart] = useState<Date>(startOfWeek(new Date(), { weekStartsOn: 1 }));
+  // From the calendar: on the week of the day opened.
+  const { date: openedDay } = useLocalSearchParams<{ date?: string }>();
+  const [gridWeekStart, setGridWeekStart] = useState<Date>(startOfWeek(
+    openedDay && /^\d{4}-\d{2}-\d{2}$/.test(openedDay) ? new Date(`${openedDay}T00:00:00`) : new Date(), { weekStartsOn: 1 },
+  ));
   const [copyModalVisible, setCopyModalVisible] = useState(false);
   const [copySource, setCopySource] = useState<ShiftOccurrence | null>(null);
   const [copyTargetDates, setCopyTargetDates] = useState<string[]>([]);

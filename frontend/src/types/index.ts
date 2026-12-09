@@ -2429,6 +2429,40 @@ export interface CalendarEvent {
   created_at: string;
 }
 
+// The business's calendar: every dated thing the program keeps, each
+// opening its own screen (backend routers/calendar.py) - what the viewer
+// may see only.
+export type CalendarItemKind =
+  | 'event' | 'deadline'
+  | 'payable' | 'receivable' | 'subscription' | 'recurring' | 'payroll' | 'personal' | 'vat'
+  | 'leave' | 'sick' | 'holiday_work' | 'shift' | 'shifts' | 'birthday'
+  | 'holiday' | 'day_off' | 'day_on';
+export type CalendarGroup = 'events' | 'deadlines' | 'money' | 'team' | 'days';
+
+export interface CalendarItem {
+  id: string;
+  kind: CalendarItemKind;
+  group: CalendarGroup;
+  date: string; // "YYYY-MM-DD"
+  until: string | null; // the last day, for leave over several days
+  time: string | null;
+  title: string;
+  detail: string | null;
+  amount: number | null; // money in above zero, out below
+  overdue: boolean;
+  done: boolean;
+  route: string | null; // the screen it lives on, when the viewer may open it
+  ref: CalendarEvent | { category?: string } | null;
+}
+
+export interface CalendarView {
+  start: string;
+  end: string;
+  today: string;
+  items: CalendarItem[];
+  can: { events: boolean; deadlines: boolean };
+}
+
 export interface CalendarEventInput {
   title: string;
   description?: string;

@@ -406,14 +406,18 @@ async def _spark(user: User, company: dict, today: date, english: bool,
     # A tap opens only what this viewer may open; otherwise the line stays a line.
     messages = "/messages" if company_modules(company)["team"] and "team_collaboration" in perms else None
     days_off = "/closed-days" if "manage_company" in perms else None
-    # Everyone in the business - whether they use the team chat or not.
+    # Everyone in the business - whether they use the team chat or not, and
+    # those of the team without an account (services/people).
     people = await server.db.users.find(
         {"company_id": company_id}, {"_id": 0, "user_id": 1, "name": 1, "birthday": 1},
+    ).to_list(1000)
+    people += await server.db.employees.find(
+        {"company_id": company_id, "active": True, "linked_user_id": None}, {"_id": 0, "name": 1, "birthday": 1},
     ).to_list(1000)
 
     # A birthday - its year never kept, only the person's own day and month.
     celebrating = [p for p in people if dc.birthday_today(p.get("birthday"), today)]
-    if any(p["user_id"] == user.user_id for p in celebrating):
+    if any(p.get("user_id") == user.user_id for p in celebrating):
         return {"key": "birthday_mine", "icon": "gift-outline", "route": messages,
                 "text": _t(english, f"Честит рожден ден, {dc.first_name(user.name)}! 🎂", f"Happy birthday, {dc.first_name(user.name)}! 🎂")}
     if celebrating:

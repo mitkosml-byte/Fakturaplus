@@ -39,6 +39,17 @@ class CashEvent:
     overdue: bool = False
 
 
+@dataclass
+class DatedMoney:
+    """A sum due on a day (or with no day of its own), as server.dated_money
+    finds it - the cash flow projects these, the calendar shows them."""
+    kind: str
+    due: Optional[date]
+    amount: float  # money in above zero, money out below
+    label: str
+    ref: Optional[str] = None  # the record it comes from: an invoice, a debt, a recurring expense
+
+
 def project(
     start_balance: float,
     today: date,

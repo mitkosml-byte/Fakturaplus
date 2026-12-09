@@ -243,6 +243,27 @@ async def names_for_keys(db, company_id: Optional[str], keys: Iterable[str]) -> 
     return names
 
 
+async def birthdays(db, company_id: Optional[str]) -> List[Dict[str, str]]:
+    """The team's birthdays, day and month ("MM-DD") only, under the team's
+    name: one with an account sets their own, one without has it on their
+    record - one list for the day card and the calendar."""
+    if not company_id:
+        return []
+    found: List[Dict[str, str]] = []
+    ids = [account["user_id"] for account in await members(db, company_id)]
+    if ids:
+        names = await names_for_keys(db, company_id, ids)
+        for user in await db.users.find({"user_id": {"$in": ids}}, {"_id": 0, "user_id": 1, "birthday": 1}).to_list(5000):
+            if user.get("birthday"):
+                found.append({"key": user["user_id"], "name": names.get(user["user_id"]) or "", "birthday": user["birthday"]})
+    for person in await db.employees.find(
+        {"company_id": company_id, "active": True, "linked_user_id": None}, {"_id": 0, "id": 1, "name": 1, "birthday": 1},
+    ).to_list(5000):
+        if person.get("birthday"):
+            found.append({"key": f"{PERSON_PREFIX}{person['id']}", "name": person.get("name") or "", "birthday": person["birthday"]})
+    return found
+
+
 async def accountant_email(db, company_id: Optional[str]) -> Optional[str]:
     """The email of the company's accountant from outside, when it has one -
     so the accountant pack goes to them without typing it again."""

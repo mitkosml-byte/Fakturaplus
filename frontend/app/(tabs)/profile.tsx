@@ -334,15 +334,16 @@ export default function ProfileScreen() {
               onPress: () => router.push('/closed-days'),
             }]
           : []),
-        ...(user?.role === 'owner' || user?.role === 'manager'
+        // Every dated thing in one place - the deadlines among them.
+        ...(company
           ? [{
-              key: 'deadlines',
-              title: t('deadlines.title'),
-              subtitle: t('deadlines.menuDesc'),
-              icon: 'alarm-outline' as const,
+              key: 'calendar',
+              title: t('calendar.title'),
+              subtitle: t('profile.calendarDesc'),
+              icon: 'calendar-outline' as const,
               iconBg: 'rgba(245, 158, 11, 0.15)',
               iconColor: COLORS.warning,
-              onPress: () => router.push('/deadlines'),
+              onPress: () => router.push('/calendar'),
             }]
           : []),
       ],

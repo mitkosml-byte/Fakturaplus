@@ -2757,10 +2757,7 @@ export const translations: Translations = {
     bg: 'Календар',
     en: 'Calendar',
   },
-  'profile.calendarDesc': {
-    bg: 'Събития и напомняния за екипа',
-    en: 'Events and reminders for the team',
-  },
+  'profile.calendarDesc': { bg: 'Срокове, плащания, ДДС, смени, отпуски и събития', en: 'Deadlines, payments, VAT, shifts, leave and events' },
   'profile.messages': {
     bg: 'Съобщения',
     en: 'Messages',
@@ -6038,7 +6035,25 @@ export const translations: Translations = {
 
   // Calendar (shared team calendar - owner/manager/accountant)
   'calendar.title': { bg: 'Календар', en: 'Calendar' },
-  'calendar.noEvents': { bg: 'Няма събития в този период', en: 'No events in this period' },
+  'calendar.add': { bg: 'Добави', en: 'Add' },
+  'calendar.addWhat': { bg: 'Какво добавяте?', en: 'What are you adding?' },
+  'calendar.addEvent': { bg: 'Събитие', en: 'Event' },
+  'calendar.addDeadline': { bg: 'Срок', en: 'Deadline' },
+  'calendar.today': { bg: 'днес', en: 'today' },
+  'calendar.backToToday': { bg: 'към днес', en: 'back to today' },
+  'calendar.previousMonth': { bg: 'Предишен месец', en: 'Previous month' },
+  'calendar.nextMonth': { bg: 'Следващ месец', en: 'Next month' },
+  'calendar.filterAll': { bg: 'Всичко', en: 'All' },
+  'calendar.filterMoney': { bg: 'Плащания', en: 'Payments' },
+  'calendar.filterDeadlines': { bg: 'Срокове', en: 'Deadlines' },
+  'calendar.filterTeam': { bg: 'Екип', en: 'Team' },
+  'calendar.filterEvents': { bg: 'Събития', en: 'Events' },
+  'calendar.overdue': { bg: 'просрочено', en: 'overdue' },
+  'calendar.overdueSection': { bg: 'Просрочени', en: 'Overdue' },
+  'calendar.nothingThisDay': { bg: 'Нищо за този ден', en: 'Nothing on this day' },
+  'calendar.nothingAhead': { bg: 'Нищо до края на месеца', en: 'Nothing until the end of the month' },
+  'calendar.nothingThisMonth': { bg: 'Нищо за този месец', en: 'Nothing this month' },
+  'calendar.footnote': { bg: 'Тук са датите от всички екрани - срокове, плащания, ДДС, смени, отпуски и рождени дни. Докоснете ред, за да отворите мястото му.', en: 'The dates from every screen are here - deadlines, payments, VAT, shifts, leave and birthdays. Tap a line to open where it lives.' },
   'calendar.personal': { bg: 'Лично', en: 'Personal' },
   'calendar.shared': { bg: 'Споделено', en: 'Shared' },
   'calendar.sharedBy': { bg: 'Споделено от', en: 'Shared by' },
@@ -6517,7 +6532,6 @@ export const translations: Translations = {
 
   // The business's own deadlines (Н10)
   'deadlines.title': { bg: 'Срокове', en: 'Deadlines' },
-  'deadlines.menuDesc': { bg: 'Застраховки, прегледи, договори, срокове към счетоводителя', en: 'Insurance, inspections, contracts, dates for the accountant' },
   'deadlines.intro': {
     bg: 'Вашите срокове - въвеждате ги вие, с колко дни по-рано да ви напомня програмата и дали се повтарят. Програмата не тълкува закони, само ви напомня за датите, които сте задали.',
     en: 'Your deadlines - you enter them, how many days ahead to be reminded and whether they repeat. The program reads no law, it only reminds you of the dates you set.',

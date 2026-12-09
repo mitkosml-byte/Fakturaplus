@@ -4312,6 +4312,109 @@ async def _cash_flow_pay_day(company: Optional[dict], scope: dict) -> int:
     return cash_flow_service.usual_pay_day(days_of_month) or 31
 
 
+async def dated_money(
+    company_id: Optional[str], scope: dict, current_user: User, company: Optional[dict],
+    today: date, end: date, kinds: set, pay_day: Optional[int] = None, from_day: Optional[date] = None,
+) -> List["cash_flow_service.DatedMoney"]:
+    """What money is due when, each thing once - the one count the cash flow
+    projects and the calendar shows, of the kinds asked for (the caller
+    decides what its viewer may see): every debt of a customer and every
+    supplier invoice still unpaid, with its due date or none; from today to
+    `end` the invoices that repeat, not issued yet, the recurring expenses
+    still to pay, the month's payroll on its pay day, the personal
+    notebook's coming payments and the VAT by the 14th - from `from_day`
+    on, when the days before it are not wanted (a month far ahead)."""
+    Money = cash_flow_service.DatedMoney
+    found: List[cash_flow_service.DatedMoney] = []
+    visibility = get_financial_visibility(current_user)
+    since = max(today, from_day) if from_day else today
+    months = sorted({((since + timedelta(days=i)).year, (since + timedelta(days=i)).month) for i in range((end - since).days + 1)})
+
+    if cash_flow_service.RECEIVABLE in kinds:
+        receivables = await db.receivables.find(
+            {**scope, "is_paid": False}, {**RECEIVABLE_BALANCE_FIELDS, "id": 1, "customer_name": 1},
+        ).to_list(ALL_ROWS)
+        for receivable in receivables:
+            left = receivable_left(receivable)
+            if left > 0:
+                found.append(Money(cash_flow_service.RECEIVABLE, business_day(receivable.get("due_date")), left,
+                                   receivable.get("customer_name") or "Клиент", receivable.get("id")))
+
+    # Invoices that repeat, not issued yet for their month: their money by
+    # the due date they will have. One issued is a debt above - never both.
+    if cash_flow_service.SUBSCRIPTION in kinds:
+        from routers.recurring_invoices import expected_receipts
+        for day, amount, label in await expected_receipts(company_id, scope, today, end):
+            found.append(Money(cash_flow_service.SUBSCRIPTION, day, amount, label))
+
+    if cash_flow_service.INVOICE in kinds:
+        unpaid, _, _ = await split_overdue_invoices(scope)
+        for invoice in unpaid:
+            left = invoice_left(invoice)
+            if left > 0:
+                due = business_day(invoice["payment_due_date"]) if isinstance(invoice.get("payment_due_date"), datetime) else None
+                found.append(Money(cash_flow_service.INVOICE, due, -left, invoice.get("supplier") or "Доставчик", invoice.get("id")))
+
+    # Recurring expenses still to pay in the months ahead (an invoice that
+    # already came for one is the invoice above, not this).
+    items = await recurring_service.active_items(db, company_id) if cash_flow_service.RECURRING in kinds else []
+    for year, month in months if items else []:
+        records = await recurring_service.load_month_records(db, scope, [item["id"] for item in items], year, month)
+        occurrences = recurring_service.resolve_month(items, year, month, records)
+        for item in items:
+            occurrence = occurrences.get(item["id"])
+            if not occurrence or occurrence["state"] not in recurring_service.UNPAID_STATES:
+                continue
+            if recurring_service.item_kind(item) != recurring_service.INVOICE and not visibility.get("off_book_expenses"):
+                continue
+            due = business_day(occurrence["due_date"])
+            if due is not None:
+                found.append(Money(cash_flow_service.RECURRING, due, -float(occurrence["expected_amount"]),
+                                   str(item.get("description") or "Периодичен разход").strip(), item.get("id")))
+
+    # The month's payroll on its pay day, for a month with none recorded yet
+    # (a recorded one is not expected again).
+    if cash_flow_service.PAYROLL in kinds:
+        day_of_pay = pay_day or await _cash_flow_pay_day(company, scope)
+        for year, month in months:
+            day = date(year, month, min(day_of_pay, days_in_month(year, month)))
+            if not (today <= day <= end):
+                continue
+            still_expected = (await month_payroll(company_id, scope, year, month))["expected"]
+            if still_expected > 0:
+                found.append(Money(cash_flow_service.PAYROLL, day, -still_expected, "Заплати и осигуровки"))
+
+    # Company money spent personally, coming due (the personal notebook).
+    if cash_flow_service.PERSONAL in kinds and company_id:
+        coming = await db.personal_wallet_entries.find(
+            {
+                "company_id": company_id, "is_recurring": True,
+                "next_due_date": {"$gte": today.isoformat(), "$lte": end.isoformat()},
+                "$or": [{"recurring_until": None}, {"recurring_until": {"$gte": today.isoformat()}}],
+            },
+            {"_id": 0, "id": 1, "description": 1, "amount": 1, "next_due_date": 1},
+        ).to_list(ALL_ROWS)
+        for entry in coming:
+            due = business_day(entry.get("next_due_date"))
+            if due is not None and float(entry.get("amount") or 0) > 0:
+                found.append(Money(cash_flow_service.PERSONAL, due, -float(entry["amount"]),
+                                   str(entry.get("description") or "Лично плащане").strip(), entry.get("id")))
+
+    # VAT for a month is paid by the 14th of the next one.
+    if cash_flow_service.VAT in kinds and company_vat_registered(company):
+        for year, month in months:
+            day = date(year, month, 14)
+            if not (today <= day <= end):
+                continue
+            prev_year, prev_month = (year, month - 1) if month > 1 else (year - 1, 12)
+            totals = await period_totals(company_id, scope, current_user.user_id, counted_period(Period.month(prev_year, prev_month)))
+            vat = round(vat_due_of(totals), 2)
+            if vat > 0:
+                so_far = " (досега)" if Period.month(prev_year, prev_month).contains(today) else ""
+                found.append(Money(cash_flow_service.VAT, day, -vat, f"ДДС за {_MONTHS_BG_GENITIVE[prev_month - 1]}{so_far}"))
+    return found
+
+
 async def cash_flow_projection(company_id: Optional[str], scope: dict, current_user: User, days: int = 30) -> dict:
     """Will the money last? The days ahead from the money the business has
     now (services/cash_flow), each thing counted once: what customers owe by
@@ -4324,114 +4427,47 @@ async def cash_flow_projection(company_id: Optional[str], scope: dict, current_u
     visibility = get_financial_visibility(current_user)
     company = await db.companies.find_one({"id": company_id}, {"_id": 0}) if company_id else None
     modules = company_modules(company)
-    months = sorted({((today + timedelta(days=i)).year, (today + timedelta(days=i)).month) for i in range(days)})
     events: List[cash_flow_service.CashEvent] = []
     notes: List[str] = []
 
-    # What customers owe, by its due date; an overdue debt is money that may
-    # come - shown apart, never counted as coming.
+    # What is due when (dated_money - the calendar shows the same): what
+    # customers owe by its due date, an overdue debt being money that may
+    # come - shown apart, never counted as coming; the supplier invoices by
+    # their due date, an overdue one (or one without a date) to pay now; the
+    # invoices that repeat, the recurring expenses, the month's payroll on its
+    # pay day, the personal notebook's coming payments and the VAT by the 14th.
     overdue_receivables = 0.0
     no_due_receivables = 0.0
-    receivables = await db.receivables.find(
-        {**scope, "is_paid": False}, {**RECEIVABLE_BALANCE_FIELDS, "customer_name": 1},
-    ).to_list(ALL_ROWS)
-    for receivable in receivables:
-        left = receivable_left(receivable)
-        if left <= 0:
-            continue
-        due = business_day(receivable.get("due_date"))
-        if due is None:
-            no_due_receivables += left
-        elif due < today:
-            overdue_receivables += left
-        else:
-            events.append(cash_flow_service.CashEvent(due, left, cash_flow_service.RECEIVABLE, receivable.get("customer_name") or "Клиент"))
-
-    # Invoices that repeat, not issued yet for their month: their money by
-    # the due date they will have. One issued is a debt above - never both.
+    kinds = {cash_flow_service.RECEIVABLE, cash_flow_service.INVOICE, cash_flow_service.RECURRING, cash_flow_service.VAT}
     if modules["billing"]:
-        from routers.recurring_invoices import expected_receipts
-        for day, amount, label in await expected_receipts(company_id, scope, today, end):
-            events.append(cash_flow_service.CashEvent(day, amount, cash_flow_service.SUBSCRIPTION, label))
-
-    # Supplier invoices still to pay, by their due date - an overdue one (or
-    # one without a date) is to pay now.
-    unpaid, _, _ = await split_overdue_invoices(scope)
-    for invoice in unpaid:
-        left = invoice_left(invoice)
-        if left <= 0:
-            continue
-        due = business_day(invoice["payment_due_date"]) if isinstance(invoice.get("payment_due_date"), datetime) else None
-        events.append(cash_flow_service.CashEvent(
-            due or today, -left, cash_flow_service.INVOICE, invoice.get("supplier") or "Доставчик", overdue=due is not None and due < today,
-        ))
-
-    # Recurring expenses still to pay in the months ahead (an invoice that
-    # already came for one is the invoice above, not this).
-    items = await recurring_service.active_items(db, company_id)
-    for year, month in months if items else []:
-        records = await recurring_service.load_month_records(db, scope, [item["id"] for item in items], year, month)
-        occurrences = recurring_service.resolve_month(items, year, month, records)
-        for item in items:
-            occurrence = occurrences.get(item["id"])
-            if not occurrence or occurrence["state"] not in recurring_service.UNPAID_STATES:
-                continue
-            if recurring_service.item_kind(item) != recurring_service.INVOICE and not visibility.get("off_book_expenses"):
-                continue
-            due = business_day(occurrence["due_date"])
-            if due is not None:
-                events.append(cash_flow_service.CashEvent(
-                    due, -float(occurrence["expected_amount"]), cash_flow_service.RECURRING,
-                    str(item.get("description") or "Периодичен разход").strip(), overdue=due < today,
-                ))
-
-    # The month's payroll on its pay day - for whoever has no payroll
-    # recorded for that month yet (a recorded one is not expected again).
+        kinds.add(cash_flow_service.SUBSCRIPTION)
     # Only for whoever keeps the payroll: the salaries are theirs to see.
     pay_day = await _cash_flow_pay_day(company, scope)
     if modules["payroll"] and not visibility.get("payroll", True):
         notes.append("Без заплатите - скрити са за вашия достъп.")
     if modules["payroll"] and visibility.get("payroll", True):
-        for year, month in months:
-            day = date(year, month, min(pay_day, days_in_month(year, month)))
-            if not (today <= day <= end):
-                continue
-            still_expected = (await month_payroll(company_id, scope, year, month))["expected"]
-            if still_expected > 0:
-                events.append(cash_flow_service.CashEvent(day, -still_expected, cash_flow_service.PAYROLL, "Заплати и осигуровки"))
-
-    # Company money spent personally, coming due (the personal notebook's
-    # coming payments) - for its viewers only: it leaves the business's
-    # money all the same.
+        kinds.add(cash_flow_service.PAYROLL)
+    # Company money spent personally leaves the business's money all the
+    # same - for its viewers only.
     if visibility.get("personal_wallet") and company_id:
-        coming = await db.personal_wallet_entries.find(
-            {
-                "company_id": company_id, "is_recurring": True,
-                "next_due_date": {"$gte": today.isoformat(), "$lte": end.isoformat()},
-                "$or": [{"recurring_until": None}, {"recurring_until": {"$gte": today.isoformat()}}],
-            },
-            {"_id": 0, "description": 1, "amount": 1, "next_due_date": 1},
-        ).to_list(ALL_ROWS)
-        for entry in coming:
-            due = business_day(entry.get("next_due_date"))
-            if due is not None and float(entry.get("amount") or 0) > 0:
-                events.append(cash_flow_service.CashEvent(
-                    due, -float(entry["amount"]), cash_flow_service.PERSONAL,
-                    str(entry.get("description") or "Лично плащане").strip(),
-                ))
-
-    # VAT for a month is paid by the 14th of the next one.
-    if company_vat_registered(company):
-        for year, month in months:
-            day = date(year, month, 14)
-            if not (today <= day <= end):
-                continue
-            prev_year, prev_month = (year, month - 1) if month > 1 else (year - 1, 12)
-            totals = await period_totals(company_id, scope, current_user.user_id, counted_period(Period.month(prev_year, prev_month)))
-            vat = round(vat_due_of(totals), 2)
-            if vat > 0:
-                so_far = " (досега)" if Period.month(prev_year, prev_month).contains(today) else ""
-                events.append(cash_flow_service.CashEvent(day, -vat, cash_flow_service.VAT, f"ДДС за {_MONTHS_BG_GENITIVE[prev_month - 1]}{so_far}"))
+        kinds.add(cash_flow_service.PERSONAL)
+    for money in await dated_money(company_id, scope, current_user, company, today, end, kinds, pay_day):
+        if money.kind == cash_flow_service.RECEIVABLE:
+            if money.due is None:
+                no_due_receivables += money.amount
+            elif money.due < today:
+                overdue_receivables += money.amount
+            else:
+                events.append(cash_flow_service.CashEvent(money.due, money.amount, money.kind, money.label))
+        elif money.kind == cash_flow_service.INVOICE:
+            events.append(cash_flow_service.CashEvent(
+                money.due or today, money.amount, money.kind, money.label, overdue=money.due is not None and money.due < today,
+            ))
+        elif money.due is not None:
+            events.append(cash_flow_service.CashEvent(
+                money.due, money.amount, money.kind, money.label,
+                overdue=money.kind == cash_flow_service.RECURRING and money.due < today,
+            ))
 
     # The usual till revenue of each weekday, on the days the business works.
     weekday_revenue: Dict[int, float] = {}
@@ -7771,6 +7807,8 @@ from routers import financial_health as financial_health_router
 app.include_router(financial_health_router.router)
 from routers import stock_records as stock_records_router
 app.include_router(stock_records_router.router)
+from routers import calendar as calendar_router
+app.include_router(calendar_router.router)
 
 _cors_origins_env = os.environ.get("CORS_ORIGINS", "")
 if _cors_origins_env:

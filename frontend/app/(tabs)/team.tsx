@@ -85,7 +85,7 @@ export default function TeamScreen() {
       iconColor: COLORS.primary,
       route: '/work-schedule' as const,
     }] : []),
-    ...(team && hasPermission('team_collaboration')
+    ...(team
       ? [{
           key: 'calendar',
           title: t('profile.calendar'),

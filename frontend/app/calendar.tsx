@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useRef } from 'react';
 import { AmbientGlow } from '../src/components/AmbientGlow';
 import {
   View,
@@ -9,19 +9,23 @@ import {
   TextInput,
   ActivityIndicator,
   ImageBackground,
+  RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import DateTimePickerModal from '../src/components/AppDateTimePicker';
 import { format } from 'date-fns/format';
+import { addDays } from 'date-fns/addDays';
+import { parseISO } from 'date-fns/parseISO';
 import { Alert } from '../src/utils/alert';
 import { api } from '../src/services/api';
-import { CalendarEvent } from '../src/types';
+import { CalendarEvent, CalendarGroup, CalendarItem, CalendarItemKind, CalendarView } from '../src/types';
 import { useTranslation } from '../src/i18n';
 import { useAuth } from '../src/contexts/AuthContext';
-import { AccessDenied, ScreenEnter, BottomSheet, Avatar } from '../src/components';
+import { ScreenEnter, BottomSheet, EdgeScrollRow } from '../src/components';
 import { COLORS, withAlpha } from '../src/theme/colors';
+import { formatMoney } from '../src/utils/money';
 
 const BACKGROUND_IMAGE = 'https://images.unsplash.com/photo-1571161535093-e7642c4bd0c8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjh8MHwxfHNlYXJjaHwzfHxjYWxtJTIwbmF0dXJlJTIwbGFuZHNjYXBlfGVufDB8fHxibHVlfDE3Njk3OTQ3ODF8MA&ixlib=rb-4.1.0&q=85';
 
@@ -32,24 +36,87 @@ const REMINDER_OPTIONS: { key: string; minutes: number | null }[] = [
   { key: 'day1', minutes: 1440 },
 ];
 
+// Each kind of dated thing, in the colour of its group.
+const GROUP_COLOR: Record<CalendarGroup, string> = {
+  deadlines: COLORS.warning,
+  money: COLORS.success,
+  team: COLORS.info,
+  events: COLORS.primary,
+  days: COLORS.pink,
+};
+const KIND_ICON: Record<CalendarItemKind, keyof typeof Ionicons.glyphMap> = {
+  event: 'calendar-outline',
+  deadline: 'alarm-outline',
+  payable: 'arrow-up-circle-outline',
+  receivable: 'arrow-down-circle-outline',
+  subscription: 'repeat-outline',
+  recurring: 'refresh-outline',
+  payroll: 'wallet-outline',
+  personal: 'person-circle-outline',
+  vat: 'calculator-outline',
+  leave: 'airplane-outline',
+  sick: 'medkit-outline',
+  holiday_work: 'briefcase-outline',
+  shift: 'time-outline',
+  shifts: 'people-outline',
+  birthday: 'gift-outline',
+  holiday: 'flag-outline',
+  day_off: 'moon-outline',
+  day_on: 'sunny-outline',
+};
+const DEADLINE_ICON: Record<string, keyof typeof Ionicons.glyphMap> = {
+  insurance: 'shield-checkmark-outline',
+  inspection: 'construct-outline',
+  contract: 'document-text-outline',
+  accountant: 'calculator-outline',
+  tax: 'receipt-outline',
+  license: 'ribbon-outline',
+};
+const FILTERS: { key: CalendarGroup | 'all'; label: string }[] = [
+  { key: 'all', label: 'calendar.filterAll' },
+  { key: 'money', label: 'calendar.filterMoney' },
+  { key: 'deadlines', label: 'calendar.filterDeadlines' },
+  { key: 'team', label: 'calendar.filterTeam' },
+  { key: 'events', label: 'calendar.filterEvents' },
+];
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
 function toDateStr(d: Date): string {
   return format(d, 'yyyy-MM-dd');
 }
 function toTimeStr(d: Date): string {
   return format(d, 'HH:mm');
 }
+function nextDay(day: string): string {
+  return toDateStr(addDays(parseISO(day), 1));
+}
+// An item on a day: its own, or one of the days of a leave.
+function covers(item: CalendarItem, day: string): boolean {
+  return item.date === day || (!!item.until && item.date <= day && day <= item.until);
+}
 
+// The business's calendar: every dated thing the program keeps - the
+// deadlines, the money due, the VAT, leave, shifts, birthdays, holidays
+// and the calendar's own events - each opening its own screen. Nothing is
+// entered here twice: what is shown comes from where it is kept, and only
+// what the viewer may see (server: routers/calendar.py).
 export default function CalendarScreen() {
   const router = useRouter();
-  const { t, dateLocale } = useTranslation();
-  const { hasPermission } = useAuth();
+  const { t, language, dateLocale } = useTranslation();
+  const { user } = useAuth();
+  const params = useLocalSearchParams<{ date?: string }>();
+  const opened = params.date && DAY.test(params.date) ? params.date : null;
 
+  const [month, setMonth] = useState<Date>(() => {
+    const base = opened ? parseISO(opened) : new Date();
+    return new Date(base.getFullYear(), base.getMonth(), 1);
+  });
+  const [view, setView] = useState<CalendarView | null>(null);
   const [loading, setLoading] = useState(true);
-  const [events, setEvents] = useState<CalendarEvent[]>([]);
-  // A shared event only ever stored creator_name (a snapshot), never a
-  // picture - resolved from the company directory instead, same approach
-  // as message-thread.tsx.
-  const [pictureByUserId, setPictureByUserId] = useState<Record<string, string | null>>({});
+  const [refreshing, setRefreshing] = useState(false);
+  const [selected, setSelected] = useState<string | null>(opened);
+  const [filter, setFilter] = useState<CalendarGroup | 'all'>('all');
 
   const [modalVisible, setModalVisible] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -64,51 +131,114 @@ export default function CalendarScreen() {
   const [timePickerVisible, setTimePickerVisible] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const loadEvents = useCallback(async () => {
-    try {
-      const now = new Date();
-      const start = toDateStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7));
-      const end = toDateStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 90));
-      const data = await api.getCalendarEvents(start, end);
-      setEvents(data);
-    } catch (error: any) {
-      Alert.alert(t('common.error'), error.message);
-    } finally {
-      setLoading(false);
-    }
-  }, [t]);
+  const monthStart = toDateStr(month);
+  const monthEnd = toDateStr(new Date(month.getFullYear(), month.getMonth() + 1, 0));
 
-  useFocusEffect(
-    useCallback(() => {
-      loadEvents();
-      api.getCompanyDirectory()
-        .then((dir) => setPictureByUserId(Object.fromEntries(dir.map((d) => [d.user_id, d.picture]))))
-        .catch(() => {});
-    }, [loadEvents])
+  // Months turned quickly: only the answer for the month on screen counts.
+  const asked = useRef('');
+  const load = useCallback(async () => {
+    const range = `${monthStart}:${monthEnd}`;
+    asked.current = range;
+    try {
+      const answer = await api.getCalendar(monthStart, monthEnd, language);
+      if (asked.current === range) setView(answer);
+    } catch (error: any) {
+      if (asked.current === range) Alert.alert(t('common.error'), error.message);
+    } finally {
+      if (asked.current === range) setLoading(false);
+    }
+  }, [monthStart, monthEnd, language, t]);
+
+  useFocusEffect(useCallback(() => { load(); }, [load]));
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  };
+
+  const changeMonth = (delta: number) => {
+    setLoading(true);
+    setSelected(null);
+    setMonth((current) => new Date(current.getFullYear(), current.getMonth() + delta, 1));
+  };
+
+  const today = view?.today || toDateStr(new Date());
+  const isCurrentMonth = monthStart <= today && today <= monthEnd;
+  const allItems = useMemo(() => view?.items || [], [view]);
+  const items = useMemo(
+    () => allItems.filter((item) => filter === 'all' || item.group === filter),
+    [allItems, filter],
+  );
+  // The groups there are this month - a filter only for what is there.
+  const filters = useMemo(
+    () => FILTERS.filter((f) => f.key === 'all' || allItems.some((item) => item.group === f.key)),
+    [allItems],
   );
 
-  const grouped = useMemo(() => {
-    const byDate = new Map<string, CalendarEvent[]>();
-    for (const ev of events) {
-      if (!byDate.has(ev.event_date)) byDate.set(ev.event_date, []);
-      byDate.get(ev.event_date)!.push(ev);
+  // The month's grid: a dot of each group a day has (and a red one for what is late).
+  const marks = useMemo(() => {
+    const byDay: Record<string, { groups: CalendarGroup[]; overdue: boolean }> = {};
+    for (const item of items) {
+      const last = item.until && item.until > item.date ? item.until : item.date;
+      for (let day = item.date, guard = 0; day <= last && guard < 62; day = nextDay(day), guard += 1) {
+        const mark = byDay[day] || (byDay[day] = { groups: [], overdue: false });
+        if (!mark.groups.includes(item.group)) mark.groups.push(item.group);
+        if (item.overdue) mark.overdue = true;
+      }
     }
-    return Array.from(byDate.entries()).sort((a, b) => a[0].localeCompare(b[0]));
-  }, [events]);
+    return byDay;
+  }, [items]);
 
-  const resetForm = () => {
+  const weeks = useMemo(() => {
+    const first = new Date(month.getFullYear(), month.getMonth(), 1);
+    const offset = (first.getDay() + 6) % 7;
+    const days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+    const cells: (string | null)[] = Array(offset).fill(null);
+    for (let d = 1; d <= days; d += 1) cells.push(toDateStr(new Date(month.getFullYear(), month.getMonth(), d)));
+    while (cells.length % 7) cells.push(null);
+    const rows: (string | null)[][] = [];
+    for (let i = 0; i < cells.length; i += 7) rows.push(cells.slice(i, i + 7));
+    return rows;
+  }, [month]);
+  const weekdayNames = useMemo(
+    () => Array.from({ length: 7 }, (_, i) => format(new Date(2024, 0, 1 + i), 'EEEEEE', { locale: dateLocale })),
+    [dateLocale],
+  );
+
+  // What the list shows: a day's own, or - for this month - what is late
+  // and what is ahead; another month whole.
+  const overdue = useMemo(
+    () => (!selected && isCurrentMonth ? items.filter((item) => item.overdue && item.date < today) : []),
+    [items, selected, isCurrentMonth, today],
+  );
+  const days = useMemo(() => {
+    const listed = selected
+      ? items.filter((item) => covers(item, selected))
+      : items.filter((item) => !isCurrentMonth || item.date >= today || (!!item.until && item.until >= today) || false)
+        .filter((item) => !(item.overdue && item.date < today && isCurrentMonth));
+    const byDay = new Map<string, CalendarItem[]>();
+    for (const item of listed) {
+      const day = selected || (isCurrentMonth && item.date < today ? today : item.date);
+      if (!byDay.has(day)) byDay.set(day, []);
+      byDay.get(day)!.push(item);
+    }
+    return Array.from(byDay.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  }, [items, selected, isCurrentMonth, today]);
+
+  const resetForm = (day?: string) => {
     setEditingId(null);
     setTitle('');
     setDescription('');
-    setEventDate(new Date());
+    setEventDate(day ? parseISO(day) : new Date());
     setHasTime(false);
     setEventTime(new Date());
     setVisibility('personal');
     setReminderKey('none');
   };
 
-  const openCreateModal = () => {
-    resetForm();
+  const openCreateModal = (day?: string) => {
+    resetForm(day);
     setModalVisible(true);
   };
 
@@ -125,6 +255,38 @@ export default function CalendarScreen() {
     const match = REMINDER_OPTIONS.find((o) => o.minutes === (ev.reminder_minutes_before ?? null));
     setReminderKey(match ? match.key : 'none');
     setModalVisible(true);
+  };
+
+  // Adding: an event here, a deadline where deadlines are kept - on the
+  // day chosen, else today (or the month's first day).
+  const addOn = selected || (isCurrentMonth ? today : monthStart);
+  const addDeadline = () => router.push(`/deadlines?new=1&date=${addOn}`);
+  const onAdd = () => {
+    const can = view?.can;
+    if (can?.events && can?.deadlines) {
+      Alert.alert(t('calendar.addWhat'), undefined, [
+        { text: t('calendar.addEvent'), onPress: () => openCreateModal(addOn) },
+        { text: t('calendar.addDeadline'), onPress: addDeadline },
+        { text: t('common.cancel'), style: 'cancel' },
+      ]);
+    } else if (can?.events) {
+      openCreateModal(addOn);
+    } else if (can?.deadlines) {
+      addDeadline();
+    }
+  };
+
+  const openItem = (item: CalendarItem) => {
+    if (item.kind === 'event' && item.ref) {
+      const ev = item.ref as CalendarEvent;
+      if (ev.creator_id === user?.user_id) {
+        openEditModal(ev);
+      } else {
+        Alert.alert(ev.title, [ev.description, `${t('calendar.sharedBy')} ${ev.creator_name}`].filter(Boolean).join('\n\n'));
+      }
+      return;
+    }
+    if (item.route) router.push(item.route as any);
   };
 
   const handleSave = async () => {
@@ -150,7 +312,7 @@ export default function CalendarScreen() {
       }
       setModalVisible(false);
       resetForm();
-      await loadEvents();
+      await load();
     } catch (error: any) {
       Alert.alert(t('common.error'), error.message);
     } finally {
@@ -158,7 +320,9 @@ export default function CalendarScreen() {
     }
   };
 
-  const handleDelete = (ev: CalendarEvent) => {
+  const handleDelete = () => {
+    if (!editingId) return;
+    const id = editingId;
     Alert.alert(t('calendar.deleteTitle'), t('calendar.deleteConfirm'), [
       { text: t('common.cancel'), style: 'cancel' },
       {
@@ -166,8 +330,10 @@ export default function CalendarScreen() {
         style: 'destructive',
         onPress: async () => {
           try {
-            await api.deleteCalendarEvent(ev.id);
-            await loadEvents();
+            await api.deleteCalendarEvent(id);
+            setModalVisible(false);
+            resetForm();
+            await load();
           } catch (error: any) {
             Alert.alert(t('common.error'), error.message);
           }
@@ -176,9 +342,60 @@ export default function CalendarScreen() {
     ]);
   };
 
-  if (!hasPermission('team_collaboration')) {
-    return <AccessDenied />;
-  }
+  const iconFor = (item: CalendarItem): keyof typeof Ionicons.glyphMap => {
+    if (item.done) return 'checkmark-circle-outline';
+    if (item.kind === 'deadline') {
+      const category = (item.ref as { category?: string } | null)?.category;
+      return (category && DEADLINE_ICON[category]) || KIND_ICON.deadline;
+    }
+    if (item.kind === 'event') {
+      return (item.ref as CalendarEvent | null)?.visibility === 'shared' ? 'people-outline' : 'person-outline';
+    }
+    return KIND_ICON[item.kind] || 'ellipse-outline';
+  };
+
+  const renderItem = (item: CalendarItem) => {
+    const color = item.done ? COLORS.textMuted : item.overdue ? COLORS.danger : GROUP_COLOR[item.group];
+    const opens = item.kind === 'event' || !!item.route;
+    const meta = [
+      item.kind === 'event' ? item.time : null,
+      item.detail,
+      item.overdue ? t('calendar.overdue') : null,
+    ].filter(Boolean).join(' · ');
+    return (
+      <TouchableOpacity
+        key={item.id}
+        style={[styles.itemCard, item.overdue && styles.itemCardOverdue]}
+        onPress={() => openItem(item)}
+        disabled={!opens}
+        activeOpacity={0.8}
+        accessibilityRole={opens ? 'button' : undefined}
+      >
+        <View style={[styles.itemIcon, { backgroundColor: withAlpha(color, 0.15) }]}>
+          <Ionicons name={iconFor(item)} size={18} color={color} />
+        </View>
+        <View style={styles.itemBody}>
+          <Text style={[styles.itemTitle, item.done && styles.itemTitleDone]} numberOfLines={2}>{item.title}</Text>
+          {!!meta && (
+            <Text style={[styles.itemMeta, item.overdue && { color: COLORS.danger }]} numberOfLines={2}>{meta}</Text>
+          )}
+        </View>
+        {item.amount != null && (
+          <Text style={[styles.itemAmount, { color: item.amount > 0 ? COLORS.success : COLORS.textLight }]}>
+            {item.amount > 0 ? '+' : '−'}{formatMoney(Math.abs(item.amount))}
+          </Text>
+        )}
+        {opens && <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />}
+      </TouchableOpacity>
+    );
+  };
+
+  const dayTitle = (day: string) => {
+    const text = format(parseISO(day), 'EEEE, d MMMM', { locale: dateLocale });
+    const title = text.charAt(0).toUpperCase() + text.slice(1);
+    return day === today ? `${title} · ${t('calendar.today')}` : title;
+  };
+  const canAdd = !!(view?.can.events || view?.can.deadlines);
 
   return (
     <ScreenEnter>
@@ -191,64 +408,125 @@ export default function CalendarScreen() {
               <Ionicons name="arrow-back" size={24} color="white" />
             </TouchableOpacity>
             <Text style={styles.title}>{t('calendar.title')}</Text>
-            <TouchableOpacity onPress={openCreateModal} style={styles.backButton} accessibilityLabel={t('calendar.newEvent')}>
-              <Ionicons name="add" size={24} color="white" />
-            </TouchableOpacity>
+            {canAdd ? (
+              <TouchableOpacity onPress={onAdd} style={styles.backButton} accessibilityLabel={t('calendar.add')}>
+                <Ionicons name="add" size={24} color="white" />
+              </TouchableOpacity>
+            ) : (
+              <View style={styles.headerSpacer} />
+            )}
           </View>
 
-          {loading ? (
-            <View style={styles.loadingContainer}>
-              <ActivityIndicator size="large" color={COLORS.primary} />
+          <ScrollView
+            style={styles.content}
+            contentContainerStyle={{ paddingBottom: 32 }}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={COLORS.primary} colors={[COLORS.primary]} />}
+          >
+            {/* The month: its days, a dot for each kind of thing on them. */}
+            <View style={styles.monthBar}>
+              <TouchableOpacity onPress={() => changeMonth(-1)} hitSlop={10} accessibilityLabel={t('calendar.previousMonth')}>
+                <Ionicons name="chevron-back" size={22} color={COLORS.primaryLight} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => { if (!isCurrentMonth) { setLoading(true); setSelected(null); setMonth(new Date(new Date().getFullYear(), new Date().getMonth(), 1)); } }}
+                disabled={isCurrentMonth}
+              >
+                <Text style={styles.monthTitle}>{format(month, 'LLLL yyyy', { locale: dateLocale })}</Text>
+                {!isCurrentMonth && <Text style={styles.backToToday}>{t('calendar.backToToday')}</Text>}
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => changeMonth(1)} hitSlop={10} accessibilityLabel={t('calendar.nextMonth')}>
+                <Ionicons name="chevron-forward" size={22} color={COLORS.primaryLight} />
+              </TouchableOpacity>
             </View>
-          ) : (
-            <ScrollView style={styles.content} contentContainerStyle={{ paddingBottom: 32 }}>
-              {grouped.length === 0 && (
-                <View style={styles.emptyContainer}>
-                  <Ionicons name="calendar-outline" size={64} color={COLORS.border} />
-                  <Text style={styles.emptyText}>{t('calendar.noEvents')}</Text>
+
+            <View style={styles.grid}>
+              <View style={styles.weekRow}>
+                {weekdayNames.map((name) => (
+                  <Text key={name} style={styles.weekday}>{name}</Text>
+                ))}
+              </View>
+              {weeks.map((week, index) => (
+                <View key={index} style={styles.weekRow}>
+                  {week.map((day, cell) => {
+                    if (!day) return <View key={`blank-${cell}`} style={styles.cell} />;
+                    const mark = marks[day];
+                    const isSelected = day === selected;
+                    return (
+                      <TouchableOpacity
+                        key={day}
+                        style={[styles.cell, isSelected && styles.cellSelected, day === today && !isSelected && styles.cellToday]}
+                        onPress={() => setSelected(isSelected ? null : day)}
+                        accessibilityLabel={format(parseISO(day), 'd MMMM', { locale: dateLocale })}
+                      >
+                        <Text style={[styles.cellText, day < today && !isSelected && styles.cellTextPast, isSelected && styles.cellTextSelected]}>
+                          {Number(day.slice(8))}
+                        </Text>
+                        <View style={styles.dots}>
+                          {(mark?.groups || []).slice(0, 3).map((group) => (
+                            <View key={group} style={[styles.dot, { backgroundColor: GROUP_COLOR[group] }]} />
+                          ))}
+                          {mark?.overdue && <View style={[styles.dot, { backgroundColor: COLORS.danger }]} />}
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
-              )}
-              {grouped.map(([dateKey, dayEvents]) => (
-                <View key={dateKey} style={styles.dayGroup}>
-                  <Text style={styles.dayHeader}>
-                    {format(new Date(`${dateKey}T00:00:00`), 'EEEE, d MMMM yyyy', { locale: dateLocale })}
-                  </Text>
-                  {dayEvents.map((ev) => (
-                    <TouchableOpacity key={ev.id} style={styles.eventCard} onPress={() => openEditModal(ev)}>
-                      <View style={styles.eventRow}>
-                        <View style={styles.eventTitleRow}>
-                          <Ionicons
-                            name={ev.visibility === 'shared' ? 'people' : 'person'}
-                            size={16}
-                            color={ev.visibility === 'shared' ? COLORS.success : COLORS.primary}
-                          />
-                          <Text style={styles.eventTitle} numberOfLines={1}>{ev.title}</Text>
-                        </View>
-                        {ev.event_time && <Text style={styles.eventTime}>{ev.event_time}</Text>}
-                      </View>
-                      {!!ev.description && (
-                        <Text style={styles.eventDescription} numberOfLines={2}>{ev.description}</Text>
-                      )}
-                      <View style={styles.eventFooter}>
-                        <View style={styles.eventMetaRow}>
-                          {ev.visibility === 'shared' && (
-                            <Avatar uri={pictureByUserId[ev.creator_id]} name={ev.creator_name} size={16} />
-                          )}
-                          <Text style={styles.eventMeta}>
-                            {ev.visibility === 'shared' ? `${t('calendar.sharedBy')} ${ev.creator_name}` : t('calendar.personal')}
-                            {ev.reminder_minutes_before ? ` · 🔔` : ''}
-                          </Text>
-                        </View>
-                        <TouchableOpacity onPress={() => handleDelete(ev)} hitSlop={8}>
-                          <Ionicons name="trash-outline" size={16} color={COLORS.danger} />
-                        </TouchableOpacity>
-                      </View>
+              ))}
+            </View>
+
+            {filters.length > 2 && (
+              <EdgeScrollRow style={styles.filterRow}>
+                <View style={styles.chipRow}>
+                  {filters.map((f) => (
+                    <TouchableOpacity
+                      key={f.key}
+                      style={[styles.chip, filter === f.key && styles.chipActive]}
+                      onPress={() => setFilter(f.key)}
+                    >
+                      {f.key !== 'all' && <View style={[styles.chipDot, { backgroundColor: GROUP_COLOR[f.key as CalendarGroup] }]} />}
+                      <Text style={[styles.chipText, filter === f.key && styles.chipTextActive]}>{t(f.label)}</Text>
                     </TouchableOpacity>
                   ))}
                 </View>
-              ))}
-            </ScrollView>
-          )}
+              </EdgeScrollRow>
+            )}
+
+            {loading ? (
+              <View style={styles.loadingContainer}>
+                <ActivityIndicator size="large" color={COLORS.primary} />
+              </View>
+            ) : (
+              <>
+                {overdue.length > 0 && (
+                  <View style={styles.dayGroup}>
+                    <Text style={[styles.dayHeader, { color: COLORS.danger }]}>{t('calendar.overdueSection')}</Text>
+                    {overdue.map(renderItem)}
+                  </View>
+                )}
+                {days.map(([day, dayItems]) => (
+                  <View key={day} style={styles.dayGroup}>
+                    <Text style={styles.dayHeader}>{dayTitle(day)}</Text>
+                    {dayItems.map(renderItem)}
+                  </View>
+                ))}
+                {days.length === 0 && overdue.length === 0 && (
+                  <View style={styles.emptyContainer}>
+                    <Ionicons name="calendar-clear-outline" size={48} color={COLORS.border} />
+                    <Text style={styles.emptyText}>
+                      {selected ? t('calendar.nothingThisDay') : isCurrentMonth ? t('calendar.nothingAhead') : t('calendar.nothingThisMonth')}
+                    </Text>
+                    {view?.can.events && (
+                      <TouchableOpacity style={styles.emptyAdd} onPress={() => openCreateModal(addOn)}>
+                        <Ionicons name="add" size={16} color="white" />
+                        <Text style={styles.emptyAddText}>{t('calendar.newEvent')}</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                )}
+                <Text style={styles.footnote}>{t('calendar.footnote')}</Text>
+              </>
+            )}
+          </ScrollView>
 
           <BottomSheet visible={modalVisible} onClose={() => setModalVisible(false)}>
               <View style={styles.modalContent}>
@@ -330,6 +608,12 @@ export default function CalendarScreen() {
                     ))}
                   </View>
 
+                  {editingId && (
+                    <TouchableOpacity style={styles.deleteButton} onPress={handleDelete}>
+                      <Ionicons name="trash-outline" size={16} color={COLORS.danger} />
+                      <Text style={styles.deleteButtonText}>{t('calendar.deleteTitle')}</Text>
+                    </TouchableOpacity>
+                  )}
                 </ScrollView>
                 <TouchableOpacity
                   style={[styles.saveButton, saving && { opacity: 0.6 }]}
@@ -369,7 +653,7 @@ const styles = StyleSheet.create({
   backgroundImage: { flex: 1 },
   overlay: { flex: 1, backgroundColor: withAlpha(COLORS.background, 0.85) },
   container: { flex: 1 },
-  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  loadingContainer: { paddingVertical: 40, alignItems: 'center' },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -386,46 +670,70 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  headerSpacer: { width: 40 },
   title: { fontSize: 18, fontWeight: 'bold', color: 'white' },
   content: { flex: 1, padding: 16 },
-  emptyContainer: { alignItems: 'center', paddingVertical: 60 },
-  emptyText: { fontSize: 16, color: COLORS.textMuted, marginTop: 16 },
-  dayGroup: { marginBottom: 18 },
+  monthBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, paddingHorizontal: 4 },
+  monthTitle: { fontSize: 17, fontWeight: '700', color: 'white', textAlign: 'center', textTransform: 'capitalize' },
+  backToToday: { fontSize: 12, color: COLORS.primaryLight, textAlign: 'center', marginTop: 2 },
+  grid: { backgroundColor: withAlpha(COLORS.surface, 0.7), borderRadius: 16, padding: 8, marginBottom: 12 },
+  weekRow: { flexDirection: 'row' },
+  weekday: { flex: 1, textAlign: 'center', fontSize: 11, color: COLORS.textMuted, paddingVertical: 4, textTransform: 'capitalize' },
+  cell: { flex: 1, alignItems: 'center', paddingVertical: 6, borderRadius: 10, minHeight: 44 },
+  cellToday: { borderWidth: 1, borderColor: COLORS.primaryLight },
+  cellSelected: { backgroundColor: COLORS.primary },
+  cellText: { fontSize: 14, color: 'white', fontWeight: '600' },
+  cellTextPast: { color: COLORS.textSecondary, fontWeight: '400' },
+  cellTextSelected: { color: 'white' },
+  dots: { flexDirection: 'row', gap: 3, marginTop: 4, minHeight: 5 },
+  dot: { width: 5, height: 5, borderRadius: 3 },
+  filterRow: { marginBottom: 12 },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: COLORS.surface,
+  },
+  chipActive: { backgroundColor: COLORS.primary },
+  chipDot: { width: 7, height: 7, borderRadius: 4 },
+  chipText: { fontSize: 13, color: COLORS.textSecondary, fontWeight: '500' },
+  chipTextActive: { color: 'white' },
+  dayGroup: { marginBottom: 16 },
   dayHeader: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '700',
     color: COLORS.primaryLight,
-    textTransform: 'capitalize',
     marginBottom: 8,
   },
-  eventCard: {
+  itemCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
     backgroundColor: COLORS.surface,
     borderRadius: 14,
-    padding: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
     marginBottom: 8,
   },
-  eventRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+  itemCardOverdue: { borderWidth: 1, borderColor: withAlpha(COLORS.danger, 0.5) },
+  itemIcon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  itemBody: { flex: 1 },
+  itemTitle: { fontSize: 14.5, fontWeight: '600', color: 'white' },
+  itemTitleDone: { color: COLORS.textMuted, textDecorationLine: 'line-through' },
+  itemMeta: { fontSize: 12.5, color: COLORS.textSecondary, marginTop: 2 },
+  itemAmount: { fontSize: 13.5, fontWeight: '700', marginLeft: 4 },
+  emptyContainer: { alignItems: 'center', paddingVertical: 32 },
+  emptyText: { fontSize: 14, color: COLORS.textMuted, marginTop: 12, textAlign: 'center' },
+  emptyAdd: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 14,
+    paddingHorizontal: 16, paddingVertical: 10, borderRadius: 12, backgroundColor: COLORS.primary,
   },
-  eventTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
-  eventTitle: { fontSize: 15, fontWeight: '600', color: 'white', flex: 1 },
-  eventTime: { fontSize: 13, color: COLORS.textSecondary, marginLeft: 8 },
-  eventDescription: { fontSize: 13, color: COLORS.textSecondary, marginTop: 6 },
-  eventFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 8,
-  },
-  eventMeta: { fontSize: 12, color: COLORS.textMuted },
-  eventMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.7)',
-    justifyContent: 'flex-end',
-  },
+  emptyAddText: { color: 'white', fontWeight: '600', fontSize: 14 },
+  footnote: { fontSize: 12, color: COLORS.textMuted, lineHeight: 17, marginTop: 4, textAlign: 'center' },
   modalContent: {
     flexShrink: 1,
     backgroundColor: COLORS.surface,
@@ -455,16 +763,8 @@ const styles = StyleSheet.create({
   },
   pickerButtonText: { color: 'white', fontSize: 14 },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: COLORS.background,
-  },
-  chipActive: { backgroundColor: COLORS.primary },
-  chipText: { fontSize: 13, color: COLORS.textSecondary, fontWeight: '500' },
-  chipTextActive: { color: 'white' },
+  deleteButton: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 18, alignSelf: 'flex-start' },
+  deleteButtonText: { color: COLORS.danger, fontSize: 14, fontWeight: '600' },
   saveButton: {
     backgroundColor: COLORS.primary,
     borderRadius: 12,

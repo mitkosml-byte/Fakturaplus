@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AmbientGlow } from '../src/components/AmbientGlow';
 import {
   View,
@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { format } from 'date-fns/format';
 import { parseISO } from 'date-fns/parseISO';
 import { Alert } from '../src/utils/alert';
@@ -61,6 +61,21 @@ type Draft = {
 
 const iso = (d: Date) => format(d, 'yyyy-MM-dd');
 
+const newDraft = (date: Date): Draft => ({
+  id: null, title: '', category: 'other', date, repeat: 'none', remind: '7', amount: '', notes: '',
+});
+
+const draftOf = (item: Deadline): Draft => ({
+  id: item.id,
+  title: item.title,
+  category: item.category,
+  date: parseISO(item.due_date),
+  repeat: item.repeat === 'months' ? 'none' : item.repeat,
+  remind: String(item.remind_days_before),
+  amount: item.amount != null ? String(item.amount) : '',
+  notes: item.notes || '',
+});
+
 // The business's own deadlines (Н10): an insurance, an inspection, a
 // contract, what the accountant needs by a date - entered by the owner,
 // reminded before it (on Home and in the morning notification) and moved to
@@ -94,6 +109,22 @@ export default function DeadlinesScreen() {
   }, [allowed, t]);
 
   useEffect(() => { load(); }, [load]);
+
+  // From the calendar: one deadline opened (?id=), or a new one on a day
+  // (?new=1&date=) - once, when the list is there.
+  const params = useLocalSearchParams<{ id?: string; new?: string; date?: string }>();
+  const fromCalendar = useRef(false);
+  useEffect(() => {
+    if (fromCalendar.current || loading) return;
+    if (params.id) {
+      const item = items.find((entry) => entry.id === params.id);
+      if (item) setDraft(draftOf(item));
+      fromCalendar.current = true;
+    } else if (params.new === '1') {
+      setDraft(newDraft(params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date) ? parseISO(params.date) : new Date()));
+      fromCalendar.current = true;
+    }
+  }, [loading, items, params.id, params.new, params.date]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -129,20 +160,9 @@ export default function DeadlinesScreen() {
     }
   };
 
-  const openNew = () => setDraft({
-    id: null, title: '', category: 'other', date: new Date(), repeat: 'none', remind: '7', amount: '', notes: '',
-  });
+  const openNew = () => setDraft(newDraft(new Date()));
 
-  const openEdit = (item: Deadline) => setDraft({
-    id: item.id,
-    title: item.title,
-    category: item.category,
-    date: parseISO(item.due_date),
-    repeat: item.repeat === 'months' ? 'none' : item.repeat,
-    remind: String(item.remind_days_before),
-    amount: item.amount != null ? String(item.amount) : '',
-    notes: item.notes || '',
-  });
+  const openEdit = (item: Deadline) => setDraft(draftOf(item));
 
   const save = async () => {
     if (!draft) return;
