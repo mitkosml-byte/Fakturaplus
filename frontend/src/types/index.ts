@@ -2545,6 +2545,35 @@ export interface PilotStatus {
   ai_paused?: boolean;
 }
 
+// The founders' plan after the pilot, and read-only without a plan
+// (server: services/plans).
+export interface FounderOption {
+  months: number;
+  price_eur: number;
+}
+
+export interface PlanStatus {
+  in_pilot: boolean;
+  pilot_until: string | null;
+  pilot_days_left: number;
+  plan: 'founder' | null;
+  paid_until: string | null;
+  // The pilot is over and no paid month holds now.
+  lapsed: boolean;
+  // Read-only now: only once the owner of the program switched it on.
+  read_only: boolean;
+  founder: {
+    open: boolean;
+    price_eur: number;
+    credits: number;
+    months_left: number;
+    until: string | null;
+    options: FounderOption[];
+  };
+  can_buy: boolean;
+  billing: boolean;
+}
+
 // operator: set or given by the program's owner, with the reason.
 export type ScanTransactionType = 'scan_used' | 'purchase' | 'operator';
 

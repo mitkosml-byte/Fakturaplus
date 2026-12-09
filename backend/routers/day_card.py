@@ -26,6 +26,7 @@ from server import *
 import server
 from services.month_names import MONTHS_BG, MONTHS_EN
 from services import ai_pause
+from services import plans
 from services import day_card as dc
 from services.money_text import fmt_eur
 
@@ -546,8 +547,13 @@ async def _line(company_id: str, today: date, weather: Optional[dict], english: 
     )
     if kept:
         return {"text": kept["text"], "source": "ai"}
-    # A trial company whose AI is paused keeps the template line.
-    if server.AI_FEATURES_ENABLED and server.anthropic_client is not None and not await ai_pause.paused_for(server.db, company_id):
+    # A trial company whose AI is paused, or a read-only one, keeps the
+    # template line.
+    if (
+        server.AI_FEATURES_ENABLED and server.anthropic_client is not None
+        and not await ai_pause.paused_for(server.db, company_id)
+        and not await plans.read_only_for(server.db, company_id)
+    ):
         asyncio.create_task(_write_line(company_id, today, language, _line_facts(today, weather, english)))
     return {"text": dc.template_line(weather["kind"] if weather else None, today, company_id, english), "source": "template"}
 

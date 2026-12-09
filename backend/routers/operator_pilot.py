@@ -8,13 +8,17 @@ The thresholds:
 - retention: 50% work in the program every week of their third month;
 - AI cost: up to 1.50 EUR a month for each company that works in it;
 - early signal: 40% say "yes, for 5.90 EUR" in the sixth week;
-- founders: 30% become founders (when the payments are there).
+- founders: 30% of the companies whose pilot is over become founders.
 Yellow reaches down to half of each share - the board's own band for the
 founders (15-30%). The AI cost is red when, with every place taken, it
 would go past the monthly AI budget; yellow above 1.50 EUR until then.
 
 Counts, dates and channels only, and the answer of the sixth week with any
-note a company left for us - never what is in a company."""
+note a company left for us - never what is in a company. The payments for
+the founders' plan, and the refunds and disputes Stripe tells of, are shown
+with the company's name, its amount and date, for the owner of the program
+to settle a refund by hand; and here read-only after the pilot is switched
+on or off (services/plans)."""
 import uuid
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
@@ -26,7 +30,7 @@ from pydantic import BaseModel, Field
 import server
 from server import User, limiter
 from routers.operator import AI_BUDGET_EUR, ALL, DOCUMENT_COLLECTIONS, EUR_PER_USD, _utc, call_cost_usd, require_operator
-from services import ai_pause, pilot
+from services import ai_pause, pilot, plans
 
 router = APIRouter(prefix="/api/operator/pilot")
 
@@ -86,6 +90,7 @@ async def _work_by_day(ids: List[str], since: datetime) -> Tuple[Dict[str, Dict[
 
 def _company_row(member: Dict[str, Any], name: str, documents: Dict[date, int], worked: Set[date], now: datetime) -> Dict[str, Any]:
     joined = _utc(member.get("joined_at")) or now
+    until = _utc(member.get("until"))
     joined_day, today = joined.date(), now.date()
     age = (now - joined).days
     first_weeks = sum(n for day, n in documents.items() if 0 <= (day - joined_day).days < ACTIVATION_DAYS)
@@ -97,7 +102,7 @@ def _company_row(member: Dict[str, Any], name: str, documents: Dict[date, int], 
         "name": name,
         "channel": member.get("channel") or "",
         "joined_at": joined,
-        "until": _utc(member.get("until")),
+        "until": until,
         "days_in": age,
         "documents_first_weeks": first_weeks,
         "activated": activated,
@@ -110,6 +115,8 @@ def _company_row(member: Dict[str, Any], name: str, documents: Dict[date, int], 
             any(start <= (day - joined_day).days < end for day in worked) for start, end in weeks_done
         ),
         "asked": age >= pilot.QUESTION_FROM_DAY,
+        "ended": until is not None and now >= until,
+        "founder": bool(member.get("founder")),
         "answer": answer.get("value"),
         "answer_note": answer.get("note"),
         "answered_at": _utc(answer.get("at")),
@@ -137,6 +144,12 @@ async def build_report(now: Optional[datetime] = None) -> Dict[str, Any]:
     documents, worked = await _work_by_day(ids, since)
     rows = [_company_row(m, names[m["company_id"]], documents.get(m["company_id"], {}), worked.get(m["company_id"], set()), now)
             for m in members]
+    paid = {
+        p["company_id"]: _utc(p.get("paid_until"))
+        for p in await server.db.company_plans.find({"company_id": {"$in": ids}}, {"_id": 0, "company_id": 1, "paid_until": 1}).to_list(ALL)
+    }
+    for row in rows:
+        row["paid_until"] = paid.get(row["company_id"])
     rows.sort(key=lambda r: r["joined_at"], reverse=True)
 
     # AI: what the pilot's companies cost in the last 30 days, for each one
@@ -154,6 +167,7 @@ async def build_report(now: Optional[datetime] = None) -> Dict[str, Any]:
     known = [r for r in rows if r["activation_known"]]
     in_month3 = [r for r in rows if r["month3_weeks_done"]]
     asked = [r for r in rows if r["asked"]]
+    ended = [r for r in rows if r["ended"]]
     thresholds = [
         {"key": "activation", "value": _share(sum(r["activated"] for r in known), len(known)),
          "basis": len(known), "target": ACTIVATION_SHARE,
@@ -168,8 +182,12 @@ async def build_report(now: Optional[datetime] = None) -> Dict[str, Any]:
         {"key": "early_yes", "value": _share(sum(r["answer"] == "yes" for r in asked), len(asked)),
          "basis": len(asked), "target": EARLY_YES_SHARE,
          "status": share_status(_share(sum(r["answer"] == "yes" for r in asked), len(asked)), EARLY_YES_SHARE)},
-        # The founders' payments come with step 7 of the plan.
-        {"key": "founders", "value": None, "basis": 0, "target": FOUNDERS_SHARE, "status": "later"},
+        # Of the companies whose pilot is over: the ones that became founders -
+        # "later" while the payments are not open, when none could.
+        {"key": "founders", "value": _share(sum(r["founder"] for r in ended), len(ended)),
+         "basis": len(ended), "target": FOUNDERS_SHARE,
+         "status": share_status(_share(sum(r["founder"] for r in ended), len(ended)), FOUNDERS_SHARE)
+         if server.BILLING_ENABLED else "later"},
     ]
 
     codes = await server.db.pilot_codes.find({}, {"_id": 0}).sort("created_at", -1).to_list(ALL)
@@ -190,6 +208,7 @@ async def build_report(now: Optional[datetime] = None) -> Dict[str, Any]:
         row["first_weeks"] += int(not r["activation_known"])
         row["active_week"] += int(r["active_week"])
         row["retained"] += int(r["retained"])
+        row["founders"] += int(r["founder"])
         if r["answer"] in pilot.ANSWERS:
             row[r["answer"]] += 1
     channels = sorted(funnel.values(), key=lambda row: (-row["registered"], row["channel"]))
@@ -198,6 +217,13 @@ async def build_report(now: Optional[datetime] = None) -> Dict[str, Any]:
 
     joined = len(rows)
     return {
+        "plans": {
+            "read_only_after_pilot": await plans.read_only_switch(server.db),
+            "founders": sum(r["founder"] for r in rows),
+            "ended": len(ended),
+            "lapsed": sum(r["ended"] and not (r["paid_until"] and r["paid_until"] > now) for r in rows),
+        },
+        "payments": await _payments(),
         "settings": {**settings, "joined": joined, "free": max(0, settings["places"] - joined)},
         "ai_pause": await ai_pause.describe(server.db),
         "terms": {"months": pilot.PILOT_MONTHS, "credits": pilot.PILOT_CREDITS,
@@ -207,6 +233,26 @@ async def build_report(now: Optional[datetime] = None) -> Dict[str, Any]:
         "companies": rows,
         "codes": [{**code, "link": f"{server.FRONTEND_URL}/login?code={code['code']}"} for code in codes],
     }
+
+
+async def _payments() -> Dict[str, Any]:
+    """The founders' payments, newest first, and the refunds and disputes -
+    the ones still to settle first."""
+    purchases = await plans.purchases_for_panel(server.db)
+    events = await server.db.billing_events.find(
+        {}, {"_id": 0, "id": 1, "kind": 1, "company_id": 1, "amount_eur": 1, "description": 1,
+             "delta": 1, "at": 1, "settled": 1, "outcome": 1},
+    ).sort("at", -1).to_list(100)
+    events.sort(key=lambda e: bool(e.get("settled")))
+    ids = list({row.get("company_id") for row in purchases + events if row.get("company_id")})
+    names = {
+        c["id"]: c.get("name") or ""
+        for c in await server.db.companies.find({"id": {"$in": ids}}, {"_id": 0, "id": 1, "name": 1}).to_list(ALL)
+    }
+    for row in purchases + events:
+        row["name"] = names.get(row.get("company_id") or "", "")
+        row["at"] = _utc(row.get("at"))
+    return {"purchases": purchases, "events": events}
 
 
 async def _log(operator: User, what: str, details: Dict[str, Any]) -> None:
@@ -305,3 +351,39 @@ async def operator_pilot_code(
         raise HTTPException(status_code=404, detail="Кодът не е намерен.")
     await _log(operator, "resumed" if change.active else "stopped", {"code": code["code"]})
     return {**code, "link": f"{server.FRONTEND_URL}/login?code={code['code']}"}
+
+
+class PlansChange(BaseModel):
+    read_only_after_pilot: bool
+
+
+@router.put("/plans")
+@limiter.limit("30/minute")
+async def operator_plans(
+    request: Request, change: PlansChange, operator: User = Depends(require_operator),
+) -> Dict[str, Any]:
+    """Read-only after the pilot for a company with no plan: on or off."""
+    await plans.set_read_only_switch(server.db, change.read_only_after_pilot, operator.email)
+    await _log(operator, "read_only_on" if change.read_only_after_pilot else "read_only_off", {})
+    return {"read_only_after_pilot": await plans.read_only_switch(server.db)}
+
+
+class BillingEventChange(BaseModel):
+    settled: bool
+
+
+@router.put("/billing-events/{event_id}")
+@limiter.limit("30/minute")
+async def operator_billing_event(
+    request: Request, event_id: str, change: BillingEventChange, operator: User = Depends(require_operator),
+) -> Dict[str, Any]:
+    """A refund or dispute marked settled by hand - or not yet."""
+    result = await server.db.billing_events.update_one(
+        {"id": event_id},
+        {"$set": {"settled": change.settled, "settled_at": datetime.now(timezone.utc) if change.settled else None,
+                  "settled_by": operator.email if change.settled else None}},
+    )
+    if not result.matched_count:
+        raise HTTPException(status_code=404, detail="Плащането не е намерено.")
+    await _log(operator, "settled" if change.settled else "unsettled", {"billing_event": event_id})
+    return {"id": event_id, "settled": change.settled}

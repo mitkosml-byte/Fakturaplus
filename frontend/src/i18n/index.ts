@@ -2211,6 +2211,134 @@ export const translations: Translations = {
     bg: 'Сканирането, асистентът и другите AI функции са спрени за пилотните фирми за малко. Всичко останало работи - дотогава въвеждайте данните ръчно. Кредитите ви не се харчат.',
     en: 'Scanning, the assistant and the other AI features are stopped for the pilot\'s companies for a while. Everything else works - enter the data by hand until then. Your credits are not spent.',
   },
+  'plans.title': {
+    bg: 'План',
+    en: 'Plan',
+  },
+  'plans.founder.name': {
+    bg: 'Основател',
+    en: 'Founder',
+  },
+  'plans.founder.lead': {
+    bg: '{credits} AI кредита на месец и всичко останало в програмата.',
+    en: '{credits} AI credits a month and everything else in the program.',
+  },
+  'plans.founder.perMonth': {
+    bg: '{price} на месец',
+    en: '{price} a month',
+  },
+  'plans.founder.atOnce': {
+    bg: 'Плаща се наведнъж - без абонамент и без автоматично подновяване.',
+    en: 'Paid at once - no subscription and nothing renewed by itself.',
+  },
+  'plans.founder.twelve': {
+    bg: 'Цената за основатели важи за 12 месеца общо - остават ви {left}.',
+    en: 'The founders\' price holds for 12 months in all - {left} left for you.',
+  },
+  'plans.founder.twelveUsed': {
+    bg: 'Платени са всичките 12 месеца на цената за основатели.',
+    en: 'All 12 months at the founders\' price are paid.',
+  },
+  'plans.founder.refund': {
+    bg: 'Ако не сте доволни, връщаме парите за първия платен месец.',
+    en: 'If you are not happy, we refund the first paid month.',
+  },
+  'plans.founder.option': {
+    bg: '{months} месеца - {price}',
+    en: '{months} months - {price}',
+  },
+  'plans.founder.startsAt': {
+    bg: 'Платените месеци започват от {date}.',
+    en: 'The paid months start on {date}.',
+  },
+  'plans.founder.openUntil': {
+    bg: 'Офертата е отворена до {date}.',
+    en: 'The offer is open until {date}.',
+  },
+  'plans.founder.billingSoon': {
+    bg: 'Плащанията се отварят скоро - тогава ще платите оттук.',
+    en: 'Payments open soon - you will pay from here then.',
+  },
+  'plans.founder.ownerOnly': {
+    bg: 'Планът се плаща от собственика на фирмата.',
+    en: 'The plan is paid by the company\'s owner.',
+  },
+  'plans.status.inPilot': {
+    bg: 'Пилотът продължава до {date}.',
+    en: 'The pilot goes on until {date}.',
+  },
+  'plans.status.founder': {
+    bg: 'Основател - платено до {date}.',
+    en: 'Founder - paid until {date}.',
+  },
+  'plans.status.lapsed': {
+    bg: 'Пилотът свърши на {date}.',
+    en: 'The pilot ended on {date}.',
+  },
+  'plans.status.readOnly': {
+    bg: 'Акаунтът е само за четене: всичко се вижда и може да се изтегли, но не се въвеждат нови данни и няма AI. Изберете план, за да продължите оттам, където сте спрели.',
+    en: 'The account is read-only: everything can be seen and downloaded, but nothing new is entered and there is no AI. Choose a plan to go on from where you left off.',
+  },
+  'plans.status.notInPilot': {
+    bg: 'Фирмата не е в пилота. Плановете за всички идват скоро.',
+    en: 'The company is not in the pilot. Plans for everyone are coming soon.',
+  },
+  'plans.purchase.success': {
+    bg: 'Плащането е прието. Планът се появява тук до минута.',
+    en: 'The payment went through. The plan shows here within a minute.',
+  },
+  'plans.purchase.cancelled': {
+    bg: 'Плащането е отказано - нищо не е таксувано.',
+    en: 'The payment was cancelled - nothing was charged.',
+  },
+  'plans.agreement': {
+    bg: 'Условията на пилота',
+    en: 'The pilot\'s terms',
+  },
+  'plans.home.endingTitle': {
+    bg: 'Пилотът свършва след {days} дни',
+    en: 'The pilot ends in {days} days',
+  },
+  'plans.home.endingTitleOne': {
+    bg: 'Пилотът свършва след 1 ден',
+    en: 'The pilot ends in 1 day',
+  },
+  'plans.home.endingTitleToday': {
+    bg: 'Пилотът свършва след по-малко от ден',
+    en: 'The pilot ends in less than a day',
+  },
+  'plans.home.endedTitle': {
+    bg: 'Пилотът свърши',
+    en: 'The pilot is over',
+  },
+  'plans.home.offer': {
+    bg: 'Продължете като „Основател“: {credits} AI кредита на месец за {price} на месец, платено наведнъж за 3 или 12 месеца.',
+    en: 'Go on as a Founder: {credits} AI credits a month for {price} a month, paid at once for 3 or 12 months.',
+  },
+  'plans.home.readOnlyTitle': {
+    bg: 'Акаунтът е само за четене',
+    en: 'The account is read-only',
+  },
+  'plans.home.readOnlyText': {
+    bg: 'Всичко се вижда и може да се изтегли, но не се въвеждат нови данни и няма AI.',
+    en: 'Everything can be seen and downloaded, but nothing new is entered and there is no AI.',
+  },
+  'plans.home.askOwner': {
+    bg: 'Помолете собственика на фирмата да избере план.',
+    en: 'Ask the company\'s owner to choose a plan.',
+  },
+  'plans.home.button': {
+    bg: 'Към плана',
+    en: 'See the plan',
+  },
+  'profile.plan': {
+    bg: 'План',
+    en: 'Plan',
+  },
+  'profile.planDesc': {
+    bg: 'Планът след пилота и плащането му',
+    en: 'The plan after the pilot, and paying for it',
+  },
   'pilot.answer.yes': {
     bg: 'Да',
     en: 'Yes',

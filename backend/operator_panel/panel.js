@@ -690,8 +690,11 @@
       basis: (n) => (n ? `от ${n} ${n === 1 ? 'попитана фирма' : 'попитани фирми'}` : 'Още никой не е питан.'),
     },
     founders: {
-      name: 'Основатели', target: '30% стават основатели (9 от 30)',
-      basis: () => 'Плащанията идват със стъпка 7 от плана.',
+      name: 'Основатели', target: '30% от фирмите след пилота стават основатели',
+      basis: (n, t) => {
+        const base = n ? `от ${n} ${n === 1 ? 'фирма, свършила' : 'фирми, свършили'} пилота` : 'Още няма фирма, свършила пилота.';
+        return t.status === 'later' ? `${base} Плащанията още не са включени.` : base;
+      },
     },
   };
   const ANSWER_TEXT = { yes: 'Да', maybe: 'Може би', no: 'Не' };
@@ -738,6 +741,12 @@
       el('div', { class: 'value', text: value }),
       sub ? el('div', { class: 'sub', text: sub }) : null,
       button || null);
+  }
+
+  function planText(r) {
+    if (r.paid_until) return `основател до ${fmtDate(r.paid_until)}`;
+    if (r.ended) return 'без план';
+    return '—';
   }
 
   function answerText(r) {
@@ -790,6 +799,62 @@
       el('div', { class: 'row-actions start' }, main, auto));
   }
 
+  // Read-only after the pilot: the owner of the program's switch, off until
+  // the payments and the lawyer are ready.
+  function plansCard(plans) {
+    const on = plans.read_only_after_pilot;
+    return el('section', { class: 'card section' },
+      el('div', { class: 'section-head' }, el('h2', { text: 'След пилота' }),
+        el('span', { class: `status ${on ? 'yellow' : 'early'}`, text: on ? 'Само за четене: включено' : 'Само за четене: изключено' })),
+      el('p', {
+        text: `Свършили пилота: ${count.format(plans.ended)} · основатели: ${count.format(plans.founders)} · `
+          + `без платен месец: ${count.format(plans.lapsed)}.`,
+      }),
+      el('p', {
+        class: 'muted small',
+        text: on
+          ? 'Фирма от пилота без платен месец след края му вижда и изтегля всичко, но не въвежда нови данни и няма AI. '
+            + 'С план продължава оттам, където е спряла. Фирмите извън пилота не се засягат.'
+          : 'Фирмите след пилота продължават както в пилота. Включете „само за четене“, когато плащанията и юристът са готови.',
+      }),
+      el('div', { class: 'row-actions start' }, el('button', {
+        type: 'button', class: on ? 'ghost small' : 'primary small',
+        text: on ? 'Изключи „само за четене“' : 'Включи „само за четене“', onclick: () => setReadOnly(!on),
+      })));
+  }
+
+  const EVENT_KIND = { refund: 'Връщане', dispute: 'Спор' };
+  const DISPUTE_END = { won: 'спечелен', lost: 'загубен', warning_closed: 'затворен' };
+
+  // The founders' payments, and the refunds and disputes Stripe tells of -
+  // to settle by hand: nothing is taken back by itself.
+  function paymentsCard(payments) {
+    const bought = table(
+      [{ label: 'Фирма', cls: 'name' }, { label: 'Месеци', num: true }, { label: 'Сума', num: true }, { label: 'Дата' }],
+      payments.purchases.map((p) => [p.name || 'Без име', count.format(p.months), fmtMoney(p.price_eur), fmtDate(p.at)]),
+      'Още няма платени планове.');
+    const events = table(
+      [{ label: 'Фирма', cls: 'name' }, { label: 'Вид' }, { label: 'Сума', num: true }, { label: 'За', cls: 'name' },
+        { label: 'Дата' }, { label: 'Уредено' }],
+      payments.events.map((e) => [
+        e.name || '—',
+        `${EVENT_KIND[e.kind] || e.kind}${e.outcome ? ` · ${DISPUTE_END[e.outcome] || e.outcome}` : ''}`,
+        fmtMoney(e.amount_eur), e.description || '—', fmtDate(e.at),
+        e.settled
+          ? el('button', { type: 'button', class: 'ghost small', text: 'Уредено ✓', onclick: () => settleEvent(e, false) })
+          : el('button', { type: 'button', class: 'primary small', text: 'Отбележи уредено', onclick: () => settleEvent(e, true) }),
+      ]),
+      'Няма връщания и спорове.');
+    return card('Плащания', el('div', {},
+      el('h3', { class: 'subhead', text: 'Платени планове „Основател“' }), bought,
+      el('h3', { class: 'subhead', text: 'Връщания и спорове' }), events,
+      el('p', {
+        class: 'note muted',
+        text: 'При връщане или спор кредитите и платените месеци остават. Ако трябва, коригирайте кредитите от '
+          + '„Кредити“ и отбележете реда като уреден. Връщането на първия платен месец се прави от Stripe.',
+      })));
+  }
+
   function renderPilot() {
     const data = state.pilot;
     const s = data.settings;
@@ -824,12 +889,14 @@
     const funnelRows = data.funnel.channels.map((row) => [
       row.channel || '—', count.format(row.codes), count.format(row.registered),
       ofRegistered(row.activated, row.registered), ofRegistered(row.active_week, row.registered),
-      ofRegistered(row.retained, row.registered), ofRegistered(row.yes, row.registered), '—',
+      ofRegistered(row.retained, row.registered), ofRegistered(row.yes, row.registered),
+      ofRegistered(row.founders, row.registered),
     ]);
     if (data.funnel.channels.length > 1) {
       funnelRows.push(['Общо', count.format(total.codes), count.format(total.registered),
         ofRegistered(total.activated, total.registered), ofRegistered(total.active_week, total.registered),
-        ofRegistered(total.retained, total.registered), ofRegistered(total.yes, total.registered), '—']);
+        ofRegistered(total.retained, total.registered), ofRegistered(total.yes, total.registered),
+        ofRegistered(total.founders, total.registered)]);
     }
     const funnel = card('Фуния по канали', el('div', {},
       table([
@@ -871,22 +938,24 @@
     const companies = card('Фирми в пилота', table(
       [{ label: 'Фирма', cls: 'name' }, { label: 'Канал', cls: 'name' }, { label: 'От' }, { label: 'До' },
         { label: 'Документи в първите 2 седм.', num: true }, { label: 'Тази седмица' }, { label: 'Отговор' },
-        { label: 'Бележка', cls: 'name' }],
+        { label: 'Бележка', cls: 'name' }, { label: 'План' }],
       data.companies.map((r) => [
         r.name || 'Без име', r.channel || '—', fmtDate(r.joined_at), fmtDate(r.until),
         `${count.format(r.documents_first_weeks)}${r.activated ? ' ✓' : (r.activation_known ? '' : ' · тече')}`,
-        r.active_week ? 'работи' : '—', answerText(r), r.answer_note || '',
+        r.active_week ? 'работи' : '—', answerText(r), r.answer_note || '', planText(r),
       ]), 'Още няма фирми в пилота.'),
     data.companies.length ? exportButton(() => download(`pult-pilot-${today()}.csv`,
       ['Фирма', 'Канал', 'От', 'До', 'Документи в първите 2 седмици', 'Започнала работа', 'Работи тази седмица',
-        'Всяка седмица в 3-ия месец', 'Отговор', 'Бележка'],
+        'Всяка седмица в 3-ия месец', 'Отговор', 'Бележка', 'Основател', 'Платено до'],
       data.companies.map((r) => [
         r.name, r.channel, r.joined_at ? r.joined_at.slice(0, 10) : '', r.until ? r.until.slice(0, 10) : '',
         r.documents_first_weeks, r.activated ? 'да' : 'не', r.active_week ? 'да' : 'не',
         r.month3_weeks_done ? (r.retained ? 'да' : 'не') : '', r.answer ? ANSWER_TEXT[r.answer] : '', r.answer_note || '',
+        r.founder ? 'да' : 'не', r.paid_until ? r.paid_until.slice(0, 10) : '',
       ]))) : null);
 
-    $('tab-pilot').replaceChildren(pauseCard(data.ai_pause), tiles, thresholdsCard, funnel, codes, companies);
+    $('tab-pilot').replaceChildren(pauseCard(data.ai_pause), tiles, thresholdsCard, plansCard(data.plans), funnel,
+      paymentsCard(data.payments), codes, companies);
   }
 
   async function reloadPilot() {
@@ -913,6 +982,21 @@
       : 'Регистрацията ще бъде отворена за всички. Продължаваме?';
     if (!window.confirm(question)) return;
     if (await changePilot('/api/operator/pilot/settings', 'PUT', { invite_only: closing })) await reloadPilot();
+  }
+
+  async function setReadOnly(on) {
+    const question = on
+      ? `Фирмите от пилота без платен месец след края му (сега ${count.format(state.pilot.plans.lapsed)}) ще бъдат само `
+        + 'за четене: виждат и изтеглят всичко, но не въвеждат нови данни и нямат AI. Продължаваме?'
+      : 'Фирмите след пилота ще продължат да работят както в пилота. Продължаваме?';
+    if (!window.confirm(question)) return;
+    if (await changePilot('/api/operator/pilot/plans', 'PUT', { read_only_after_pilot: on })) await reloadPilot();
+  }
+
+  async function settleEvent(event, settled) {
+    if (await changePilot(`/api/operator/pilot/billing-events/${encodeURIComponent(event.id)}`, 'PUT', { settled })) {
+      await reloadPilot();
+    }
   }
 
   async function setCodeActive(code, active) {

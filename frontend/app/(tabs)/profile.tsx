@@ -31,6 +31,7 @@ import { AvatarCropModal } from '../../src/components/AvatarCropModal';
 import { BirthdaySheet } from '../../src/components/BirthdaySheet';
 import { COLORS, withAlpha } from '../../src/theme/colors';
 import { usePilotStatus } from '../../src/queries/usePilotStatus';
+import { usePlanStatus } from '../../src/queries/usePlanStatus';
 import { ACTIVE_THEME } from '../../src/theme/activeTheme';
 
 // A profile picture is a small icon shown everywhere (team list, chat,
@@ -59,6 +60,7 @@ export default function ProfileScreen() {
   const { language, setLanguage } = useLanguageStore();
   const { user, logout, refreshUser, setUser, hasPermission, isOwner } = useAuth();
   const { data: pilotStatus } = usePilotStatus(user?.company_id);
+  const { data: planStatus } = usePlanStatus(user?.company_id);
   const { uses } = useModules();
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const router = useRouter();
@@ -532,6 +534,18 @@ export default function ProfileScreen() {
           iconColor: COLORS.warning,
           onPress: () => router.push('/terms-of-service'),
         },
+        // The plan after the pilot: the founders' offer, paid until, read-only.
+        ...(planStatus?.in_pilot
+          ? [{
+              key: 'plan',
+              title: t('profile.plan'),
+              subtitle: t('profile.planDesc'),
+              icon: 'ribbon-outline' as const,
+              iconBg: withAlpha(COLORS.primary, 0.15),
+              iconColor: COLORS.primary,
+              onPress: () => router.push('/plans'),
+            }]
+          : []),
         ...(pilotStatus?.in_pilot
           ? [{
               key: 'pilotAgreement',

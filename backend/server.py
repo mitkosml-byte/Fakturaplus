@@ -51,6 +51,7 @@ from slowapi.errors import RateLimitExceeded
 import services.scan_credit_service as scan_credit_service_module
 from services.scan_credit_service import CreditHold, ScanCreditService
 from services import ai_pause
+from services import plans as plans_service
 from services.business_calendar import (
     BUSINESS_TZ, OPEN_END, OPEN_START, Period, business_day, day_start_utc, days_in_month, is_stored_day,
     now_local, stored_day, today_local,
@@ -1627,6 +1628,16 @@ async def get_current_user(request: Request) -> User:
             "code": "two_factor_setup_required",
             "message": "Включете втора стъпка при вход (Профил → Сигурност), за да продължите.",
         })
+    # A pilot company past its pilot with no plan, once the owner of the
+    # program turned read-only on: it sees and downloads everything, and
+    # puts in nothing new (services/plans).
+    if (
+        request.method not in ("GET", "HEAD", "OPTIONS")
+        and user_doc.get("company_id")
+        and not plans_service.open_in_read_only(request.url.path)
+        and await plans_service.read_only_for(db, user_doc["company_id"])
+    ):
+        raise HTTPException(status_code=423, detail={"code": "read_only", "message": plans_service.READ_ONLY})
 
     return User(**user_doc)
 
@@ -5498,6 +5509,8 @@ async def run_ai_item_merge(company_id: str) -> dict:
         return {"merged_groups": [], "total_merged": 0, "message": "AI функцията временно не е налична"}
     if await ai_pause.paused_for(db, company_id):
         return {"merged_groups": [], "total_merged": 0, "message": ai_pause.AI_PAUSED}
+    if await plans_service.read_only_for(db, company_id):
+        return {"merged_groups": [], "total_merged": 0, "message": plans_service.READ_ONLY}
 
     # Get all unique item names
     history = await db.item_price_history.find(
@@ -5656,6 +5669,8 @@ async def take_ai_credit(company_id: Optional[str], user: "User", action: str) -
     first, with nothing taken."""
     if await ai_pause.paused_for(db, company_id):
         raise HTTPException(status_code=503, detail=ai_pause.AI_PAUSED)
+    if await plans_service.read_only_for(db, company_id):
+        raise HTTPException(status_code=423, detail={"code": "read_only", "message": plans_service.READ_ONLY})
     if not SCAN_CREDITS_ENFORCED:
         return None
     hold = await scan_credit_service.hold(company_id, user.user_id, user.name, action)
@@ -7311,12 +7326,21 @@ async def create_indexes():
         await db.pilot_codes.create_index([("code", 1)], unique=True)
         await db.operator_actions.create_index([("kind", 1), ("at", -1)])
         await db.billing_events.create_index([("stripe_id", 1), ("kind", 1)], unique=True)
+        await db.company_plans.create_index([("company_id", 1)], unique=True)
+        await db.plan_purchases.create_index([("payment_reference", 1)], unique=True)
+        await db.plan_purchases.create_index([("payment_intent", 1)])
+        await db.plan_purchases.create_index([("at", -1)])
         # One line in the history for each payment, however often its
-        # message comes (credit_purchase writes it by the payment).
-        await db.scan_transactions.create_index(
-            [("payment_reference", 1)], unique=True,
-            partialFilterExpression={"payment_reference": {"$type": "string"}},
-        )
+        # message comes (credit_purchase writes it by the payment). On its
+        # own: a history from before with a payment written twice must not
+        # keep the indexes after it from being made.
+        try:
+            await db.scan_transactions.create_index(
+                [("payment_reference", 1)], unique=True,
+                partialFilterExpression={"payment_reference": {"$type": "string"}},
+            )
+        except Exception as index_error:
+            logger.warning(f"One history line per payment not enforced yet: {index_error}")
 
         logger.info("Database indexes created successfully")
     except Exception as e:
@@ -7717,6 +7741,8 @@ from routers import operator_pilot as operator_pilot_router
 app.include_router(operator_pilot_router.router)
 from routers import pilot as pilot_router
 app.include_router(pilot_router.router)
+from routers import plans as plans_router
+app.include_router(plans_router.router)
 from routers import financial_health as financial_health_router
 app.include_router(financial_health_router.router)
 from routers import stock_records as stock_records_router

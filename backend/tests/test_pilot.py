@@ -352,7 +352,8 @@ def _check_report(client, operator, ids, accountant, circle):
     cost = 2 * operator_module.call_cost_usd(call) * operator_module.EUR_PER_USD
     assert thresholds["ai_cost"]["basis"] == 7
     assert thresholds["ai_cost"]["value"] == round(cost / 7, 2) and thresholds["ai_cost"]["status"] == "green"
-    assert thresholds["founders"]["status"] == "later"
+    # Founders: Д and Е are past their pilot; "later" while payments are not open.
+    assert thresholds["founders"]["basis"] == 2 and thresholds["founders"]["status"] == "later"
 
     channels = {row["channel"]: row for row in report["funnel"]["channels"]}
     assert {k: channels[accountant][k] for k in ("codes", "registered", "activated", "first_weeks", "active_week", "retained", "yes")} == \
@@ -367,7 +368,7 @@ def _check_report(client, operator, ids, accountant, circle):
     assert set(rows[ids["e"]]) == {
         "company_id", "name", "channel", "joined_at", "until", "days_in", "documents_first_weeks", "activated",
         "activation_known", "active_week", "active_month", "month3_weeks_done", "retained", "asked",
-        "answer", "answer_note", "answered_at",
+        "answer", "answer_note", "answered_at", "ended", "founder", "paid_until",
     }
 
     # The panel's list of companies says which came through the pilot.

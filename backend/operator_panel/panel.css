@@ -271,3 +271,7 @@ button.danger:hover { background: #DC2626; }
   button.name-link { text-decoration: underline; text-decoration-color: var(--primary-light); text-underline-offset: 3px; }
   .col-action { display: none; }
 }
+
+/* A heading inside a card (the payments: plans paid, refunds and disputes). */
+.subhead { font-size: 13px; font-weight: 600; color: var(--muted); margin: 14px 0 8px; }
+.subhead:first-child { margin-top: 0; }

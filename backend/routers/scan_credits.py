@@ -36,6 +36,7 @@ import server
 from services.document_scan import straighten_image_blocks
 from services.scan_credit_service import CreditHold
 from services import pilot
+from services import plans
 
 router = APIRouter(prefix="/api")
 
@@ -504,6 +505,11 @@ async def _record_billing_event(kind: str, stripe_object: Dict[str, Any]) -> Non
     bought = await server.db.scan_transactions.find_one(
         {"payment_intent": payment_intent, "type": "purchase"}, {"_id": 0},
     ) if payment_intent else None
+    if bought is None and payment_intent:
+        plan_bought = await server.db.plan_purchases.find_one({"payment_intent": payment_intent}, {"_id": 0})
+        if plan_bought:
+            bought = {"company_id": plan_bought.get("company_id"), "delta": None,
+                      "description": f"План „Основател“, {plan_bought.get('months')} месеца"}
     line = {"stripe_id": stripe_object.get("id"), "kind": kind}
     await server.db.billing_events.update_one(
         line,
@@ -549,6 +555,20 @@ async def _handle_stripe_event(event: Dict[str, Any]) -> None:
                 price_eur=price_eur, payment_reference=data.get("id"),
                 payment_intent=data.get("payment_intent"),
             )
+        elif purchase_type == "founder" and company_id:
+            # The founders' plan, paid at once (services/plans).
+            months = int(metadata.get("months") or 0)
+            if months in plans.FOUNDER_OPTIONS:
+                added = await plans.apply_founder_payment(
+                    server.db, scan_credit_service, company_id, months,
+                    price_eur=float(metadata.get("price_eur") or 0), payment_reference=data.get("id"),
+                    payment_intent=data.get("payment_intent"), user_id=user_id or "", user_name=user_name,
+                )
+                if added:
+                    await audit_service.log_action(
+                        user_id=user_id or "", user_name=user_name, action="purchase",
+                        entity_type="plan", company_id=company_id, details={"plan": "founder", "months": months},
+                    )
         elif purchase_type == "auto_reload_setup" and user_id:
             # The Checkout Session itself only sets up the subscription;
             # the recurring credit for THIS first period comes from the
