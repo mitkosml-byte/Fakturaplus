@@ -2737,15 +2737,16 @@ export const translations: Translations = {
     bg: 'Известия',
     en: 'Notifications',
   },
-  'profile.vatNotifications': {
-    bg: 'ДДС напомняния',
-    en: 'VAT reminders',
+  'profile.notificationsDesc': {
+    bg: 'Съобщения, напомняния и сутрешен преглед',
+    en: 'Messages, reminders and the morning review',
   },
   'profile.calendar': {
     bg: 'Календар',
     en: 'Calendar',
   },
   'profile.calendarDesc': { bg: 'Срокове, плащания, ДДС, смени, отпуски и събития', en: 'Deadlines, payments, VAT, shifts, leave and events' },
+  'profile.calendarDescOwn': { bg: 'Вашите смени и отпуски, празници и рождени дни', en: 'Your shifts and leave, holidays and birthdays' },
   'profile.messages': {
     bg: 'Съобщения',
     en: 'Messages',
@@ -5829,7 +5830,7 @@ export const translations: Translations = {
   'users.approve': { bg: 'Одобри', en: 'Approve' },
   'users.reject': { bg: 'Отхвърли', en: 'Reject' },
 
-  'notifications.title': { bg: 'Известия за ДДС', en: 'VAT notifications' },
+  'notifications.title': { bg: 'Известия', en: 'Notifications' },
   'notifications.periodicTitle': { bg: 'Периодични известия', en: 'Periodic reminders' },
   'notifications.periodicSubtitle': { bg: 'Какво чака действие – на избрани дати от месеца', en: 'What waits for action – on chosen days of the month' },
   'notifications.periodicHint': {

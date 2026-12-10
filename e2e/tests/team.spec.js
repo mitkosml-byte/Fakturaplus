@@ -1,6 +1,7 @@
 // The owner's control over the team, in a real browser on a phone-sized
 // screen: each person's role and rights, and out of the team, right on
-// their row - and one taken out cannot switch back in. Invented people only.
+// their row - and one taken out cannot switch back in; and what a person of
+// the team sees of the company under Акаунт. Invented people only.
 const { test, expect } = require('@playwright/test');
 
 const PASSWORD = 'Passw0rd1';
@@ -69,5 +70,38 @@ test('the owner changes a role and takes a person out of the team', async ({ pag
   // And no way back in through the company switcher.
   const back = await request.post('/api/companies/switch', { headers: staffHeaders, data: { company_id: owner.user.company_id } });
   expect(back.status()).toBe(403);
+  expect(errors).toEqual([]);
+});
+
+test('a person of the team sees what is theirs under Акаунт', async ({ page, request }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  const stamp = Date.now();
+  const owner = await (await request.post('/api/auth/register', {
+    data: { email: `firma.${stamp}@example.com`, password: PASSWORD, name: 'Собственик Проба' },
+  })).json();
+  const headers = { Authorization: `Bearer ${owner.session_token}` };
+  await request.put('/api/company', { headers, data: { name: 'Фирма Проба ООД' } });
+  const staffEmail = `mila.${stamp}@example.com`;
+  const invited = await (await request.post('/api/invitations', { headers, data: { email: staffEmail, role: 'staff' } })).json();
+  await request.post('/api/auth/register', {
+    data: { email: staffEmail, password: PASSWORD, name: 'Мила Проба', invitation_code: invited.invitation.code },
+  });
+
+  await page.goto('/login');
+  await page.getByPlaceholder('Имейл', { exact: true }).fill(staffEmail);
+  await page.getByPlaceholder('Парола', { exact: true }).fill(PASSWORD);
+  await page.getByText('Вход', { exact: true }).last().click();
+  await expect(page.getByText('Акаунт', { exact: true }).first()).toBeVisible();
+  await pastFirstStart(page);
+  await page.goto('/profile');
+
+  // The company by name - one company, so nothing to switch to or add.
+  await expect(page.getByText('Фирма Проба ООД', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Смяна на фирма')).toHaveCount(0);
+  // The calendar as it is for them; no reports with nothing in them, no VAT.
+  await expect(page.getByText('Вашите смени и отпуски, празници и рождени дни', { exact: true })).toBeVisible();
+  await expect(page.getByText('История и справки', { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/ДДС/)).toHaveCount(0);
   expect(errors).toEqual([]);
 });

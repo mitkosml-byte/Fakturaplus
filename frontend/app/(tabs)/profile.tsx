@@ -21,6 +21,7 @@ import { Toast } from '../../src/utils/toast';
 import { Haptics } from '../../src/utils/haptics';
 import { useAuth } from '../../src/contexts/AuthContext';
 import { useModules } from '../../src/stores/modulesStore';
+import { calendarSubtitleKey, hasAnyHistory } from '../../src/utils/menuAccess';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useTranslation, useLanguageStore, Language } from '../../src/i18n';
 import { api } from '../../src/services/api';
@@ -68,6 +69,8 @@ export default function ProfileScreen() {
   const [company, setCompany] = useState<Company | null>(null);
   const [showLanguageModal, setShowLanguageModal] = useState(false);
   const [memberships, setMemberships] = useState<CompanyMembership[]>([]);
+  const canAddCompany = isOwner || user?.role === 'accountant';
+  const canSwitchCompany = canAddCompany || memberships.length > 1;
   const [showSwitcherModal, setShowSwitcherModal] = useState(false);
   const [switching, setSwitching] = useState<string | null>(null);
   const [showNewCompanyModal, setShowNewCompanyModal] = useState(false);
@@ -339,7 +342,7 @@ export default function ProfileScreen() {
           ? [{
               key: 'calendar',
               title: t('calendar.title'),
-              subtitle: t('profile.calendarDesc'),
+              subtitle: t(calendarSubtitleKey(hasPermission, user?.role)),
               icon: 'calendar-outline' as const,
               iconBg: 'rgba(245, 158, 11, 0.15)',
               iconColor: COLORS.warning,
@@ -383,15 +386,18 @@ export default function ProfileScreen() {
         // each one only existed scattered under its own Home stat card,
         // modal button, or menu item, with no single place that listed
         // them all (Module 3 audit finding).
-        {
-          key: 'historyHub',
-          title: t('historyHub.title'),
-          subtitle: t('historyHub.subtitle'),
-          icon: 'time-outline' as const,
-          iconBg: 'rgba(20, 184, 166, 0.15)',
-          iconColor: COLORS.teal,
-          onPress: () => router.push('/history-hub'),
-        },
+        // Only with something in it for this person (utils/menuAccess).
+        ...(hasAnyHistory(hasPermission, uses)
+          ? [{
+              key: 'historyHub',
+              title: t('historyHub.title'),
+              subtitle: t('historyHub.subtitle'),
+              icon: 'time-outline' as const,
+              iconBg: 'rgba(20, 184, 166, 0.15)',
+              iconColor: COLORS.teal,
+              onPress: () => router.push('/history-hub'),
+            }]
+          : []),
         ...(hasPermission('export_data')
           ? [{
               key: 'export',
@@ -460,7 +466,7 @@ export default function ProfileScreen() {
         {
           key: 'notifications',
           title: t('profile.notifications'),
-          subtitle: t('profile.vatNotifications'),
+          subtitle: t('profile.notificationsDesc'),
           icon: 'notifications',
           iconBg: withAlpha(COLORS.primary, 0.15),
           iconColor: COLORS.primary,
@@ -632,14 +638,22 @@ export default function ProfileScreen() {
               </View>
             </View>
 
-            {/* The company - a tap opens the switcher, which also adds another. */}
-            {company && (
+            {/* The company. A tap opens the switcher for whom it serves: more
+                than one company to move between (an accountant's clients, a
+                business of one's own), or one who may open another (owner,
+                accountant). A person of a team with one company: its name. */}
+            {company && (canSwitchCompany ? (
               <TouchableOpacity style={styles.companyBanner} onPress={() => setShowSwitcherModal(true)} accessibilityLabel={t('companySwitcher.switchCompany')}>
                 <Ionicons name="business" size={18} color={COLORS.primary} />
                 <Text style={styles.companyName} numberOfLines={1}>{company.name}</Text>
                 <Ionicons name="swap-horizontal" size={16} color={COLORS.primary} />
               </TouchableOpacity>
-            )}
+            ) : (
+              <View style={styles.companyBanner} testID="company-name">
+                <Ionicons name="business" size={18} color={COLORS.primary} />
+                <Text style={styles.companyName} numberOfLines={1}>{company.name}</Text>
+              </View>
+            ))}
 
             {visibleCategories.map((category) => (
               <View key={category.key} style={styles.menuSection}>
@@ -765,15 +779,18 @@ export default function ProfileScreen() {
               </TouchableOpacity>
             ))}
 
-            <TouchableOpacity
-              style={styles.switcherAddOption}
-              onPress={() => { setShowSwitcherModal(false); setShowNewCompanyModal(true); }}
-            >
-              <View style={styles.switcherOptionIcon}>
-                <Ionicons name="add-circle-outline" size={18} color={COLORS.success} />
-              </View>
-              <Text style={styles.switcherAddOptionText}>{t('companySwitcher.addAnother')}</Text>
-            </TouchableOpacity>
+            {/* Another company of one's own: the owner's or accountant's to open. */}
+            {canAddCompany && (
+              <TouchableOpacity
+                style={styles.switcherAddOption}
+                onPress={() => { setShowSwitcherModal(false); setShowNewCompanyModal(true); }}
+              >
+                <View style={styles.switcherOptionIcon}>
+                  <Ionicons name="add-circle-outline" size={18} color={COLORS.success} />
+                </View>
+                <Text style={styles.switcherAddOptionText}>{t('companySwitcher.addAnother')}</Text>
+              </TouchableOpacity>
+            )}
 
             <TouchableOpacity
               style={styles.languageModalCancel}

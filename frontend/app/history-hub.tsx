@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useTranslation } from '../src/i18n';
 import { useAuth } from '../src/contexts/AuthContext';
+import { historyAccess } from '../src/utils/menuAccess';
 import { useModules } from '../src/stores/modulesStore';
 import { ScreenEnter } from '../src/components';
 import { COLORS, withAlpha } from '../src/theme/colors';
@@ -22,6 +23,7 @@ export default function HistoryHubScreen() {
   const { t } = useTranslation();
   const { hasPermission } = useAuth();
   const { uses } = useModules();
+  const access = historyAccess(hasPermission, uses);
 
   const items: {
     key: string;
@@ -31,7 +33,7 @@ export default function HistoryHubScreen() {
     iconColor: string;
     onPress: () => void;
   }[] = [
-    ...(hasPermission('manage_invoices') ? [{
+    ...(access.scanCredits ? [{
       key: 'scanCredits',
       title: t('scanCredits.title'),
       subtitle: t('historyHub.scanCreditsDesc'),
@@ -39,7 +41,7 @@ export default function HistoryHubScreen() {
       iconColor: COLORS.teal,
       onPress: () => router.push('/scan-credits'),
     }] : []),
-    ...(hasPermission('view_off_book_expenses') ? [{
+    ...(access.offBook ? [{
       key: 'offBookExpenses',
       title: t('expenses.historyTitle'),
       subtitle: t('historyHub.offBookExpensesDesc'),
@@ -47,7 +49,7 @@ export default function HistoryHubScreen() {
       iconColor: COLORS.warning,
       onPress: () => router.push('/off-book-expenses'),
     }] : []),
-    ...(uses('till') && hasPermission('view_pocket_money') ? [{
+    ...(access.pocketMoney ? [{
       key: 'pocketMoney',
       title: t('pocketMoney.historyTitle'),
       subtitle: t('historyHub.pocketMoneyDesc'),
@@ -57,7 +59,7 @@ export default function HistoryHubScreen() {
     }] : []),
     // The personal notebook (and the owner's investments): named for what
     // it holds for this viewer, and opening on the notebook when they see it.
-    ...(uses('wallet') && (hasPermission('view_personal_investments') || hasPermission('view_personal_wallet')) ? [{
+    ...(access.personal ? [{
       key: 'personalExpenses',
       title: hasPermission('view_personal_wallet') ? t('historyHub.personalNotebook') : t('personal.title'),
       subtitle: t('historyHub.personalExpensesDesc'),
@@ -67,7 +69,7 @@ export default function HistoryHubScreen() {
         ? router.push({ pathname: '/personal-expenses', params: { tab: 'wallet' } })
         : router.push('/personal-expenses')),
     }] : []),
-    ...(uses('billing') && hasPermission('add_revenue') ? [{
+    ...(access.receivables ? [{
       key: 'receivables',
       title: t('receivables.title'),
       subtitle: t('profile.receivablesDesc'),
@@ -75,7 +77,7 @@ export default function HistoryHubScreen() {
       iconColor: COLORS.success,
       onPress: () => router.push('/receivables'),
     }] : []),
-    ...(uses('billing') && (hasPermission('add_revenue') || hasPermission('issue_invoices')) ? [{
+    ...(access.billingDocuments ? [{
       key: 'billingDocuments',
       title: t('billingDocuments.title'),
       subtitle: t('profile.billingDocumentsDesc'),
@@ -83,7 +85,7 @@ export default function HistoryHubScreen() {
       iconColor: COLORS.primary,
       onPress: () => router.push('/billing-documents'),
     }] : []),
-    ...(hasPermission('view_statistics') ? [{
+    ...(access.protocols ? [{
       key: 'protocols',
       title: t('profile.protocols'),
       subtitle: t('profile.protocolsDesc'),
@@ -91,7 +93,7 @@ export default function HistoryHubScreen() {
       iconColor: COLORS.primary,
       onPress: () => router.push('/protocols'),
     }] : []),
-    ...(hasPermission('view_audit_log') ? [{
+    ...(access.auditLog ? [{
       key: 'auditLog',
       title: t('profile.auditLog'),
       subtitle: t('profile.auditLogDesc'),

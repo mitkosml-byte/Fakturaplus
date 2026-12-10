@@ -8,6 +8,7 @@ import { useAuth } from '../../src/contexts/AuthContext';
 import { useTranslation } from '../../src/i18n';
 import { COLORS, withAlpha } from '../../src/theme/colors';
 import { useModules } from '../../src/stores/modulesStore';
+import { calendarSubtitleKey } from '../../src/utils/menuAccess';
 import { DayCard } from '../../src/components/home/DayCard';
 import { useDayCard } from '../../src/queries/useDayCard';
 import { useRevenueEntry } from '../../src/components/home/useRevenueEntry';
@@ -89,7 +90,7 @@ export default function TeamScreen() {
       ? [{
           key: 'calendar',
           title: t('profile.calendar'),
-          subtitle: t('profile.calendarDesc'),
+          subtitle: t(calendarSubtitleKey(hasPermission, user?.role)),
           icon: 'calendar' as const,
           iconBg: withAlpha(COLORS.primary, 0.15),
           iconColor: COLORS.primary,
