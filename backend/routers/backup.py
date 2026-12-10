@@ -322,6 +322,8 @@ async def _restore_into_company(current_user: User, body: Dict[str, Any]) -> Dic
     if company_id:
         for invoice in result.restored_invoices:
             await rebuild_invoice_price_history(company_id, invoice)
+    # The company's own details from the file, where they are empty here.
+    company_filled = await backup_service.fill_company_profile(server.db, company_id, body.get("company"))
 
     def legacy(bucket: Dict[str, int]) -> Dict[str, int]:
         main = {"invoices": bucket.get("invoices", 0), "revenues": bucket.get("daily_revenue", 0),
@@ -333,14 +335,15 @@ async def _restore_into_company(current_user: User, body: Dict[str, Any]) -> Dic
     sections = [
         {"key": name, "label": labels.get(name, name), "restored": result.restored.get(name, 0),
          "already_present": result.already_present.get(name, 0), "invalid": result.invalid.get(name, 0),
-         "not_in_team": result.not_in_team.get(name, 0)}
+         "not_in_team": result.not_in_team.get(name, 0), "completed": result.completed.get(name, 0)}
         for name in labels
         if any(b.get(name) for b in (result.restored, result.already_present, result.invalid, result.not_in_team))
     ]
     await audit_service.log_action(
         user_id=current_user.user_id, user_name=current_user.name, action="restore",
         entity_type="backup", entity_id=str(body.get("id") or ""), company_id=company_id,
-        details={"restored": sum(result.restored.values()), "already_present": sum(result.already_present.values())},
+        details={"restored": sum(result.restored.values()), "already_present": sum(result.already_present.values()),
+                 "completed": sum(result.completed.values()), "company_filled": company_filled},
     )
     return {
         "success": True,
@@ -348,6 +351,10 @@ async def _restore_into_company(current_user: User, body: Dict[str, Any]) -> Dic
         "restored": legacy(result.restored),
         "already_present": sum(result.already_present.values()),
         "not_in_team": sum(result.not_in_team.values()),
+        # Already here, and given from the file what they were missing.
+        "completed": sum(result.completed.values()),
+        # The company's details filled in from the file (they were empty).
+        "company_filled": company_filled,
         "skipped": legacy(result.invalid),
         "sections": sections,
     }

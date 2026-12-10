@@ -117,6 +117,10 @@ export interface BackupRestoreResult {
   already_present?: number;
   // About a team member who is not in this company (their shifts, pay).
   not_in_team?: number;
+  // Already here, and given from the file what they were missing.
+  completed?: number;
+  // The company's details filled in from the file (they were empty).
+  company_filled?: string[];
   skipped?: { invoices: number; revenues: number; expenses: number; other?: number; total?: number };
 }
 

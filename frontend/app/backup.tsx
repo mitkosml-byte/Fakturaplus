@@ -205,6 +205,8 @@ export default function BackupScreen() {
                 const notes = [
                   restoreResult.already_present ? `ℹ️ ${t('backup.alreadyPresent')}: ${restoreResult.already_present}` : '',
                   restoreResult.not_in_team ? `ℹ️ ${t('backup.notInTeam')}: ${restoreResult.not_in_team}` : '',
+                  restoreResult.completed ? `ℹ️ ${t('backup.completed')}: ${restoreResult.completed}` : '',
+                  restoreResult.company_filled?.length ? `ℹ️ ${t('backup.companyFilled')}` : '',
                   skippedTotal > 0 ? `⚠️ ${t('backup.skippedRecords')}: ${skippedTotal}` : '',
                 ].filter(Boolean).join('\n');
                 const other = restoreResult.restored.other ?? 0;

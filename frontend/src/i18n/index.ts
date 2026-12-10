@@ -3553,9 +3553,11 @@ export const translations: Translations = {
     bg: 'Възстановени записи',
     en: 'Restored records',
   },
-  'backup.otherRecords': { bg: 'Други записи (екип, заплати, график, активи, вземания, настройки)', en: 'Other records (team, payroll, schedule, assets, receivables, settings)' },
+  'backup.otherRecords': { bg: 'Други записи (екип, заплати, график, активи, вземания, доставчици, брак и инвентаризации, банка, поръчки, настройки)', en: 'Other records (team, payroll, schedule, assets, receivables, suppliers, write-offs and stock counts, bank, orders, settings)' },
   'backup.alreadyPresent': { bg: 'Вече налични – не са добавени втори път', en: 'Already present – not added twice' },
   'backup.notInTeam': { bg: 'За хора, които не са в тази фирма – пропуснати', en: 'About people not in this company – skipped' },
+  'backup.completed': { bg: 'Допълнени с данни, които им липсваха', en: 'Given the details they were missing' },
+  'backup.companyFilled': { bg: 'Празните данни на фирмата са попълнени от архива', en: "The company's empty details were filled in from the backup" },
   'backup.skippedRecords': {
     bg: 'Пропуснати (вече съществуващи или невалидни) записи',
     en: 'Skipped (already existing or invalid) records',
