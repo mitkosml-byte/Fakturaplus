@@ -362,7 +362,7 @@ def _check_kind(kind: str, supplier_name: Optional[str], supplier_eik: Optional[
     if kind == rs.INVOICE and not (supplier_name or supplier_eik):
         raise HTTPException(
             status_code=400,
-            detail="Посочи доставчика, от когото идва фактурата - по него програмата я разпознава всеки месец",
+            detail="Посочете доставчика, от когото идва фактурата - по него програмата я разпознава всеки месец",
         )
 
 
@@ -617,7 +617,7 @@ async def recurring_expense_signals(company_id: Optional[str], current_user: Use
                     "title": tr(f"{what} {tr_eur(occ['expected_amount'])} за {when} - платен ли е?",
                                 f"{what} {tr_eur(occ['expected_amount'])} for {when} - is it paid?"),
                     "detail": tr(
-                        f"Плаща се на {_signal_day(occ['due_date'])}, без фактура. Ако е платен, запиши го като разход - "
+                        f"Плаща се на {_signal_day(occ['due_date'])}, без фактура. Ако е платен, запишете го като разход - "
                         "тогава влиза в разходите и печалбата за месеца.",
                         f"It is paid on {_signal_day(occ['due_date'])}, without an invoice. If it is paid, record it as an "
                         "expense - then it counts in the month's expenses and profit.",
@@ -637,7 +637,7 @@ async def recurring_expense_signals(company_id: Optional[str], current_user: Use
                 signals.append({
                     **base, "key": "recurring_match", "severity": "info", "priority": 46,
                     "title": tr(f"{what} за {when} - това ли е?", f"{what} for {when} - is this it?"),
-                    "detail": tr(f"Има {seen}. Ако е същото плащане, отбележи го - иначе разходът би се отчел два пъти.",
+                    "detail": tr(f"Има {seen}. Ако е същото плащане, отбележете го - иначе разходът би се отчел два пъти.",
                                  f"There is {seen}. If it is the same payment, mark it - otherwise the expense would count twice."),
                     "match_source": match["source"], "match_id": match["id"],
                     "actions": ["recurring_yes", "recurring_no"],
@@ -650,7 +650,7 @@ async def recurring_expense_signals(company_id: Optional[str], current_user: Use
                     "title": tr(f"Липсва фактурата за {what.lower()} за {when}", f"The invoice for {what} for {when} is missing"),
                     "detail": tr(
                         f"Очаква се{supplier} около {_signal_day(occ['due_date'])} (обичайно {tr_eur(occ['expected_amount'])}). "
-                        "Въведи я, когато дойде - тя е разходът, програмата не записва отделен.",
+                        "Въведете я, когато дойде - тя е разходът, програмата не записва отделен.",
                         f"Expected{supplier} around {_signal_day(occ['due_date'])} (usually {tr_eur(occ['expected_amount'])}). "
                         "Enter it when it comes - it is the expense, the app records no separate one.",
                     ),

@@ -454,7 +454,7 @@ async def create_schedule_payment(payload: SchedulePaymentCreate, current_user: 
                 status_code=428,
                 detail=(
                     f"{member['name']} вече има ведомост за {', '.join(covered)}. Плащането по график ще се "
-                    "добави към нея - потвърди, само ако наистина са две отделни плащания."
+                    "добави към нея - потвърдете, само ако наистина са две отделни плащания."
                 ),
             )
 

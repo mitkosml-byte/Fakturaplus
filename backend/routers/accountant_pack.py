@@ -364,7 +364,7 @@ async def accountant_pack_signal(company_id: Optional[str], scope: dict, current
         detail = (
             f"Документите за {summary['label'].lower()} са готови за счетоводителя: "
             f"{_count_bg(counts['purchases'], 'покупка', 'покупки')}, {_count_bg(counts['issued_invoices'], 'издадена фактура', 'издадени фактури')}."
-            + (f" Преди да ги изпратиш: {warnings[0]['message'][0].lower()}{warnings[0]['message'][1:]}" if warnings else "")
+            + (f" Преди да ги изпратите: {warnings[0]['message'][0].lower()}{warnings[0]['message'][1:]}" if warnings else "")
         )
     return {
         "key": "accountant_pack", "severity": "info", "priority": 45,

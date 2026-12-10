@@ -2032,7 +2032,7 @@ async def mark_items_same(body: CatalogPair, current_user: User = Depends(get_cu
     if item_size_signature(a) != item_size_signature(b):
         raise HTTPException(
             status_code=400,
-            detail="Различни разфасовки не се обединяват - сравни ги по цена за кг, л или брой.",
+            detail="Различни разфасовки не се обединяват - сравнете ги по цена за кг, л или брой.",
         )
     mapping_a = await _mapping_containing(company_id, a)
     mapping_b = await _mapping_containing(company_id, b)

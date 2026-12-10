@@ -270,7 +270,7 @@ async def _shifts(user: User, company_id: str, first: date, last: date) -> List[
             continue
         hours = f"{occurrence['start_time']}–{occurrence['end_time']}"
         if occurrence.get("user_id") == user.user_id:
-            items.append(_item("shift", "team", day, tr("Твоята смяна", "Your shift"), f"{occurrence.get('shift_id') or hours}",
+            items.append(_item("shift", "team", day, tr("Вашата смяна", "Your shift"), f"{occurrence.get('shift_id') or hours}",
                                time=occurrence["start_time"], detail=hours, route=f"/work-schedule?date={day.isoformat()}"))
         elif keeper:
             others.setdefault(day.isoformat(), []).append(dc.first_name(occurrence.get("user_name")) or "?")
@@ -306,7 +306,7 @@ async def _birthdays(user: User, company: dict, company_id: str, first: date, la
                 name = dc.first_name(person["name"]) or person["name"]
                 mine = person["key"] == user.user_id
                 items.append(_item("birthday", "team", day,
-                                   tr("Твоят рожден ден 🎂", "Your birthday 🎂") if mine else tr(f"Рожден ден: {name}", f"Birthday: {name}"),
+                                   tr("Вашият рожден ден 🎂", "Your birthday 🎂") if mine else tr(f"Рожден ден: {name}", f"Birthday: {name}"),
                                    person["key"], route=chat))
     return items
 

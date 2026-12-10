@@ -313,7 +313,7 @@ async def _focus(user: User, company: dict, scope: dict, today: date, english: b
                     "key": "delivery_holiday", "priority": 64, "icon": "flag-outline", "route": "/stats?tab=items",
                     "text": _t(english,
                                f"{WEEKDAYS_BG[day.weekday()].capitalize()}, {day.day} {MONTHS_BG[day.month - 1]}, е празник"
-                               f" – {who} може да не достави. Поръчай за повече дни.",
+                               f" – {who} може да не достави. Поръчайте за повече дни.",
                                f"{WEEKDAYS_EN[day.weekday()]}, {MONTHS_EN[day.month - 1]} {day.day}, is a public holiday"
                                f" – {who} may not deliver. Order for more days."),
                 })
@@ -376,7 +376,7 @@ async def _focus(user: User, company: dict, scope: dict, today: date, english: b
         if mine:
             hours = ", ".join(f"{o['start_time']}–{o['end_time']}" for o in mine)
             items.append({"key": "my_shift", "priority": 70, "icon": "time-outline", "route": "/work-schedule",
-                          "text": _t(english, f"Твоята смяна днес: {hours}", f"Your shift today: {hours}")})
+                          "text": _t(english, f"Вашата смяна днес: {hours}", f"Your shift today: {hours}")})
         if "manage_budget" in perms:
             on_shift = sorted({dc.first_name(o["user_name"]) for o in occurrences if not o.get("leave_conflict")})
             on_leave = await server.db.employee_leave.find(
@@ -487,7 +487,7 @@ DAY_LINE_SYSTEM = (
     "Пишеш един кратък ред за деня, който екипът на малък бизнес вижда на началния екран на програмата си. "
     "Само от дадените факти: денят, сезонът, времето, празниците и имените дни. Топло и практично, с усмивка, "
     "без клишета, без суми и цифри за продажби, без имена на хора, без обещания и без съвети, за които трябва "
-    "да знаеш какво продава бизнесът. Най-много едно емоджи. До 110 знака. На езика, посочен в language."
+    "да знаеш какво продава бизнесът. Най-много едно емоджи. До 110 знака. На езика, посочен в language; на български, ако се обръщаш към хората - учтиво, с „Вие“."
 )
 DAY_LINE_SCHEMA = {
     "type": "object",

@@ -50,7 +50,7 @@ test('a person keeps their own money, and only they see it', async ({ page, requ
   await page.goto('/profile');
   await page.getByText('Моите пари', { exact: true }).first().click();
 
-  await expect(page.getByText('Колко получаваш на месец?', { exact: true })).toBeVisible();
+  await expect(page.getByText('Колко получавате на месец?', { exact: true })).toBeVisible();
   await page.getByLabel('Сума на месец, €').fill('1000');
   await page.getByText('Запази', { exact: true }).click();
   const left = page.getByTestId('my-money-left');

@@ -332,7 +332,7 @@ export const translations: Translations = {
     en: 'View prices',
   },
   'briefing.cta.reorder': {
-    bg: 'Виж какво да поръчаш',
+    bg: 'Вижте какво да поръчате',
     en: 'See what to order',
   },
   'briefing.cta.forecast': {
@@ -396,7 +396,7 @@ export const translations: Translations = {
     en: 'The day must be between 1 and 28.',
   },
   'recurring.supplierRequired': {
-    bg: 'Посочи доставчика, от когото идва фактурата – по него програмата я разпознава всеки месец.',
+    bg: 'Посочете доставчика, от когото идва фактурата – по него програмата я разпознава всеки месец.',
     en: 'Name the supplier the invoice comes from – that is how the app recognises it every month.',
   },
   'recurring.updated': {
@@ -472,7 +472,7 @@ export const translations: Translations = {
     en: '{month}: waiting for the invoice (around {date})',
   },
   'recurring.invoiceMissing': {
-    bg: '{month}: фактурата липсва (очаквана около {date}). Въведи я, когато дойде.',
+    bg: '{month}: фактурата липсва (очаквана около {date}). Въведете я, когато дойде.',
     en: '{month}: the invoice is missing (expected around {date}). Enter it when it comes.',
   },
   'recurring.skipMonth': {
@@ -548,7 +548,7 @@ export const translations: Translations = {
     en: 'The invoice is the expense: the app records nothing separately. It waits for it from the supplier at each payment, marks it paid and reminds you when it is late.',
   },
   'recurring.withoutInvoiceHint': {
-    bg: 'Програмата записва разход без фактура – когато потвърдиш, че е платен, или сама на деня му. Ако все пак дойде фактура за него, тя заменя записа и разходът не се брои два пъти.',
+    bg: 'Програмата записва разход без фактура – когато потвърдите, че е платен, или сама на деня му. Ако все пак дойде фактура за него, тя заменя записа и разходът не се брои два пъти.',
     en: 'The app records an expense without an invoice – when you confirm it is paid, or by itself on its day. If an invoice does come for it, the invoice replaces the record and the cost is never counted twice.',
   },
   'recurring.supplier': {
@@ -568,7 +568,7 @@ export const translations: Translations = {
     en: 'Supplier EIK (optional)',
   },
   'recurring.autoRecord': {
-    bg: 'Записвай сам на деня му',
+    bg: 'Записва се сам на деня си',
     en: 'Record by itself on its day',
   },
   'recurring.autoRecordHint': {
@@ -624,7 +624,7 @@ export const translations: Translations = {
     en: 'For invoice No. {number}.',
   },
   'invoices.creditedToMissing': {
-    bg: 'Фактурата още не е въведена – свързва се щом я добавиш.',
+    bg: 'Фактурата още не е въведена – свързва се щом я добавите.',
     en: 'That invoice is not in yet – it is linked as soon as you add it.',
   },
   'invoices.creditedAmount': {
@@ -636,7 +636,7 @@ export const translations: Translations = {
     en: 'For the supplier to refund or offset: {amount} €',
   },
   'scan.salesRequired': {
-    bg: 'Попълни клиента, номера на фактурата и сумата.',
+    bg: 'Попълнете клиента, номера на фактурата и сумата.',
     en: 'Fill in the customer, the invoice number and the amount.',
   },
   'scan.salesNumberTooLong': {
@@ -700,7 +700,7 @@ export const translations: Translations = {
     en: 'Customer details',
   },
   'customers.search': {
-    bg: 'Търси по име, ЕИК или имейл',
+    bg: 'Търсете по име, ЕИК или имейл',
     en: 'Search by name, EIK or email',
   },
   'customers.empty': {
@@ -708,7 +708,7 @@ export const translations: Translations = {
     en: 'No customers yet',
   },
   'customers.emptyHint': {
-    bg: 'Добави ги тук или просто издай фактура – клиентът се запомня сам, със своя ЕИК и адрес.',
+    bg: 'Добавете ги тук или просто издайте фактура – клиентът се запомня сам, със своя ЕИК и адрес.',
     en: 'Add them here or just issue an invoice – the customer is remembered with their EIK and address.',
   },
   'customers.noMatch': {
@@ -812,7 +812,7 @@ export const translations: Translations = {
     en: 'Payrolls of earlier months keep the rates of their own time.',
   },
   'payroll.ratesFromInvalid': {
-    bg: 'Въведи месеца като ГГГГ-ММ, например 2027-01.',
+    bg: 'Въведете месеца като ГГГГ-ММ, например 2027-01.',
     en: 'Enter the month as YYYY-MM, e.g. 2027-01.',
   },
   'payroll.ratesVersion': {
@@ -876,11 +876,11 @@ export const translations: Translations = {
     en: 'Yes, they are paid',
   },
   'briefing.markPaidConfirmTitle': {
-    bg: 'Отбележи като платени?',
+    bg: 'Да се отбележат ли като платени?',
     en: 'Mark as paid?',
   },
   'briefing.markPaidConfirmBody': {
-    bg: '{count} фактури ще бъдат отбелязани като изцяло платени. Можеш да промениш всяка от тях после.',
+    bg: '{count} фактури ще бъдат отбелязани като изцяло платени. Можете да промените всяка от тях после.',
     en: '{count} invoices will be marked as fully paid. You can change each of them later.',
   },
   'briefing.markedPaid': {
@@ -888,11 +888,11 @@ export const translations: Translations = {
     en: 'Marked {count} invoices as paid',
   },
   'briefing.snoozed': {
-    bg: 'Ще го видиш отново след 3 дни',
+    bg: 'Ще го видите отново след 3 дни',
     en: "You'll see it again in 3 days",
   },
   'briefing.discontinued': {
-    bg: 'Спрях напомнянията за този артикул, докато не го купиш отново',
+    bg: 'Спрях напомнянията за този артикул, докато не го купите отново',
     en: "No more reminders for this item until you buy it again",
   },
   // "Ask your own numbers" chat (Module 4 Finding #3) - plain-language Q&A
@@ -906,7 +906,7 @@ export const translations: Translations = {
     en: 'Answers only from the company\'s own data.',
   },
   'askMyNumbers.placeholder': {
-    bg: 'Напиши въпрос...',
+    bg: 'Напишете въпрос...',
     en: 'Type a question...',
   },
   'askMyNumbers.emptyTitle': {
@@ -918,7 +918,7 @@ export const translations: Translations = {
     en: 'What are my biggest expenses this month?',
   },
   'askMyNumbers.suggestion2': {
-    bg: 'Сравни ме със миналия месец',
+    bg: 'Сравни ме с миналия месец',
     en: 'Compare me to last month',
   },
   'askMyNumbers.suggestion3': {
@@ -954,7 +954,7 @@ export const translations: Translations = {
     en: 'Profit',
   },
   'askMyNumbers.profitHidden': {
-    bg: 'скрита за теб',
+    bg: 'скрита за вас',
     en: 'hidden from you',
   },
   'askMyNumbers.topExpenses': {
@@ -966,7 +966,7 @@ export const translations: Translations = {
     en: '{count} unpaid invoices ({overdue} overdue) - {amount} €',
   },
   'askMyNumbers.receivables': {
-    bg: '{count} неплатени вземания ({overdue} просрочени) - дължат ти {amount} €',
+    bg: '{count} неплатени вземания ({overdue} просрочени) - дължат ви {amount} €',
     en: '{count} unpaid receivables ({overdue} overdue) - customers owe you {amount} €',
   },
   'askMyNumbers.budget': {
@@ -1022,7 +1022,7 @@ export const translations: Translations = {
     en: '{item}: {quantity} {unit} for {spent} € (ordered {count}x)',
   },
   'askMyNumbers.genericError': {
-    bg: 'Нещо се обърка. Опитай отново.',
+    bg: 'Нещо се обърка. Опитайте отново.',
     en: 'Something went wrong. Try again.',
   },
 
@@ -1030,8 +1030,8 @@ export const translations: Translations = {
   'dayCard.morning': { bg: 'Добро утро', en: 'Good morning' },
   'dayCard.day': { bg: 'Добър ден', en: 'Good afternoon' },
   'dayCard.evening': { bg: 'Добър вечер', en: 'Good evening' },
-  'dayCard.night': { bg: 'Здравей', en: 'Hello' },
-  'team.revenueHint': { bg: 'Въведи касата за деня', en: "Enter the day's till" },
+  'dayCard.night': { bg: 'Здравейте', en: 'Hello' },
+  'team.revenueHint': { bg: 'Въведете касата за деня', en: "Enter the day's till" },
   'dayCard.locate': { bg: 'Покажи времето тук', en: 'Show the weather here' },
   'dayCard.locateHint': {
     bg: 'С местоположението на устройството, закръглено до около 1 км – само за времето.',
@@ -1040,18 +1040,18 @@ export const translations: Translations = {
   'dayCard.locateFailed': { bg: 'Няма достъп до местоположението', en: 'No access to the location' },
   'dayCard.weatherLine': { bg: '{label}, {min}°–{max}° · {place}', en: '{label}, {min}°–{max}° · {place}' },
   'dayCard.effectLower': {
-    bg: 'В дъждовни дни оборотът ти обикновено е с {percent}% по-нисък',
+    bg: 'В дъждовни дни оборотът ви обикновено е с {percent}% по-нисък',
     en: 'On wet days your revenue is usually {percent}% lower',
   },
   'dayCard.effectHigher': {
-    bg: 'В дъждовни дни оборотът ти обикновено е с {percent}% по-висок',
+    bg: 'В дъждовни дни оборотът ви обикновено е с {percent}% по-висок',
     en: 'On wet days your revenue is usually {percent}% higher',
   },
   'dayCard.attribution': { bg: 'Времето: {source}', en: 'Weather: {source}' },
   'birthday.title': { bg: 'Рожден ден', en: 'Birthday' },
   'birthday.notSet': { bg: 'Не е въведен', en: 'Not set' },
   'birthday.explain': {
-    bg: 'Само ден и месец, никога годината. На този ден екипът го вижда на началния екран, а собственикът и управителят ти пращат поздрав. По желание – можеш да го махнеш по всяко време.',
+    bg: 'Само ден и месец, никога годината. На този ден екипът го вижда на началния екран, а собственикът и управителят ви пращат поздрав. По желание – можете да го махнете по всяко време.',
     en: 'Day and month only, never the year. On the day the team sees it on the home screen and the owner and manager send you a greeting. Optional – you can remove it any time.',
   },
   'birthday.day': { bg: 'Ден', en: 'Day' },
@@ -1448,7 +1448,7 @@ export const translations: Translations = {
     en: 'Possible duplicate',
   },
   'expenses.duplicateMessage': {
-    bg: 'Вече имаш разход „{description}“ за този ден - сигурен ли си, че искаш да добавиш още един?',
+    bg: 'Вече имате разход „{description}“ за този ден - сигурни ли сте, че искате да добавите още един?',
     en: 'You already have an expense "{description}" for this day - are you sure you want to add another one?',
   },
   'expenses.addAnyway': {
@@ -1615,7 +1615,7 @@ export const translations: Translations = {
     en: '{name} paid {amount} € in cash. Add it to the tips for {date}?',
   },
   'receivables.logAsRevenueTitle': {
-    bg: 'Добави ли го и в дневния оборот?',
+    bg: 'Да го добавя ли и в дневния оборот?',
     en: 'Log it as revenue too?',
   },
   'receivables.logAsRevenueSkip': {
@@ -1765,7 +1765,7 @@ export const translations: Translations = {
     en: 'Add row',
   },
   'billingDocuments.itemsRequired': {
-    bg: 'Добави поне един артикул с валидна цена',
+    bg: 'Добавете поне един артикул с валидна цена',
     en: 'Add at least one item with a valid price',
   },
   'billingDocuments.empty': {
@@ -2003,7 +2003,7 @@ export const translations: Translations = {
     en: 'Cash and card payments are automatically marked as paid.',
   },
   'scan.paymentMethodRequired': {
-    bg: 'Избери начин на плащане – от него зависи дали фактурата е платена или се дължи.',
+    bg: 'Изберете начин на плащане – от него зависи дали фактурата е платена или се дължи.',
     en: 'Choose the payment method – it decides whether the invoice is paid or still owed.',
   },
   'scan.paymentMethodFromInvoice': {
@@ -2368,11 +2368,11 @@ export const translations: Translations = {
     en: 'the free quota renews on the 1st',
   },
   'scanCredits.depletionForecast': {
-    bg: 'При този темп ще ти стигнат за около {days} дни',
+    bg: 'При този темп ще ви стигнат за около {days} дни',
     en: 'At this pace, that\'s about {days} days left',
   },
   'scanCredits.depletionNow': {
-    bg: 'При този темп кредитите ти вече са на привършване',
+    bg: 'При този темп кредитите ви вече са на привършване',
     en: 'At this pace, your credits are about to run out',
   },
   'scanCredits.recentTransactions': {
@@ -2444,7 +2444,7 @@ export const translations: Translations = {
     en: 'Auto-reload',
   },
   'scanCredits.autoReloadClosed': {
-    bg: 'Новите месечни презареждания са временно спрени. Ако спреш това, засега няма да можеш да го пуснеш отново — купуваш пакет, когато ти трябват кредити.',
+    bg: 'Новите месечни презареждания са временно спрени. Ако спрете това, засега няма да можете да го пуснете отново — купувате пакет, когато ви трябват кредити.',
     en: 'New monthly auto-reloads are paused for now. If you stop this one, you cannot turn it back on for the time being — buy a package whenever you need credits.',
   },
   'scanCredits.autoReloadActiveWith': {
@@ -2456,7 +2456,7 @@ export const translations: Translations = {
     en: 'Stop auto-reload',
   },
   'scanCredits.noScansLeft': {
-    bg: 'Нямаш оставащи AI кредити',
+    bg: 'Нямате оставащи AI кредити',
     en: 'No AI credits left',
   },
   'scanCredits.noScansLeftBody': {
@@ -2837,7 +2837,7 @@ export const translations: Translations = {
     en: 'Position your picture',
   },
   'profile.cropHint': {
-    bg: 'Плъзни снимката, за да избереш коя част да се вижда',
+    bg: 'Плъзнете снимката, за да изберете коя част да се вижда',
     en: 'Drag the photo to choose which part shows',
   },
   'profile.cropUse': {
@@ -3012,7 +3012,7 @@ export const translations: Translations = {
   // Invoice details
   'invoices.linesMismatchTitle': { bg: 'Редовете не дават сумата', en: 'The lines do not add up' },
   'invoices.linesMismatchText': {
-    bg: 'Сборът на редовете е {lines} €, а сумата без ДДС е {base} €. Провери количествата и цените – или запази така.',
+    bg: 'Сборът на редовете е {lines} €, а сумата без ДДС е {base} €. Проверете количествата и цените – или запазете така.',
     en: 'The lines add up to {lines} €, but the amount without VAT is {base} €. Check quantities and prices – or save as it is.',
   },
   'invoices.saveAnyway': { bg: 'Запази така', en: 'Save anyway' },
@@ -3114,7 +3114,7 @@ export const translations: Translations = {
     en: 'Total',
   },
   'invoices.editItemsHint': {
-    bg: 'Поправи количество или единична цена, ако артикул е записан грешно (напр. пакет от 6 бр., въведен като 1 бр.).',
+    bg: 'Поправете количество или единична цена, ако артикул е записан грешно (напр. пакет от 6 бр., въведен като 1 бр.).',
     en: 'Correct quantity or unit price if an item was recorded wrong (e.g. a 6-pack entered as 1 unit).',
   },
   'invoices.itemsSum': {
@@ -3284,7 +3284,7 @@ export const translations: Translations = {
     en: 'Filters',
   },
   'invoices.truncatedBanner': {
-    bg: 'Показани са {shown} от {total} фактури. Прецизирай период или търсене, за да видиш останалите.',
+    bg: 'Показани са {shown} от {total} фактури. Прецизирайте периода или търсенето, за да видите останалите.',
     en: 'Showing {shown} of {total} invoices. Narrow the date range or search to see the rest.',
   },
 
@@ -3456,7 +3456,7 @@ export const translations: Translations = {
     en: 'How to use',
   },
   'backup.step1': {
-    bg: 'Натиснете "Създай Backup" за да експортирате данните',
+    bg: 'Натиснете „Създай Backup“, за да експортирате данните',
     en: 'Press "Create Backup" to export your data',
   },
   'backup.step2': {
@@ -3720,7 +3720,7 @@ export const translations: Translations = {
     en: '12 mo',
   },
   'stats.forecastInsufficientData': {
-    bg: 'Все още се учим от твоя бизнес - прогнозата ще стане по-точна с още история (поне 4 месеца данни).',
+    bg: 'Все още се учим от вашия бизнес - прогнозата ще стане по-точна с още история (поне 4 месеца данни).',
     en: "Still learning your business - the forecast gets sharper with more history (at least 4 months of data).",
   },
   'stats.forecastAverageOnly': {
@@ -3732,15 +3732,15 @@ export const translations: Translations = {
     en: 'vs last year',
   },
   'stats.forecastYearBackRevenue': {
-    bg: 'Оборотът ти по месеци следва миналогодишния, затова прогнозата за него е по същия месец миналата година, при сегашното ти ниво спрямо миналата година.',
+    bg: 'Оборотът ви по месеци следва миналогодишния, затова прогнозата за него е по същия месец миналата година, при сегашното ви ниво спрямо миналата година.',
     en: "Your monthly revenue follows last year's, so its forecast uses the same month last year at your current level against last year.",
   },
   'stats.forecastYearBackExpense': {
-    bg: 'Разходите ти по месеци следват миналогодишните, затова прогнозата за тях е по същия месец миналата година, при сегашното ти ниво спрямо миналата година.',
+    bg: 'Разходите ви по месеци следват миналогодишните, затова прогнозата за тях е по същия месец миналата година, при сегашното ви ниво спрямо миналата година.',
     en: "Your monthly expenses follow last year's, so their forecast uses the same month last year at your current level against last year.",
   },
   'stats.forecastYearBackBoth': {
-    bg: 'Оборотът и разходите ти по месеци следват миналогодишните, затова прогнозата е по същия месец миналата година, при сегашното ти ниво спрямо миналата година.',
+    bg: 'Оборотът и разходите ви по месеци следват миналогодишните, затова прогнозата е по същия месец миналата година, при сегашното ви ниво спрямо миналата година.',
     en: "Your monthly revenue and expenses follow last year's, so the forecast uses the same month last year at your current level against last year.",
   },
   'stats.forecastRevenue': {
@@ -3948,7 +3948,7 @@ export const translations: Translations = {
     en: "Don't alert again",
   },
   'priceAlertPopup.muted': {
-    bg: 'Няма да получаваш повече аларми за този артикул от този доставчик',
+    bg: 'Няма да получавате повече аларми за този артикул от този доставчик',
     en: "You won't get alerts for this item from this supplier anymore",
   },
 
@@ -3982,7 +3982,7 @@ export const translations: Translations = {
     en: 'Price alerts',
   },
   'priceAlertSettings.enabledHint': {
-    bg: 'Изключи ако изобщо не искаш да получаваш аларми за промяна в цените.',
+    bg: 'Изключете, ако изобщо не искате да получавате аларми за промяна в цените.',
     en: "Turn off if you don't want price-change alerts at all.",
   },
   'priceAlertSettings.alertOnDecrease': {
@@ -3998,7 +3998,7 @@ export const translations: Translations = {
     en: 'Alert threshold (%)',
   },
   'priceAlertSettings.thresholdHint': {
-    bg: 'Алармирай само при промяна поне с толкова процента спрямо средната от последните покупки.',
+    bg: 'Аларма само при промяна поне с толкова процента спрямо средната от последните покупки.',
     en: 'Only alert when the change is at least this many percent vs. the recent-purchases average.',
   },
   'priceAlertSettings.minMonthlyImpact': {
@@ -4006,7 +4006,7 @@ export const translations: Translations = {
     en: 'Minimum impact per month (€)',
   },
   'priceAlertSettings.minMonthlyImpactHint': {
-    bg: 'Алармирай само ако промяната струва поне толкова на месец при обичайното ти количество - 18% по-скъпи питки, купувани с хиляди, алармират; 12% по-скъп препарат за 2 € на месец - не.',
+    bg: 'Аларма само ако промяната струва поне толкова на месец при обичайното ви количество - 18% по-скъпи питки, купувани с хиляди, алармират; 12% по-скъп препарат за 2 € на месец - не.',
     en: 'Only alert when the change costs at least this much a month at your usual quantity - pitas bought by the thousand alert at +18%; a detergent costing 2 € more a month does not.',
   },
   'priceAlert.monthlyImpact': {
@@ -4034,7 +4034,7 @@ export const translations: Translations = {
     en: 'Yes, {k} per pack: {qty} × {price} €',
   },
   'scan.packRuleApplied': {
-    bg: 'Записах го като стек от {k} – както при предишната ти поправка',
+    bg: 'Записах го като стек от {k} – както при предишната ви поправка',
     en: 'Entered as a pack of {k} – like your earlier correction',
   },
   'scan.packRuleUndo': {
@@ -4046,7 +4046,7 @@ export const translations: Translations = {
     en: 'The lines add up to the tax base ({sum} €).',
   },
   'scanCheck.headerMismatch': {
-    bg: 'Основа + ДДС = {expected} €, а сумата за плащане е {total} €. Провери сумите горе.',
+    bg: 'Основа + ДДС = {expected} €, а сумата за плащане е {total} €. Проверете сумите горе.',
     en: 'Base + VAT = {expected} €, but the total is {total} €. Check the amounts above.',
   },
   'scanCheck.linesMismatch': {
@@ -4086,7 +4086,7 @@ export const translations: Translations = {
     en: 'On "{name}" the decimal point is likely misplaced: at {price} € the lines add up.',
   },
   'scanCheck.causeMissing': {
-    bg: 'Липсват {diff} € – вероятно пропуснат ред. Добави го или провери снимката.',
+    bg: 'Липсват {diff} € – вероятно пропуснат ред. Добавете го или проверете снимката.',
     en: '{diff} € is missing - most likely a skipped line. Add it or check the photo.',
   },
   'scanCheck.addMissingLine': {
@@ -4134,7 +4134,7 @@ export const translations: Translations = {
     en: 'Muted item alerts',
   },
   'priceAlertSettings.mutedHint': {
-    bg: 'Артикули, за които няма да получаваш повече ценови аларми от конкретния доставчик.',
+    bg: 'Артикули, за които няма да получавате повече ценови аларми от конкретния доставчик.',
     en: "Items you've chosen not to get price alerts for, from a specific supplier.",
   },
   'priceAlertSettings.mutedEmpty': {
@@ -4276,7 +4276,7 @@ export const translations: Translations = {
   'reorder.orderNow': { bg: 'поръчай веднага', en: 'order now' },
   'reorder.usually': { bg: 'обикновено {day}', en: 'usually {day}' },
   'reorder.holiday': {
-    bg: '{day} е празник ({name}) – доставката може да не дойде. Поръчай за повече дни.',
+    bg: '{day} е празник ({name}) – доставката може да не дойде. Поръчайте за повече дни.',
     en: '{day} is a public holiday ({name}) – the delivery may not come. Order for more days.',
   },
   'reorder.missing': { bg: 'Доставката на {day} дойде без: {items}', en: 'The delivery on {day} came without: {items}' },
@@ -4327,7 +4327,7 @@ export const translations: Translations = {
     en: 'Staffing vs. revenue',
   },
   'stats.staffingRebalanceSuggestion': {
-    bg: 'В {overDay} имаш пълен екип, но оборотът на отработен час е само {overPercent}% от средното; в {underDay} същият екип изкарва {underPercent}%. Обмисли да преместиш ~{hours} часа от {overDay} към {underDay}.',
+    bg: 'В {overDay} имате пълен екип, но оборотът на отработен час е само {overPercent}% от средното; в {underDay} същият екип изкарва {underPercent}%. Обмислете да преместите ~{hours} часа от {overDay} към {underDay}.',
     en: 'On {overDay} you\'re fully staffed, but revenue per labor-hour is only {overPercent}% of average; on {underDay} the same staffing earns {underPercent}%. Consider moving ~{hours} hours from {overDay} to {underDay}.',
   },
   'stats.inflationPeriod.month': {
@@ -4423,7 +4423,7 @@ export const translations: Translations = {
     en: 'Is it the same item?',
   },
   'stats.catalogDesc': {
-    bg: 'Имената във фактурите не винаги съвпадат. Кажи кое е същият артикул – програмата ще го запомни.',
+    bg: 'Имената във фактурите не винаги съвпадат. Кажете кое е същият артикул – програмата ще го запомни.',
     en: 'Names on invoices do not always match. Say which is the same item - the app will remember.',
   },
   'stats.mergedWith': {
@@ -4466,19 +4466,19 @@ export const translations: Translations = {
   // analysis and the law look at - why each matters and what to do.
   // Home in a period that has only just begun and holds nothing yet.
   'home.newPeriod': {
-    bg: '{period} тепърва започва и още няма записи - затова всичко е на нула. Разходите, разпределени по дни (заплати, наем), вече текат, затова печалбата е леко на минус, докато не въведеш оборот. Нищо не е изчезнало.',
+    bg: '{period} тепърва започва и още няма записи - затова всичко е на нула. Разходите, разпределени по дни (заплати, наем), вече текат, затова печалбата е леко на минус, докато не въведете оборот. Нищо не е изчезнало.',
     en: '{period} has only just begun and holds nothing yet - hence the zeros. The costs spread by day (salaries, rent) are already running, so the profit is a little below zero until takings are entered. Nothing is lost.',
   },
   'home.newPeriodBack': { bg: 'Към {period}', en: 'Go to {period}' },
   'health.title': { bg: 'Финансово здраве', en: 'Financial health' },
   'health.menuDesc': { bg: 'Ранно предупреждение за грешки и отклонения', en: 'An early warning of mistakes and deviations' },
   'health.intro': {
-    bg: 'Като лампичките в колата: програмата следи финансовата картина и предупреждава, когато тя започне да се отклонява от нормалната бизнес логика. Така навреме проверяваш дали няма грешка, пропуск или неразбрано изискване. Обновява се при всяко отваряне.',
+    bg: 'Като лампичките в колата: програмата следи финансовата картина и предупреждава, когато тя започне да се отклонява от нормалната бизнес логика. Така навреме проверявате дали няма грешка, пропуск или неразбрано изискване. Обновява се при всяко отваряне.',
     en: 'Like the lights on a car\'s dashboard: the program watches the financial picture and warns you when it starts to stray from ordinary business logic, so you check in time for a mistake, an omission or a requirement misunderstood. It refreshes every time you open it.',
   },
   'health.meaning': { bg: 'Какво означава', en: 'What it means' },
-  'health.whatToCheck': { bg: 'Какво да провериш', en: 'What to check' },
-  'health.accountant': { bg: 'Препоръчително е да прегледаш това със счетоводителя.', en: 'It is advisable to go over this with your accountant.' },
+  'health.whatToCheck': { bg: 'Какво да проверите', en: 'What to check' },
+  'health.accountant': { bg: 'Препоръчително е да прегледате това със счетоводителя.', en: 'It is advisable to go over this with your accountant.' },
   'health.learningTitle': { bg: 'Събират данни', en: 'Still learning' },
   'health.learningItem': {
     bg: 'Сравнението с историята на фирмата започва след още {months} месеца записи.',
@@ -4508,11 +4508,11 @@ export const translations: Translations = {
   },
   'health.checkedSince': { bg: 'записите от {date} насам', en: 'records since {date}' },
   'health.noAccess': {
-    bg: 'Нямаш достъп до цифрите, от които се правят проверките.',
+    bg: 'Нямате достъп до цифрите, от които се правят проверките.',
     en: 'You have no access to the figures the checks are made from.',
   },
   'health.footer': {
-    bg: 'Проверките гледат само записаното в програмата за последните 12 месеца. Те помагат да хванеш грешките навреме, но не заместват счетоводителя.',
+    bg: 'Проверките гледат само записаното в програмата за последните 12 месеца. Те помагат да хванете грешките навреме, но не заместват счетоводителя.',
     en: 'The checks only look at what is in the program for the last 12 months. They help you catch mistakes in time - they do not replace an accountant.',
   },
   'health.dayOne': { bg: '1 ден', en: '1 day' },
@@ -4533,7 +4533,7 @@ export const translations: Translations = {
     en: 'The till reports its figures to the revenue agency, so what is entered for the day has to match the Z report.',
   },
   'health.z.fix': {
-    bg: 'Отвори деня и сравни с хартиения Z-отчет. Поправи сгрешеното - въведената сума или разчетената от снимката.',
+    bg: 'Отворете деня и сравнете с хартиения Z-отчет. Поправете сгрешеното - въведената сума или разчетената от снимката.',
     en: 'Open the day and compare with the paper Z report. Correct whichever is wrong - the amount entered or the one read from the photo.',
   },
 
@@ -4546,7 +4546,7 @@ export const translations: Translations = {
     en: "Every card payment has to go through the till. The bank and the revenue agency see card payments, so card payments above the till's turnover look like payments without a receipt.",
   },
   'health.card.fix': {
-    bg: 'Отвори деня и провери сумите - често е сгрешена цифра. Ако разликата е реална, например бакшиш, платен с карта, говори със счетоводителя как да се документира. Занапред всяко плащане с карта - с касова бележка.',
+    bg: 'Отворете деня и проверете сумите - често е сгрешена цифра. Ако разликата е реална, например бакшиш, платен с карта, говорете със счетоводителя как да се документира. Занапред всяко плащане с карта - с касова бележка.',
     en: 'Open the day and check the amounts - often it is a typo. If the difference is real, a tip paid by card for example, ask your accountant how to document it. From now on, every card payment with a receipt.',
   },
 
@@ -4562,7 +4562,7 @@ export const translations: Translations = {
     en: 'A till cannot hold less than nothing. When the cash payments on record are more than the cash taken in, an inspection reads it as turnover not reported.',
   },
   'health.cash.fix': {
-    bg: 'Провери дали всички дни с оборот са въведени и дали плащанията на доставчици са с правилния начин на плащане - в брой или по банка. Ако в касата е имало пари преди първия запис, въведи наличността в „Паричен поток“.',
+    bg: 'Проверете дали всички дни с оборот са въведени и дали плащанията на доставчици са с правилния начин на плащане - в брой или по банка. Ако в касата е имало пари преди първия запис, въведете наличността в „Паричен поток“.',
     en: 'Check that every day with takings is entered and that supplier payments carry the right method - cash or bank. If there was money in the till before the first record, enter it under "Cash flow".',
   },
   'health.cash.limits': {
@@ -4600,7 +4600,7 @@ export const translations: Translations = {
     en: 'Cash payments just under the legal limit, again and again, can look like one larger payment split up.',
   },
   'health.near.fix': {
-    bg: 'По-големите суми е по-сигурно да минават по банков път. Прегледай със счетоводителя дали някое от тях не е част от една сделка.',
+    bg: 'По-големите суми е по-сигурно да минават по банков път. Прегледайте със счетоводителя дали някое от тях не е част от една сделка.',
     en: 'Larger amounts are safer through a bank. Go over with your accountant whether any of them is part of one deal.',
   },
 
@@ -4620,11 +4620,11 @@ export const translations: Translations = {
     en: "Purchases are falling against sales more than the business's usual - sales are growing without the purchases behind them.",
   },
   'health.purchases.fixUp': {
-    bg: 'Провери дали всички дни и издадени фактури са въведени и дали някоя фактура от доставчик не е въведена два пъти или с грешна сума. Провери и дали няма брак, липси или промяна в цените. Брак и липси се отразяват с протокол.',
+    bg: 'Проверете дали всички дни и издадени фактури са въведени и дали някоя фактура от доставчик не е въведена два пъти или с грешна сума. Проверете и дали няма брак, липси или промяна в цените. Брак и липси се отразяват с протокол.',
     en: 'Check that every day and every invoice issued is entered, that no supplier invoice is in twice or with a wrong amount, and whether there is waste, shortage or a change of prices - waste and shortage with a record.',
   },
   'health.purchases.fixDown': {
-    bg: 'Провери дали всички фактури от доставчици са въведени и дали някои продажби не са въведени два пъти. Невъведена фактура разваля картината.',
+    bg: 'Проверете дали всички фактури от доставчици са въведени и дали някои продажби не са въведени два пъти. Невъведена фактура разваля картината.',
     en: 'Check that every supplier invoice is entered - an invoice not entered spoils the picture - and that no sales are in twice.',
   },
 
@@ -4639,11 +4639,11 @@ export const translations: Translations = {
     en: 'The part paid by card is falling sharply against the usual.',
   },
   'health.cardShare.fixUp': {
-    bg: 'Провери дали всички плащания в брой са маркирани на касата и въведени, и ги сравни със Z-отчетите. Рязък спад на парите в брой понякога е знак за липси в касата.',
+    bg: 'Проверете дали всички плащания в брой са маркирани на касата и въведени, и ги сравнете със Z-отчетите. Рязък спад на парите в брой понякога е знак за липси в касата.',
     en: 'Check that every cash payment is rung up and entered, against the Z reports. A sharp fall in cash is sometimes a sign of shortages in the till.',
   },
   'health.cardShare.fixDown': {
-    bg: 'Провери дали плащанията с карта са въведени правилно. Сравни ги със Z-отчетите и с постъпленията от ПОС в банката.',
+    bg: 'Проверете дали плащанията с карта са въведени правилно. Сравнете ги със Z-отчетите и с постъпленията от ПОС в банката.',
     en: 'Check that card payments are entered right - against the Z reports and the POS income at the bank.',
   },
 
@@ -4658,11 +4658,11 @@ export const translations: Translations = {
     en: "Profit is rising sharply against the business's usual. When the rise is not explained, costs are often missing - invoices or payroll not entered.",
   },
   'health.profit.fixDown': {
-    bg: 'Провери дали всички дни и издадени фактури са въведени, дали няма фактура, въведена два пъти, и дали няма еднократен голям разход. Ако спадът е реален, планирай паричния поток навреме.',
+    bg: 'Проверете дали всички дни и издадени фактури са въведени, дали няма фактура, въведена два пъти, и дали няма еднократен голям разход. Ако спадът е реален, планирайте паричния поток навреме.',
     en: 'Check that every day and every invoice issued is entered, that no invoice is in twice, and whether there was a one-off large cost. If the fall is real, plan the cash flow in time.',
   },
   'health.profit.fixUp': {
-    bg: 'Провери дали всички фактури от доставчици и заплатите са въведени. Ако ръстът е реален, е добре счетоводителят да го види навреме заради данъците.',
+    bg: 'Проверете дали всички фактури от доставчици и заплатите са въведени. Ако ръстът е реален, е добре счетоводителят да го види навреме заради данъците.',
     en: 'Check that every supplier invoice and the payroll are entered. If the rise is real, it is good for the accountant to see it in time, for the taxes.',
   },
 
@@ -4700,7 +4700,7 @@ export const translations: Translations = {
     en: 'The bank receives the money of every card payment. When more card payments come in than were rung up on the till, the picture shows payments without a receipt, or tips by card not documented.',
   },
   'health.bankCard.fix': {
-    bg: 'Сравни периода със Z-отчетите и провери дали всички плащания с карта са минали през касата. Ако разликата е бакшиш, платен с карта, говори със счетоводителя как да се документира. Постъпленията се разпознават по описанието в извлечението (ПОС, БОРИКА и подобни).',
+    bg: 'Сравнете периода със Z-отчетите и проверете дали всички плащания с карта са минали през касата. Ако разликата е бакшиш, платен с карта, говорете със счетоводителя как да се документира. Постъпленията се разпознават по описанието в извлечението (ПОС, БОРИКА и подобни).',
     en: 'Compare the period with the Z reports and check that every card payment went through the till. If the difference is tips paid by card, ask the accountant how to document them. Card income is recognised by the statement\'s description (POS, BORICA and the like).',
   },
   'health.periodOne': { bg: '1 период', en: '1 period' },
@@ -4714,11 +4714,11 @@ export const translations: Translations = {
     en: "Every sum that comes into the bank needs a basis: a sale with an invoice, a loan with a contract, the owner's money with a document, a supplier's refund. Money without a basis is the first thing asked about in an inspection.",
   },
   'health.bankLoose.fix': {
-    bg: 'Провери какво е всяко постъпление. Ако е продажба, запиши плащането по фактурата. Ако е заем, пари от собственика или връщане, нека счетоводителят го осчетоводи с документ.',
+    bg: 'Проверете какво е всяко постъпление. Ако е продажба, запишете плащането по фактурата. Ако е заем, пари от собственика или връщане, нека счетоводителят го осчетоводи с документ.',
     en: "Check what each one is. A sale: record the payment against its invoice. A loan, the owner's money or a refund: let the accountant book it with its document.",
   },
   'health.learningStatement': {
-    bg: 'Качи банково извлечение, за да се сравнят банката, касата и записите.',
+    bg: 'Качете банково извлечение, за да се сравнят банката, касата и записите.',
     en: 'Read a bank statement to compare the bank with the till and the records.',
   },
   'health.openStatement': { bg: 'Банково извлечение', en: 'Bank statement' },
@@ -4733,7 +4733,7 @@ export const translations: Translations = {
     en: 'Write-offs are unusually high against purchases. Too much waste, or waste without a record, is hard to accept in an inspection and may not count as a cost.',
   },
   'health.writeOffs.fix': {
-    bg: 'Провери причините: съхранение, срокове, поръчки по-големи от нужното. Всеки брак се документира с протокол, подписан от комисия. Счетоводителят казва кой брак е признат разход.',
+    bg: 'Проверете причините: съхранение, срокове, поръчки по-големи от нужното. Всеки брак се документира с протокол, подписан от комисия. Счетоводителят казва кой брак е признат разход.',
     en: 'Check the causes - storage, dates, orders larger than needed. Every write-off is documented with a record signed by a committee; the accountant tells which counts as a cost.',
   },
   'health.stock.title': { bg: 'Наличности спрямо покупките', en: 'Stock against purchases' },
@@ -4749,7 +4749,7 @@ export const translations: Translations = {
     en: 'Stock is large against purchases. It ties up money, and in an inspection it has to match the documents. A stock count is usually made at least once a year, at its end.',
   },
   'health.stock.fix': {
-    bg: 'Сравни инвентаризацията с покупките и продажбите. Ако стоката не се движи, намали поръчките. Ако разликата е в записите, поправи я със счетоводителя. Ако последната инвентаризация е стара, направи нова.',
+    bg: 'Сравнете инвентаризацията с покупките и продажбите. Ако стоката не се движи, намалете поръчките. Ако разликата е в записите, поправете я със счетоводителя. Ако последната инвентаризация е стара, направете нова.',
     en: 'Compare the count with the purchases and the sales. If goods do not move, order less. If the difference is in the records, correct it with the accountant. If the last count is old, make a new one.',
   },
   'health.openStock': { bg: 'Брак и наличности', en: 'Write-offs and stock' },
@@ -4759,11 +4759,11 @@ export const translations: Translations = {
   'stock.tabWriteOffs': { bg: 'Брак', en: 'Write-offs' },
   'stock.tabCounts': { bg: 'Инвентаризация', en: 'Stock counts' },
   'stock.intro': {
-    bg: 'Записвай брака и инвентаризациите по доставна цена, без ДДС. „Финансово здраве“ ги сравнява с покупките.',
+    bg: 'Записвайте брака и инвентаризациите по доставна цена, без ДДС. „Финансово здраве“ ги сравнява с покупките.',
     en: 'Record write-offs and stock counts at the purchase price, without VAT. Financial health compares them with the purchases.',
   },
   'stock.protocolHint': {
-    bg: 'Бракът се документира с протокол, подписан от комисия. Тук записваш какво пише в него.',
+    bg: 'Бракът се документира с протокол, подписан от комисия. Тук записвате какво пише в него.',
     en: 'A write-off is documented with a record signed by a committee - here you note what it says.',
   },
   'stock.date': { bg: 'Дата', en: 'Date' },
@@ -4774,7 +4774,7 @@ export const translations: Translations = {
   'stock.countTotal': { bg: 'Обща сума', en: 'One total' },
   'stock.countByItems': { bg: 'По артикули', en: 'Item by item' },
   'stock.countByItemsHint': { bg: 'Добавете артикулите от купеното и колко има от всеки - стойността е по последните им покупни цени.', en: 'Add the items from what was bought and how many there are - the value is at their last purchase prices.' },
-  'stock.addCountItem': { bg: 'Добави артикул - напишете името', en: 'Add an item - type its name' },
+  'stock.addCountItem': { bg: 'Добавете артикул – напишете името', en: 'Add an item - type its name' },
   'stock.countTotalIs': { bg: 'Общо: {amount}', en: 'Total: {amount}' },
   'stock.fillCountLines': { bg: 'Добавете поне един артикул с количество', en: 'Add at least one item with a quantity' },
   'stock.countedItems': { bg: 'Преброени артикули: {count}', en: 'Items counted: {count}' },
@@ -4787,8 +4787,8 @@ export const translations: Translations = {
   'stock.note': { bg: 'Бележка (по избор)', en: 'Note (optional)' },
   'stock.add': { bg: 'Запиши', en: 'Save' },
   'stock.saved': { bg: 'Записано', en: 'Saved' },
-  'stock.fillWriteOff': { bg: 'Попълни артикул, количество, стойност и причина', en: 'Fill in the item, the quantity, the value and the reason' },
-  'stock.fillCount': { bg: 'Попълни стойността на наличността', en: 'Fill in the value of the stock' },
+  'stock.fillWriteOff': { bg: 'Попълнете артикул, количество, стойност и причина', en: 'Fill in the item, the quantity, the value and the reason' },
+  'stock.fillCount': { bg: 'Попълнете стойността на наличността', en: 'Fill in the value of the stock' },
   'stock.emptyWriteOffs': { bg: 'Още няма записан брак', en: 'No write-offs recorded yet' },
   'stock.emptyCounts': { bg: 'Още няма инвентаризации', en: 'No stock counts yet' },
   'stock.deleteConfirm': { bg: 'Да изтрия ли този запис?', en: 'Delete this record?' },
@@ -4796,7 +4796,7 @@ export const translations: Translations = {
   // Външен вид: each person's own colour style (theme/palettes).
   'appearance.title': { bg: 'Външен вид', en: 'Appearance' },
   'appearance.intro': {
-    bg: 'Цветовете на програмата - само за теб. Важат на всяко устройство, на което влезеш, и не сменят нищо при другите от екипа.',
+    bg: 'Цветовете на програмата - само за вас. Важат на всяко устройство, на което влезете, и не сменят нищо при другите от екипа.',
     en: "The app's colours - for you only. They apply on every device you sign in on and change nothing for the rest of the team.",
   },
   'appearance.current': { bg: 'Сега', en: 'Current' },
@@ -4812,7 +4812,7 @@ export const translations: Translations = {
     bg: 'Стилът е запазен към профила, но това устройство не позволява да се запомни тук.',
     en: 'The style is saved to your account, but this device does not allow keeping it here.',
   },
-  'appearance.saveError': { bg: 'Стилът не се запази. Опитай отново.', en: 'The style was not saved. Try again.' },
+  'appearance.saveError': { bg: 'Стилът не се запази. Опитайте отново.', en: 'The style was not saved. Try again.' },
   'appearance.theme.sky': { bg: 'Небето на деня', en: 'Sky of the day' },
   'appearance.theme.skyDesc': {
     bg: 'Цветовете следват часа - утро, ден, вечер и нощ.',
@@ -4852,7 +4852,7 @@ export const translations: Translations = {
     en: 'An invoice has to name the supplier exactly. With a missing or wrong company ID, the VAT credit and the expense may not be recognised.',
   },
   'health.eik.fix': {
-    bg: 'Отвори фактурата и сравни ЕИК с хартиения документ. Ако и там е грешен, поискай нова фактура от доставчика.',
+    bg: 'Отворете фактурата и сравнете ЕИК с хартиения документ. Ако и там е грешен, поискайте нова фактура от доставчика.',
     en: 'Open the invoice and compare the company ID with the paper. If it is wrong there too, ask the supplier for a new invoice.',
   },
 
@@ -5139,7 +5139,7 @@ export const translations: Translations = {
     en: 'Has an end date (contract/term)',
   },
   'wallet.hasEndDateHint': {
-    bg: 'Включи, ако разходът е за определен период - напр. лизинг или абонамент с краен срок',
+    bg: 'Включете, ако разходът е за определен период - напр. лизинг или абонамент с краен срок',
     en: 'Turn on if the expense runs for a fixed period - e.g. a lease or a fixed-term subscription',
   },
   'wallet.recurringUntil': {
@@ -5247,7 +5247,7 @@ export const translations: Translations = {
     en: 'No data for analysis',
   },
   'roi.analysisTitle': {
-    bg: 'Какво ти връща бизнесът',
+    bg: 'Какво ви връща бизнесът',
     en: 'What the business gives back',
   },
   'roi.whatMoved': {
@@ -5255,7 +5255,7 @@ export const translations: Translations = {
     en: 'What moved profit',
   },
   'roi.whatToDo': {
-    bg: 'Какво можеш да направиш',
+    bg: 'Какво можете да направите',
     en: 'What you can do',
   },
   'roi.aiAdvice': {
@@ -5486,7 +5486,7 @@ export const translations: Translations = {
     en: 'All',
   },
   'auditLog.searchPlaceholder': {
-    bg: 'Търси по потребител, доставчик или номер...',
+    bg: 'Търсете по потребител, доставчик или номер...',
     en: 'Search by user, supplier or number...',
   },
   'auditLog.actionCreate': {
@@ -5757,7 +5757,7 @@ export const translations: Translations = {
   'payroll.maxInsuranceIncome': { bg: 'Максимален осигурителен доход (€)', en: 'Maximum insurance income (€)' },
   'payroll.totalCostThisMonth': { bg: 'Общ разход за персонал този месец', en: 'Total staff cost this month' },
 
-  'profile.receivablesDesc': { bg: 'Кой колко ти дължи и от кога', en: 'Who owes you how much, and since when' },
+  'profile.receivablesDesc': { bg: 'Кой колко ви дължи и от кога', en: 'Who owes you how much, and since when' },
   'profile.billingDocumentsDesc': { bg: 'Нефискални оферти и сметки за клиенти', en: 'Non-fiscal quotes and bills for customers' },
   'assets.title': { bg: 'Дълготрайни активи (ДМА)', en: 'Fixed assets' },
   'assets.netBookValue': { bg: 'Балансова стойност', en: 'Net book value' },
@@ -5842,7 +5842,7 @@ export const translations: Translations = {
   },
   'notifications.dailyTitle': { bg: 'Сутрешен преглед', en: 'Morning review' },
   'notifications.dailySubtitle': {
-    bg: 'Веднъж на ден, само ако нещо важно чака – само с това, което ти имаш право да виждаш',
+    bg: 'Веднъж на ден, само ако нещо важно чака – само с това, което имате право да виждате',
     en: 'Once a day, only when something important waits – only with what you are allowed to see',
   },
   'notifications.dailyHourLabel': { bg: 'В колко часа', en: 'At what time' },
@@ -5867,7 +5867,7 @@ export const translations: Translations = {
   'schedule.hoursThisMonth': { bg: 'Часове този месец', en: 'Hours this month' },
   'schedule.estimatedPay': { bg: 'Прогнозно възнаграждение', en: 'Estimated pay' },
   'schedule.leaveDaysExcluded': {
-    bg: '{count} смени са в дни на отпуск и не са включени в часовете и заплащането (освен ако не въведеш корекция с реално отработените часове).',
+    bg: '{count} смени са в дни на отпуск и не са включени в часовете и заплащането (освен ако не въведете корекция с реално отработените часове).',
     en: '{count} shifts fall on leave days and are not counted in hours or pay (unless you record the hours actually worked).',
   },
   'schedule.shiftsThisMonth': { bg: 'Смени този месец', en: 'Shifts this month' },
@@ -5917,7 +5917,7 @@ export const translations: Translations = {
   'schedule.markPaid': { bg: 'Маркирай като платено', en: 'Mark as paid' },
   'schedule.markPaidTitle': { bg: 'Маркиране като платено', en: 'Mark as paid' },
   'schedule.markPaidConfirm': {
-    bg: 'Това ще добави {amount} € като реален разход за този месец. Продължи?',
+    bg: 'Това ще добави {amount} € като реален разход за този месец. Да продължим ли?',
     en: 'This will add {amount} € as a real expense for this month. Continue?',
   },
   'schedule.markPaidError': { bg: 'Неуспешно маркиране като платено', en: 'Could not mark as paid' },
@@ -5925,7 +5925,7 @@ export const translations: Translations = {
   'schedule.undoPaid': { bg: 'Отмени', en: 'Undo' },
   'schedule.undoPaidTitle': { bg: 'Отмяна на плащане', en: 'Undo payment' },
   'schedule.undoPaidConfirm': {
-    bg: 'Това ще премахне и свързания разход от общите разходи. Продължи?',
+    bg: 'Това ще премахне и свързания разход от общите разходи. Да продължим ли?',
     en: 'This will also remove the linked expense from total business expenses. Continue?',
   },
 
@@ -6012,7 +6012,7 @@ export const translations: Translations = {
   'schedule.adjustShort': { bg: 'Коригирай часове', en: 'Correct hours' },
   'schedule.copyShift': { bg: 'Копирай в други дни', en: 'Copy to other days' },
   'schedule.copyShiftTitle': { bg: 'Копиране на смяна', en: 'Copy shift' },
-  'schedule.copyShiftHint': { bg: 'Избери дните от тази седмица, в които да се приложи същата смяна', en: 'Pick the days this week to apply the same shift to' },
+  'schedule.copyShiftHint': { bg: 'Изберете дните от тази седмица, в които да се приложи същата смяна', en: 'Pick the days this week to apply the same shift to' },
   'schedule.copyShiftApply': { bg: 'Приложи', en: 'Apply' },
   'schedule.copyShiftNoneSelected': { bg: 'Изберете поне един ден', en: 'Pick at least one day' },
   'schedule.copyShiftResult': { bg: 'Добавени смени: {ok}, неуспешни: {fail}', en: 'Shifts added: {ok}, failed: {fail}' },
@@ -6281,7 +6281,7 @@ export const translations: Translations = {
   // Break-even and the day's target (Н5)
   'breakEven.title': { bg: 'Дневна цел', en: 'Today\'s target' },
   'breakEven.todayTarget': {
-    bg: 'толкова трябва да продадеш днес, за да е месецът на нула. Днес досега: {amount}',
+    bg: 'толкова трябва да продадете днес, за да е месецът на нула. Днес досега: {amount}',
     en: 'is what today has to sell for the month to end at zero. Today so far: {amount}',
   },
   'breakEven.nextDaysTarget': {
@@ -6855,8 +6855,8 @@ export const translations: Translations = {
   'joinCompany.codeValidityHint': { bg: 'Кодовете за покана са валидни 7 дни и могат да бъдат използвани само от имейла, за който са издадени (ако е зададен такъв).', en: 'Invitation codes are valid for 7 days and can only be used by the email they were issued to (if one was specified).' },
   // „Моите пари“ (app/my-money): each person's own money.
   'myMoney.title': { bg: 'Моите пари', en: 'My money' },
-  'myMoney.menuDesc': { bg: 'Само твое: до заплатата, пликове, цели', en: 'Just yours: until payday, envelopes, goals' },
-  'myMoney.private': { bg: '🔒 Само твое. Никой от фирмата не вижда тези данни – нито собственикът, нито счетоводителят.', en: '🔒 Just yours. Nobody at the company sees this – not the owner, not the accountant.' },
+  'myMoney.menuDesc': { bg: 'Само ваше: до заплатата, пликове, цели', en: 'Just yours: until payday, envelopes, goals' },
+  'myMoney.private': { bg: '🔒 Само ваше. Никой от фирмата не вижда тези данни – нито собственикът, нито счетоводителят.', en: '🔒 Just yours. Nobody at the company sees this – not the owner, not the accountant.' },
   'myMoney.educational': { bg: 'Уроците са за обучение – не са финансов съвет.', en: 'The lessons are for learning – not financial advice.' },
   'myMoney.untilPay': { bg: 'До заплатата: {days} дни', en: 'Until payday: {days} days' },
   'myMoney.untilPayOne': { bg: 'До заплатата: 1 ден', en: 'Until payday: 1 day' },
@@ -6866,27 +6866,27 @@ export const translations: Translations = {
   'myMoney.perDay': { bg: 'по {amount} на ден', en: '{amount} a day' },
   'myMoney.over': { bg: 'Над плана с {amount}', en: 'Over the plan by {amount}' },
   'myMoney.carried': { bg: '+ {amount} пренесени от миналия период', en: '+ {amount} carried over from last period' },
-  'myMoney.pace.slow': { bg: 'Харчиш по-бавно от плана 👍', en: 'Spending slower than planned 👍' },
-  'myMoney.pace.even': { bg: 'Харчиш по плана', en: 'Spending on plan' },
-  'myMoney.pace.fast': { bg: 'Харчиш по-бързо от плана', en: 'Spending faster than planned' },
+  'myMoney.pace.slow': { bg: 'Харчите по-бавно от плана 👍', en: 'Spending slower than planned 👍' },
+  'myMoney.pace.even': { bg: 'Харчите по плана', en: 'Spending on plan' },
+  'myMoney.pace.fast': { bg: 'Харчите по-бързо от плана', en: 'Spending faster than planned' },
   'myMoney.breakdown': { bg: 'Доход {income} · заделени {aside} · сметки {bills} · похарчени {spent}', en: 'Income {income} · set aside {aside} · bills {bills} · spent {spent}' },
-  'myMoney.incomeFromWork': { bg: 'Доходът е взет от работата – можеш да го смениш в плана.', en: 'The income comes from work – you can change it in your plan.' },
-  'myMoney.setupTitle': { bg: 'Колко получаваш на месец?', en: 'How much do you get a month?' },
-  'myMoney.setupHint': { bg: 'Само сумата, която влиза при теб. Пази се само за теб.', en: 'Just what comes to you. Kept for you alone.' },
+  'myMoney.incomeFromWork': { bg: 'Доходът е взет от работата – можете да го смените в плана.', en: 'The income comes from work – you can change it in your plan.' },
+  'myMoney.setupTitle': { bg: 'Колко получавате на месец?', en: 'How much do you get a month?' },
+  'myMoney.setupHint': { bg: 'Само сумата, която влиза при вас. Пази се само за вас.', en: 'Just what comes to you. Kept for you alone.' },
   'myMoney.incomePlaceholder': { bg: 'Сума на месец, €', en: 'Amount a month, €' },
   'myMoney.save': { bg: 'Запази', en: 'Save' },
-  'myMoney.unreadable': { bg: 'Данните ти не могат да се отворят. Пиши ни – нищо не е изтрито.', en: 'Your data can\'t be opened. Write to us – nothing was deleted.' },
+  'myMoney.unreadable': { bg: 'Данните ви не могат да се отворят. Пишете ни – нищо не е изтрито.', en: 'Your data can\'t be opened. Write to us – nothing was deleted.' },
   'myMoney.spend': { bg: 'Разход', en: 'Spending' },
   'myMoney.addIncome': { bg: 'Приход', en: 'Income' },
   'myMoney.addSave': { bg: 'Отдели', en: 'Set aside' },
   'myMoney.amount': { bg: 'Сума, €', en: 'Amount, €' },
   'myMoney.notePlaceholder': { bg: 'Бележка (по желание)', en: 'Note (optional)' },
-  'myMoney.pickEnvelope': { bg: 'Избери плик – записва се веднага', en: 'Pick an envelope – it is saved at once' },
+  'myMoney.pickEnvelope': { bg: 'Изберете плик – записва се веднага', en: 'Pick an envelope – it is saved at once' },
   'myMoney.pickGoal': { bg: 'За коя цел?', en: 'For which goal?' },
   'myMoney.incomeHint': { bg: 'Бакшиш, допълнителна работа, подарък…', en: 'Tips, extra work, a gift…' },
   'myMoney.addIncomeButton': { bg: 'Запиши прихода', en: 'Save the income' },
   'myMoney.saved': { bg: 'Записано', en: 'Saved' },
-  'myMoney.amountNeeded': { bg: 'Въведи сума', en: 'Enter an amount' },
+  'myMoney.amountNeeded': { bg: 'Въведете сума', en: 'Enter an amount' },
   'myMoney.envelopes': { bg: 'Пликове', en: 'Envelopes' },
   'myMoney.env.food': { bg: 'Храна', en: 'Food' },
   'myMoney.env.bills': { bg: 'Сметки', en: 'Bills' },
@@ -6908,8 +6908,8 @@ export const translations: Translations = {
   'myMoney.edit': { bg: 'Промени', en: 'Edit' },
   'myMoney.work': { bg: 'От работата', en: 'From work' },
   'myMoney.work.payDay': { bg: 'Заплатата идва на {day}-о число', en: 'Pay comes on day {day} of the month' },
-  'myMoney.work.payDayOwn': { bg: 'Заплатата идва на {day}-о число (твоя настройка)', en: 'Pay comes on day {day} (your setting)' },
-  'myMoney.work.noPayDay': { bg: 'Денят на заплатата не е зададен – задай го в плана си.', en: 'No pay day yet – set it in your plan.' },
+  'myMoney.work.payDayOwn': { bg: 'Заплатата идва на {day}-о число (ваша настройка)', en: 'Pay comes on day {day} (your setting)' },
+  'myMoney.work.noPayDay': { bg: 'Денят на заплатата не е зададен – задайте го в плана си.', en: 'No pay day yet – set it in your plan.' },
   'myMoney.work.shifts': { bg: 'Смени този месец: {count} · {hours} ч (изработени {done} ч)', en: 'Shifts this month: {count} · {hours} h ({done} h worked)' },
   'myMoney.work.estimated': { bg: 'По графика: около {amount} бруто', en: 'By the schedule: about {amount} gross' },
   'myMoney.work.next': { bg: 'Следваща смяна: {date}, {from}–{to}', en: 'Next shift: {date}, {from}–{to}' },
@@ -6920,7 +6920,7 @@ export const translations: Translations = {
   'myMoney.work.holiday': { bg: 'Труд в празник този месец: {days} дни – плаща се двойно', en: 'Holiday work this month: {days} days – paid double' },
   'myMoney.work.payHidden': { bg: 'Заплатата от ведомостта се показва тук, ако собственикът го разреши.', en: 'Your pay from the payroll shows here if the owner allows it.' },
   'myMoney.work.estimateNote': { bg: 'Ориентировъчно – меродавна е ведомостта на счетоводителя.', en: 'An estimate – the accountant\'s payroll is the one that counts.' },
-  'myMoney.work.none': { bg: 'Не си в екип в момента – денят на заплатата, смените и отпуската ти се показват тук, когато си.', en: 'You\'re not in a team right now – your pay day, shifts and leave show here when you are.' },
+  'myMoney.work.none': { bg: 'Не сте в екип в момента – денят на заплатата, смените и отпуската ви се показват тук, когато сте.', en: 'You\'re not in a team right now – your pay day, shifts and leave show here when you are.' },
   'myMoney.goals': { bg: 'Цели', en: 'Goals' },
   'myMoney.cushion': { bg: 'Резервен фонд', en: 'Safety cushion' },
   'myMoney.cushionSteps': { bg: 'Стъпка 1: една заплата ({one}) · Стъпка 2: 3 месеца разходи ({three})', en: 'Step 1: one month\'s pay ({one}) · Step 2: 3 months of costs ({three})' },
@@ -6930,11 +6930,11 @@ export const translations: Translations = {
   'myMoney.goalName': { bg: 'Име на целта (почивка, телефон…)', en: 'Goal name (a holiday, a phone…)' },
   'myMoney.goalTarget': { bg: 'Нужна сума, €', en: 'Amount needed, €' },
   'myMoney.goalMonthlyLabel': { bg: 'Заделям на месец, €', en: 'I set aside a month, €' },
-  'myMoney.noTarget': { bg: 'Задай сума в плана', en: 'Set an amount in your plan' },
+  'myMoney.noTarget': { bg: 'Задайте сума в плана', en: 'Set an amount in your plan' },
   'myMoney.yearly': { bg: 'Годишни разходи', en: 'Yearly costs' },
-  'myMoney.yearlyMonthly': { bg: 'Заделяй по {amount} на месец за тях', en: 'Set aside {amount} a month for them' },
+  'myMoney.yearlyMonthly': { bg: 'Заделяйте по {amount} на месец за тях', en: 'Set aside {amount} a month for them' },
   'myMoney.yearlyThisMonth': { bg: 'Този месец: {items}', en: 'This month: {items}' },
-  'myMoney.yearlyEmpty': { bg: 'Отметни кои идват при теб – програмата ще ги раздели на месеци.', en: 'Tick the ones you have – the app spreads them over the months.' },
+  'myMoney.yearlyEmpty': { bg: 'Отметнете кои идват при вас – програмата ще ги раздели на месеци.', en: 'Tick the ones you have – the app spreads them over the months.' },
   'myMoney.year.christmas': { bg: 'Коледа и Нова година', en: 'Christmas and New Year' },
   'myMoney.year.easter': { bg: 'Великден', en: 'Easter' },
   'myMoney.year.name_days': { bg: 'Имени и рождени дни', en: 'Name days and birthdays' },
@@ -6953,21 +6953,21 @@ export const translations: Translations = {
   'myMoney.gotIt': { bg: 'Разбрах', en: 'Got it' },
   'myMoney.allLessons': { bg: 'Всички уроци', en: 'All lessons' },
   'myMoney.lesson.start.title': { bg: 'Как работи „Моите пари“', en: 'How My money works' },
-  'myMoney.lesson.start.body': { bg: 'Въведи колко получаваш на месец. Програмата смята колко са свободни до следващата заплата и по колко на ден. Всеки разход записваш с две докосвания: сума и плик. Всичко тук е само твое – никой от фирмата не го вижда.', en: 'Enter what you get a month. The app works out how much is free until your next pay, and per day. Each spending takes two taps: the amount and an envelope. Everything here is yours alone – nobody at the company sees it.' },
+  'myMoney.lesson.start.body': { bg: 'Въведете колко получавате на месец. Програмата смята колко са свободни до следващата заплата и по колко на ден. Всеки разход записвате с две докосвания: сума и плик. Всичко тук е само ваше – никой от фирмата не го вижда.', en: 'Enter what you get a month. The app works out how much is free until your next pay, and per day. Each spending takes two taps: the amount and an envelope. Everything here is yours alone – nobody at the company sees it.' },
   'myMoney.lesson.envelopes.title': { bg: 'Пликовете: всяко евро със задача', en: 'Envelopes: every euro a job' },
-  'myMoney.lesson.envelopes.body': { bg: 'Раздели парите на пликове: храна, сметки, транспорт… Когато плик свърши, спираш или местиш пари от друг – съзнателно. Сметките и вноските се заделят наведнъж, защото тези пари вече са ангажирани.', en: 'Split your money into envelopes: food, bills, transport… When one runs out, you stop or move money from another – on purpose. Bills and instalments are set aside whole, since that money is already spoken for.' },
+  'myMoney.lesson.envelopes.body': { bg: 'Разделете парите на пликове: храна, сметки, транспорт… Когато плик свърши, спирате или местите пари от друг – съзнателно. Сметките и вноските се заделят наведнъж, защото тези пари вече са ангажирани.', en: 'Split your money into envelopes: food, bills, transport… When one runs out, you stop or move money from another – on purpose. Bills and instalments are set aside whole, since that money is already spoken for.' },
   'myMoney.lesson.cushion.title': { bg: 'Резервен фонд – първо него', en: 'A safety cushion first' },
-  'myMoney.lesson.cushion.body': { bg: 'Ремонт, болест или закъсняла заплата се понасят по-леко, когато има отделени пари. Първата цел е една месечна заплата, после – разходите за три месеца. Дръж ги отделно от парите за харчене.', en: 'A repair, an illness or a late pay is easier with money put by. The first aim is one month\'s pay, then three months of costs. Keep it apart from your spending money.' },
-  'myMoney.lesson.payday.title': { bg: 'Първо плати на себе си', en: 'Pay yourself first' },
-  'myMoney.lesson.payday.body': { bg: 'В деня на заплатата първо отдели за целите и годишните разходи, после харчи останалото. Ако чакаш да остане нещо в края на месеца, обикновено не остава.', en: 'On payday, first set aside for your goals and yearly costs, then spend the rest. If you wait for something to be left at the end of the month, usually nothing is.' },
+  'myMoney.lesson.cushion.body': { bg: 'Ремонт, болест или закъсняла заплата се понасят по-леко, когато има отделени пари. Първата цел е една месечна заплата, после – разходите за три месеца. Дръжте ги отделно от парите за харчене.', en: 'A repair, an illness or a late pay is easier with money put by. The first aim is one month\'s pay, then three months of costs. Keep it apart from your spending money.' },
+  'myMoney.lesson.payday.title': { bg: 'Първо платете на себе си', en: 'Pay yourself first' },
+  'myMoney.lesson.payday.body': { bg: 'В деня на заплатата първо отделете за целите и годишните разходи, после харчете останалото. Ако чакате да остане нещо в края на месеца, обикновено не остава.', en: 'On payday, first set aside for your goals and yearly costs, then spend the rest. If you wait for something to be left at the end of the month, usually nothing is.' },
   'myMoney.lesson.yearly.title': { bg: 'Годишните разходи не са изненада', en: 'Yearly costs are no surprise' },
-  'myMoney.lesson.yearly.body': { bg: 'Коледа, данъците, застраховката идват всяка година. Раздели всеки разход на 12 и заделяй по малко всеки месец – така няма да ги плащаш на кредит.', en: 'Christmas, taxes, insurance come every year. Split each by 12 and put a little aside every month – then you won\'t pay them on credit.' },
+  'myMoney.lesson.yearly.body': { bg: 'Коледа, данъците, застраховката идват всяка година. Разделете всеки разход на 12 и заделяйте по малко всеки месец – така няма да ги плащате на кредит.', en: 'Christmas, taxes, insurance come every year. Split each by 12 and put a little aside every month – then you won\'t pay them on credit.' },
   'myMoney.lesson.credit.title': { bg: 'ГПР: истинската цена на кредита', en: 'APR: the true price of a loan' },
-  'myMoney.lesson.credit.body': { bg: 'Сравнявай кредитите по ГПР – годишния процент на разходите, а не само по лихвата: в ГПР влизат и таксите. Бързите кредити обикновено излизат много по-скъпо от банковите, а минималната вноска по кредитна карта удължава дълга с години.', en: 'Compare loans by APR – the annual percentage rate of charge – not just the interest: APR includes the fees. Quick loans usually cost far more than bank loans, and paying only the minimum on a credit card stretches the debt over years.' },
-  'myMoney.lesson.pace.title': { bg: 'Харчиш по-бързо от плана', en: 'You\'re spending faster than planned' },
-  'myMoney.lesson.pace.body': { bg: 'Не е беда, ако го видиш навреме. Виж кой плик тече най-бързо и намали там до заплатата. Дори един ден седмично без излишни разходи прави разлика.', en: 'It\'s fine if you catch it in time. See which envelope runs fastest and cut back there until payday. Even one day a week without extras makes a difference.' },
+  'myMoney.lesson.credit.body': { bg: 'Сравнявайте кредитите по ГПР – годишния процент на разходите, а не само по лихвата: в ГПР влизат и таксите. Бързите кредити обикновено излизат много по-скъпо от банковите, а минималната вноска по кредитна карта удължава дълга с години.', en: 'Compare loans by APR – the annual percentage rate of charge – not just the interest: APR includes the fees. Quick loans usually cost far more than bank loans, and paying only the minimum on a credit card stretches the debt over years.' },
+  'myMoney.lesson.pace.title': { bg: 'Харчите по-бързо от плана', en: 'You\'re spending faster than planned' },
+  'myMoney.lesson.pace.body': { bg: 'Не е беда, ако го видите навреме. Вижте кой плик тече най-бързо и намалете там до заплатата. Дори един ден седмично без излишни разходи прави разлика.', en: 'It\'s fine if you catch it in time. See which envelope runs fastest and cut back there until payday. Even one day a week without extras makes a difference.' },
   'myMoney.lesson.small_wins.title': { bg: 'Малките стъпки се трупат', en: 'Small steps add up' },
-  'myMoney.lesson.small_wins.body': { bg: '5 € на ден са над 1 800 € за година. Не е нужно да режеш всичко – избери едно нещо, направи го навик и гледай как расте целта ти.', en: '5 € a day is over 1,800 € a year. You don\'t have to cut everything – pick one thing, make it a habit and watch your goal grow.' },
+  'myMoney.lesson.small_wins.body': { bg: '5 € на ден са над 1 800 € за година. Не е нужно да режете всичко – изберете едно нещо, направете го навик и гледайте как расте целта ви.', en: '5 € a day is over 1,800 € a year. You don\'t have to cut everything – pick one thing, make it a habit and watch your goal grow.' },
   'myMoney.review': { bg: 'Миналият период', en: 'Last period' },
   'myMoney.reviewLine': { bg: 'Похарчени {spent} · сметки {bills} · отделени {saved}', en: 'Spent {spent} · bills {bills} · set aside {saved}' },
   'myMoney.reviewCompare': { bg: 'Периодът преди него: похарчени {spent}', en: 'The period before: {spent} spent' },
@@ -6986,23 +6986,23 @@ export const translations: Translations = {
   'myMoney.planSaved': { bg: 'Планът е запазен', en: 'Plan saved' },
   'myMoney.remove': { bg: 'Махни', en: 'Remove' },
   'myMoney.pinTitle': { bg: 'ПИН за „Моите пари“', en: 'PIN for My money' },
-  'myMoney.pinEnter': { bg: 'Въведи ПИН-а си', en: 'Enter your PIN' },
+  'myMoney.pinEnter': { bg: 'Въведете ПИН-а си', en: 'Enter your PIN' },
   'myMoney.pinOpen': { bg: 'Отвори', en: 'Open' },
   'myMoney.pinSet': { bg: 'Сложи ПИН', en: 'Set a PIN' },
   'myMoney.pinChange': { bg: 'Смени ПИН', en: 'Change the PIN' },
   'myMoney.pinRemove': { bg: 'Махни ПИН', en: 'Remove the PIN' },
-  'myMoney.pinHint': { bg: '4 до 8 цифри. Пита се всеки път, когато отвориш приложението – за общ телефон или таблет.', en: '4 to 8 digits. Asked each time you open the app – for a shared phone or tablet.' },
+  'myMoney.pinHint': { bg: '4 до 8 цифри. Пита се всеки път, когато отворите приложението – за общ телефон или таблет.', en: '4 to 8 digits. Asked each time you open the app – for a shared phone or tablet.' },
   'myMoney.pinForgot': { bg: 'Забравих ПИН-а', en: 'I forgot the PIN' },
-  'myMoney.pinForgotHint': { bg: 'Излез и влез отново в профила си, после до 15 минути натисни „Забравих ПИН-а“.', en: 'Sign out and in again, then within 15 minutes tap "I forgot the PIN".' },
+  'myMoney.pinForgotHint': { bg: 'Излезте и влезте отново в профила си, после до 15 минути натиснете „Забравих ПИН-а“.', en: 'Sign out and in again, then within 15 minutes tap "I forgot the PIN".' },
   'myMoney.pinRemoved': { bg: 'ПИН-ът е махнат', en: 'PIN removed' },
   'myMoney.pinSaved': { bg: 'ПИН-ът е сложен', en: 'PIN set' },
   'myMoney.pinInvalid': { bg: 'ПИН-ът е от 4 до 8 цифри', en: 'The PIN is 4 to 8 digits' },
-  'myMoney.yourData': { bg: 'Твоите данни', en: 'Your data' },
+  'myMoney.yourData': { bg: 'Вашите данни', en: 'Your data' },
   'myMoney.export': { bg: 'Изтегли данните си', en: 'Download your data' },
   'myMoney.deleteAll': { bg: 'Изтрий всичко', en: 'Delete everything' },
-  'myMoney.deleteAllConfirm': { bg: 'Всички записи, пликове и цели ще бъдат изтрити завинаги. Сигурен ли си?', en: 'All entries, envelopes and goals will be deleted for good. Are you sure?' },
+  'myMoney.deleteAllConfirm': { bg: 'Всички записи, пликове и цели ще бъдат изтрити завинаги. Сигурни ли сте?', en: 'All entries, envelopes and goals will be deleted for good. Are you sure?' },
   'myMoney.deleted': { bg: 'Изтрито', en: 'Deleted' },
-  'myMoney.leaveNote': { bg: 'Ако напуснеш фирмата, данните остават при теб.', en: 'If you leave the company, your data stays with you.' },
+  'myMoney.leaveNote': { bg: 'Ако напуснете фирмата, данните остават при вас.', en: 'If you leave the company, your data stays with you.' },
   'myMoney.payVisibleTitle': { bg: 'Хората виждат своята заплата в „Моите пари“', en: 'People see their own pay in My money' },
   'myMoney.payVisibleHint': { bg: 'Всеки вижда само своята заплата, ваучери и труд в празник по ведомостта – като ориентир за личния си бюджет. Нищо от личните им данни не идва при вас.', en: 'Each person sees only their own pay, vouchers and holiday work from the payroll – a guide for their own budget. Nothing of their personal data comes to you.' },
 };

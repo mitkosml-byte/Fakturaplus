@@ -193,4 +193,4 @@ def test_a_public_holiday_on_the_next_delivery(client, weather, monkeypatch):  #
 
     assert _plan(client, owner, DELTA)["holiday"] == {"date": tomorrow.isoformat(), "name": "Празник за проба"}
     text = _focus(client, owner)["delivery_holiday"]
-    assert "е празник – Доставчик Делта може да не достави. Поръчай за повече дни." in text
+    assert "е празник – Доставчик Делта може да не достави. Поръчайте за повече дни." in text

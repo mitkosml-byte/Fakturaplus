@@ -106,7 +106,7 @@ async def delete_payroll_rates_version(effective_from: str, current_user: User =
     if len(left) == len(versions):
         raise HTTPException(status_code=404, detail="Няма ставки в сила от този месец")
     if not left:
-        raise HTTPException(status_code=400, detail="Това са единствените ставки - промени ги, вместо да ги триеш")
+        raise HTTPException(status_code=400, detail="Това са единствените ставки - променете ги, вместо да ги триете")
     current = rates_in_effect(left, today_local().strftime("%Y-%m"))
     await server.db.payroll_rates.update_one(
         {"company_id": company_id}, {"$set": {**{k: current[k] for k in DEFAULT_PAYROLL_RATES}, "versions": left}},
@@ -374,7 +374,7 @@ async def create_payroll_entry(entry: PayrollEntryCreate, current_user: User = D
                 status_code=428,
                 detail=(
                     f"{employee['name']} вече е платен(а) по график за дни от {entry.period_month:02d}.{entry.period_year}. "
-                    "Ведомостта ще се добави към това плащане - потвърди, само ако наистина са две отделни плащания."
+                    "Ведомостта ще се добави към това плащане - потвърдете, само ако наистина са две отделни плащания."
                 ),
             )
 

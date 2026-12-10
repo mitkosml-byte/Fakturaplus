@@ -869,7 +869,7 @@ def test_roles_invitations_permissions(client):
     assert no_profit_roi["roi_percent"] is None
     assert no_profit_roi["is_profitable"] is None
     assert no_profit_roi["investment_covered"] is None
-    assert no_profit_roi["ai_insights"] == ["🔒 Нямаш право да виждаш печалбата за избрания период"]
+    assert no_profit_roi["ai_insights"] == ["🔒 Нямате право да виждате печалбата за избрания период"]
 
     r = client.get("/api/roi/trend?months=36", headers=staff)
     assert r.status_code == 200

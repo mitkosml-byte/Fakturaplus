@@ -69,9 +69,9 @@ async def _space(user: User, pin: Optional[str]) -> dict:
     now = datetime.now(timezone.utc)
     locked = doc.get("pin_locked_until")
     if locked and (locked if locked.tzinfo else locked.replace(tzinfo=timezone.utc)) > now:
-        raise _refused("pin_locked", "Твърде много грешни опити - опитай пак след 15 минути")
+        raise _refused("pin_locked", "Твърде много грешни опити - опитайте пак след 15 минути")
     if not pin:
-        raise _refused("pin_needed", "Въведи ПИН-а си")
+        raise _refused("pin_needed", "Въведете ПИН-а си")
     if not _pin_matches(pin, doc["pin_hash"]):
         fails = int(doc.get("pin_fails") or 0) + 1
         change: Dict[str, Any] = {"pin_fails": fails}
@@ -411,7 +411,7 @@ async def forgot_pin(request: Request, current_user: User = Depends(get_current_
     if created and not created.tzinfo:
         created = created.replace(tzinfo=timezone.utc)
     if not created or datetime.now(timezone.utc) - created > FRESH_SIGN_IN:
-        raise _refused("sign_in_again", "Излез и влез отново в профила си - после ПИН-ът може да се махне")
+        raise _refused("sign_in_again", "Излезте и влезте отново в профила си - после ПИН-ът може да се махне")
     await server.db.my_money.update_one(
         {"user_id": current_user.user_id}, {"$unset": {"pin_hash": "", "pin_fails": "", "pin_locked_until": ""}})
     return {"pin": False}

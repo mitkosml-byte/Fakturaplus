@@ -52,7 +52,7 @@ def test_p4_the_weeks_payments(client, monkeypatch):
     monkeypatch.setattr(server, "today_local", lambda: date(2026, 11, 18))   # a Wednesday
     signal = _signal(server._signal_payments_this_week, company_id, user)
     assert signal["title"] == "Плащания тази седмица"
-    assert signal["detail"] == "Тази седмица (до 22.11) плащаш 1 фактура за 120,00\u00a0€ и Наем 800,00\u00a0€."
+    assert signal["detail"] == "Тази седмица (до 22.11) плащате 1 фактура за 120,00\u00a0€ и Наем 800,00\u00a0€."
 
     monkeypatch.setattr(server, "today_local", lambda: date(2026, 11, 21))   # Saturday: the week ahead
     signal = _signal(server._signal_payments_this_week, company_id, user)

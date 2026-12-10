@@ -30,7 +30,7 @@ def test_c2_reminded_when_there_is_no_copy_or_it_is_old(client):
     for day in range(1, 21):
         client.post("/api/daily-revenue", headers=owner, json={"date": f"2026-10-{day:02d}", "fiscal_revenue": 100})
     signal = _backup_signal(company_id, _owner(owner_id))
-    assert signal["key"] == "backup" and "Още нямаш архив" in signal["detail"]
+    assert signal["key"] == "backup" and "Още нямате архив" in signal["detail"]
 
     assert client.post("/api/backup/create", headers=owner).status_code == 200
     assert _backup_signal(company_id, _owner(owner_id)) is None

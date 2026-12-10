@@ -449,7 +449,7 @@ async def _create_issued_invoice(
         })
 
     if payload.external and not payload.invoice_number:
-        raise HTTPException(status_code=400, detail="Въведи номера на фактурата, както е отпечатан")
+        raise HTTPException(status_code=400, detail="Въведете номера на фактурата, както е отпечатан")
     if payload.invoice_number:
         number = payload.invoice_number.zfill(INVOICE_NUMBER_DIGITS)
         if await server.db.billing_documents.find_one({**scope, "doc_type": {"$in": NUMBERED_DOC_TYPES}, "invoice_number": number}):
@@ -558,7 +558,7 @@ async def _create_credit_note(payload: BillingDocumentCreate, current_user: User
         raise HTTPException(status_code=400, detail=f"Известието е по-голямо от остатъка по фактурата ({fmt_eur(left)})")
 
     if payload.external and not payload.invoice_number:
-        raise HTTPException(status_code=400, detail="Въведи номера на известието, както е отпечатан")
+        raise HTTPException(status_code=400, detail="Въведете номера на известието, както е отпечатан")
     if payload.invoice_number:
         number = payload.invoice_number.zfill(INVOICE_NUMBER_DIGITS)
         if await server.db.billing_documents.find_one({**scope, "doc_type": {"$in": NUMBERED_DOC_TYPES}, "invoice_number": number}):

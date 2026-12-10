@@ -3876,8 +3876,8 @@ async def _signal_unpaid_invoices(company_id, scope, current_user, visibility) -
             "title": (tr(f"{count} просрочени фактури изглеждат платени", f"{count} overdue invoices look paid") if count > 1
                       else tr("Просрочена фактура изглежда платена", "An overdue invoice looks paid")),
             "detail": tr(
-                f"Купуваш от {names} и след падежа - най-вероятно са платени по банка, "
-                f"но не са отбелязани ({tr_eur(_owed(likely_paid))}). Отбележи ги като платени?",
+                f"Купувате от {names} и след падежа - най-вероятно са платени по банка, "
+                f"но не са отбелязани ({tr_eur(_owed(likely_paid))}). Да ги отбележа ли като платени?",
                 f"You kept buying from {names} after the due date - most likely paid by bank "
                 f"but not marked ({tr_eur(_owed(likely_paid))}). Mark them as paid?",
             ),
@@ -3977,14 +3977,14 @@ async def _signal_backup(company_id, scope, current_user, visibility) -> Optiona
         days = (today_local() - last_day).days if last_day else 0
         if days < remind_days:
             return None
-        detail = tr(f"Последният архив е отпреди {days} дни. Създай нов и го пази извън приложението.",
+        detail = tr(f"Последният архив е отпреди {days} дни. Създайте нов и го пазете извън приложението.",
                     f"Your last backup is {days} days old. Make a new one and keep it outside the app.")
         fingerprint = f"backup|{last_day}"
     else:
         entered = await db.invoices.count_documents(scope) + await db.daily_revenue.count_documents(scope)
         if entered < 20:
             return None
-        detail = tr("Още нямаш архив на данните си. Създай го и го пази извън приложението - на телефона или в облака.",
+        detail = tr("Още нямате архив на данните си. Създайте го и го пазете извън приложението - на телефона или в облака.",
                     "You have no backup of your data yet. Make one and keep it outside the app - on your phone or in the cloud.")
         fingerprint = "backup|none"
     return {
@@ -4006,7 +4006,7 @@ async def _signal_two_factor(company_id, scope, current_user, visibility) -> Opt
         return None
     return {
         "key": "two_factor", "severity": "info", "priority": 28, "title": tr("Защити входа", "Protect your sign-in"),
-        "detail": tr("Включи втора стъпка при вход - код от телефона след паролата. Някой с паролата ти пак няма да влезе.",
+        "detail": tr("Включете втора стъпка при вход - код от телефона след паролата. Някой с паролата ви пак няма да влезе.",
                      "Turn on a second step at sign-in - a code from your phone after the password. "
                      "Someone with your password still won't get in."),
         "route": "/account-security", "fingerprint": "two_factor|off",
@@ -4116,7 +4116,7 @@ async def _signal_payments_this_week(company_id, scope, current_user, visibility
     return {
         "key": "payments_this_week", "severity": "info", "priority": 55,
         "title": tr("Плащания следващата седмица", "Payments next week") if next_week else tr("Плащания тази седмица", "Payments this week"),
-        "detail": tr(f"{when} (до {end.strftime('%d.%m')}) плащаш {' и '.join(parts)}.",
+        "detail": tr(f"{when} (до {end.strftime('%d.%m')}) плащате {' и '.join(parts)}.",
                      f"{when} (through {end.strftime('%d.%m')}) you pay {' and '.join(parts)}."),
         "route": "/(tabs)/invoices?paymentFilter=unpaid",
         "fingerprint": f"{start.isoformat()}|" + ",".join(sorted(inv["id"] for inv in due))
@@ -4634,8 +4634,8 @@ async def _signal_scan_credits(company_id, scope, current_user, visibility) -> O
     severity = "critical" if days <= 1 else "warning"
     priority = 92 if days <= 1 else (75 if days <= 3 else 55)
     body = (
-        tr("Кредитите ти за сканиране вече са на привършване.", "Your scan credits are about to run out.") if days <= 0 else
-        tr(f"При текущия темп кредитите ти за сканиране ще свършат за около {days} {'ден' if days == 1 else 'дни'}.",
+        tr("Кредитите ви за сканиране вече са на привършване.", "Your scan credits are about to run out.") if days <= 0 else
+        tr(f"При текущия темп кредитите ви за сканиране ще свършат за около {days} {'ден' if days == 1 else 'дни'}.",
            f"At the current pace your scan credits run out in about {days} {'day' if days == 1 else 'days'}.")
     )
     return {"key": "scan_credits", "severity": severity, "priority": priority,
@@ -4658,7 +4658,7 @@ async def _signal_budget(company_id, scope, current_user, visibility) -> Optiona
     if status["is_alert"]:
         return {
             "key": "budget", "severity": "warning", "priority": 65,
-            "title": tr("Приближаваш бюджетния лимит", "Nearing the budget limit"),
+            "title": tr("Приближавате бюджетния лимит", "Nearing the budget limit"),
             "detail": tr(f"Разходите са на {status['percent_used']:.0f}% от лимита от {tr_eur(status['expense_limit'])}.",
                          f"Expenses are at {status['percent_used']:.0f}% of the {tr_eur(status['expense_limit'])} limit."),
             "route": "/budget",
@@ -4718,7 +4718,7 @@ async def _signal_price_alerts(company_id, scope, current_user, visibility) -> O
         if others > 0:
             detail += tr(f" Още {others} промени.", f" {others} more {'change' if others == 1 else 'changes'}.")
         if pack_note:
-            detail += tr(f" Провери и: {pack_note}", f" Also check: {pack_note}")
+            detail += tr(f" Проверете и: {pack_note}", f" Also check: {pack_note}")
         return {
             "key": "price_alerts", "severity": "warning" if monthly_total >= 100 else "info",
             "priority": min(75, round(45 + min(30, monthly_total / 20))),
@@ -4760,10 +4760,10 @@ async def _signal_reorder(company_id, scope, current_user, visibility) -> List[d
         item = stale[0]
         signals.append({
             "key": "reorder_stale", "severity": "info", "priority": 30,
-            "title": tr(f"Още ли купуваш \"{item['item_name']}\"?", f"Do you still buy \"{item['item_name']}\"?"),
+            "title": tr(f"Още ли купувате \"{item['item_name']}\"?", f"Do you still buy \"{item['item_name']}\"?"),
             "detail": tr(
                 f"Поръчваше го на всеки {item['median_days_between']} дни, а последната покупка беше "
-                f"преди {item['days_since_last']} дни. Ако вече не го купуваш, спирам напомнянията за него.",
+                f"преди {item['days_since_last']} дни. Ако вече не го купувате, спирам напомнянията за него.",
                 f"You ordered it every {item['median_days_between']} days, and the last purchase was "
                 f"{item['days_since_last']} days ago. If you no longer buy it, I'll stop the reminders for it.",
             ),
@@ -4833,7 +4833,7 @@ def _forecast_trend_signal(revenue_forecast: dict, expense_forecast: dict) -> Op
             return {
                 "key": "forecast_revenue", "severity": "warning", "priority": 60,
                 "title": tr("Оборотът е под миналогодишния", "Revenue is below last year's"),
-                "detail": tr(f"През последните месеци оборотът ти е с около {abs(vs_last_year):.0f}% по-нисък от същите месеци миналата година.",
+                "detail": tr(f"През последните месеци оборотът ви е с около {abs(vs_last_year):.0f}% по-нисък от същите месеци миналата година.",
                              f"In recent months your revenue has been about {abs(vs_last_year):.0f}% lower than in the same months last year."),
                 "route": STATS_OVERVIEW_ROUTE,
                 "fingerprint": f"below_last_year|{month}",
@@ -4846,7 +4846,7 @@ def _forecast_trend_signal(revenue_forecast: dict, expense_forecast: dict) -> Op
         return {
             "key": "forecast_revenue", "severity": "warning", "priority": 60,
             "title": tr("Оборотът показва низходяща тенденция", "Revenue is trending down"),
-            "detail": tr(f"Оборотът ти намалява с около {abs(revenue_forecast['trend_percent']):.0f}% спрямо предходния период.",
+            "detail": tr(f"Оборотът ви намалява с около {abs(revenue_forecast['trend_percent']):.0f}% спрямо предходния период.",
                          f"Your revenue is down about {abs(revenue_forecast['trend_percent']):.0f}% on the previous period."),
             "route": STATS_OVERVIEW_ROUTE,
             "fingerprint": f"decreasing|{month}",
@@ -4857,7 +4857,7 @@ def _forecast_trend_signal(revenue_forecast: dict, expense_forecast: dict) -> Op
             return {
                 "key": "forecast_expense", "severity": "warning", "priority": 58,
                 "title": tr("Разходите са над миналогодишните", "Expenses are above last year's"),
-                "detail": tr(f"През последните месеци разходите ти са с около {vs_last_year:.0f}% по-високи от същите месеци миналата година.",
+                "detail": tr(f"През последните месеци разходите ви са с около {vs_last_year:.0f}% по-високи от същите месеци миналата година.",
                              f"In recent months your expenses have been about {vs_last_year:.0f}% higher than in the same months last year."),
                 "route": STATS_OVERVIEW_ROUTE,
                 "fingerprint": f"above_last_year|{month}",
@@ -4870,7 +4870,7 @@ def _forecast_trend_signal(revenue_forecast: dict, expense_forecast: dict) -> Op
         return {
             "key": "forecast_expense", "severity": "warning", "priority": 58,
             "title": tr("Разходите показват възходяща тенденция", "Expenses are trending up"),
-            "detail": tr(f"Разходите ти нарастват с около {abs(expense_forecast['trend_percent']):.0f}% спрямо предходния период.",
+            "detail": tr(f"Разходите ви нарастват с около {abs(expense_forecast['trend_percent']):.0f}% спрямо предходния период.",
                          f"Your expenses are up about {abs(expense_forecast['trend_percent']):.0f}% on the previous period."),
             "route": STATS_OVERVIEW_ROUTE,
             "fingerprint": f"increasing|{month}",
@@ -4899,20 +4899,20 @@ def _year_back_notice(kind: str, forecast: dict) -> Optional[dict]:
                        f"The forecast for {month_name}: about {tr_amount(next_month['predicted_amount'])} €.")
     if kind == "revenue" and deviation > 0:
         title = tr("Предстои по-силен месец", "A stronger month is coming")
-        detail = tr(f"Миналата година през {month_name} оборотът беше с {percent}% над средния ти месец. "
-                    f"{forecast_text} Планирай навреме покупките и работата.",
+        detail = tr(f"Миналата година през {month_name} оборотът беше с {percent}% над средния ви месец. "
+                    f"{forecast_text} Планирайте навреме покупките и работата.",
                     f"Last year in {month_name} revenue was {percent}% above your average month. "
                     f"{forecast_text} Plan purchases and work in time.")
     elif kind == "revenue":
         title = tr("Предстои по-слаб месец", "A weaker month is coming")
-        detail = tr(f"Миналата година през {month_name} оборотът беше с {percent}% под средния ти месец. "
-                    f"{forecast_text} Планирай навреме плащанията и паричния поток.",
+        detail = tr(f"Миналата година през {month_name} оборотът беше с {percent}% под средния ви месец. "
+                    f"{forecast_text} Планирайте навреме плащанията и паричния поток.",
                     f"Last year in {month_name} revenue was {percent}% below your average month. "
                     f"{forecast_text} Plan payments and cash flow in time.")
     else:
         title = tr("Предстои месец с повече разходи", "A month with more expenses is coming")
-        detail = tr(f"Миналата година през {month_name} разходите бяха с {percent}% над средния ти месец. "
-                    f"{forecast_text} Провери навреме какво предстои за плащане.",
+        detail = tr(f"Миналата година през {month_name} разходите бяха с {percent}% над средния ви месец. "
+                    f"{forecast_text} Проверете навреме какво предстои за плащане.",
                     f"Last year in {month_name} expenses were {percent}% above your average month. "
                     f"{forecast_text} Check in time what is coming up to pay.")
     return {
@@ -5079,8 +5079,8 @@ async def _signal_weak_weekday(company_id, scope, current_user, visibility) -> O
         "fingerprint": str(suggestion["weekday"]),
         "title": tr("Един ден от седмицата изостава", "One weekday lags behind"),
         "detail": tr(
-            f"Оборотът ти в {day_name} е средно {tr_eur(suggestion['avg_revenue'])} - "
-            f"с {suggestion['percent_below_average']}% под обичайния ти ден "
+            f"Оборотът ви в {day_name} е средно {tr_eur(suggestion['avg_revenue'])} - "
+            f"с {suggestion['percent_below_average']}% под обичайния ви ден "
             f"({tr_eur(suggestion['overall_avg_revenue'])}). Струва ли си пълен работен ден?",
             f"Your revenue on {day_name} averages {tr_eur(suggestion['avg_revenue'])} - "
             f"{suggestion['percent_below_average']}% below your usual day "
@@ -5110,10 +5110,10 @@ async def _signal_staffing_mismatch(company_id, scope, current_user, visibility)
         "fingerprint": f"{suggestion['overstaffed_weekday']}|{suggestion['understaffed_weekday']}",
         "title": tr("Графикът не пасва на оборота", "The schedule doesn't fit the revenue"),
         "detail": tr(
-            f"В {over_name} имаш пълен екип, но оборотът на отработен час е само "
+            f"В {over_name} имате пълен екип, но оборотът на отработен час е само "
             f"{suggestion['overstaffed_percent_of_average']}% от средното; в {under_name} "
             f"същият екип изкарва {suggestion['understaffed_percent_of_average']}%. "
-            f"Обмисли да преместиш ~{suggestion['suggested_hours_to_move']} часа от "
+            f"Обмислете да преместите ~{suggestion['suggested_hours_to_move']} часа от "
             f"{over_name} към {under_name}.",
             f"On {over_name} you have a full team, but revenue per worked hour is only "
             f"{suggestion['overstaffed_percent_of_average']}% of the average; on {under_name} "
@@ -5154,7 +5154,7 @@ async def _signal_vat_registration(company_id, scope, current_user, visibility) 
         "title": tr("Регистрирана ли е фирмата по ЗДДС?", "Is the business registered for VAT?"),
         "detail": tr(
             "От отговора зависи дали програмата показва ДДС за плащане и дали издадените фактури са с ДДС. "
-            "Отбележи го в настройките на фирмата - прагът и регистрацията остават работа на счетоводителя.",
+            "Отбележете го в настройките на фирмата - прагът и регистрацията остават работа на счетоводителя.",
             "The answer decides whether the app shows VAT to pay and whether your issued invoices carry VAT. "
             "Set it in the company settings - the threshold and the registration stay with your accountant.",
         ),
@@ -5185,7 +5185,7 @@ async def _signal_missing_revenue(company_id, scope, current_user, visibility) -
                   if len(missing) == 1 else tr(f"Липсва оборот за {len(missing)} дни", f"Revenue missing for {len(missing)} days")),
         "detail": tr(
             f"Няма въведен оборот за {days_text}. Без тях седмичните изводи "
-            "и прогнозите не са точни - въведи ги или отбележи деня като почивен.",
+            "и прогнозите не са точни - въведете ги или отбележете деня като почивен.",
             f"No revenue entered for {days_text}. Without it the weekly insights "
             "and forecasts are off - enter it or mark the day as closed.",
         ),
@@ -5213,7 +5213,7 @@ async def _signal_payroll_rates_year(company_id, scope, current_user, visibility
         "title": tr(f"Осигурителните ставки за {today.year}", f"Insurance rates for {today.year}"),
         "detail": tr(
             "В началото на годината обикновено се променят минималният и максималният осигурителен доход. "
-            "Провери ставките и ги запиши „в сила от“ януари - ведомостите от миналата година остават със своите.",
+            "Проверете ставките и ги запишете „в сила от“ януари - ведомостите от миналата година остават със своите.",
             "The minimum and maximum insurable income usually change at the start of the year. "
             "Check the rates and save them as effective from January - last year's payrolls keep theirs.",
         ),
@@ -7098,7 +7098,7 @@ async def _budget_alert_tick():
             if groups["alert"]:
                 await push_service.send_to_users(
                     db, groups["alert"],
-                    title="Приближаваш бюджетния лимит",
+                    title="Приближавате бюджетния лимит",
                     body=(
                         f"Разходите за {current_month} достигнаха {status['percent_used']:.0f}% "
                         f"от лимита от {fmt_eur(status['expense_limit'])}."
@@ -7172,7 +7172,7 @@ async def start_photo_move_loop():
     if object_storage.enabled():
         asyncio.create_task(_photo_move_loop())
 
-PERIODIC_REMINDER_FALLBACK = "Отвори Дневния преглед във Фактура+ и виж какво чака действие."
+PERIODIC_REMINDER_FALLBACK = "Отворете Дневния преглед във Фактура+ и вижте какво чака действие."
 
 
 PERIODIC_REMINDER_FALLBACK_EN = "Open the Daily briefing in Fakturaplus to see what waits for you."
@@ -7228,12 +7228,12 @@ async def _scan_credit_depletion_tick():
 
         days = forecast["days_remaining"]
         body = (
-            "Кредитите ти за сканиране вече са на привършване."
+            "Кредитите ви за сканиране вече са на привършване."
             if days <= 0 else
-            f"При текущия темп кредитите ти за сканиране ще свършат за около {days} {'ден' if days == 1 else 'дни'}."
+            f"При текущия темп кредитите ви за сканиране ще свършат за около {days} {'ден' if days == 1 else 'дни'}."
         )
         await push_service.send_to_users(
-            db, recipient_ids, title="Кредитите ти свършват", body=body,
+            db, recipient_ids, title="Кредитите ви свършват", body=body,
             data={"type": "scan_credit_depletion", "days_remaining": days},
         )
         await scan_credit_service.mark_depletion_alert_sent(scope)

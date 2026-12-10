@@ -263,7 +263,7 @@ async def _price_increase_action(company_id: str, is_en: bool) -> Optional[Dict[
         if is_en else
         f"Поскъпванията от последните два месеца струват ≈ {_eur_text(total)}\u00a0€ на месец – най-много "
         f"\"{top['item_name']}\" при {top['supplier']} ({top.get('change_percent', 0):+.0f}%). "
-        "Договори цената или сравни доставчиците."
+        "Договорете цената или сравнете доставчиците."
     )
     return {"kind": "price_increases", "monthly_eur": round(total, 2), "route": STATS_ITEMS_ROUTE, "text": text}
 
@@ -310,7 +310,7 @@ async def _cheaper_supplier_action(company_id: str, is_en: bool) -> Optional[Dic
                 f"≈ {_eur_text(monthly, True)}\u00a0€ a month at your usual quantity."
                 if is_en else
                 f"\"{name}\" е с {share * 100:.0f}% по-евтин на {unit_label(unit)} при {cheapest}, отколкото при {main} – "
-                f"≈ {_eur_text(monthly)}\u00a0€ на месец при обичайното ти количество."
+                f"≈ {_eur_text(monthly)}\u00a0€ на месец при обичайното ви количество."
             )
             best = {"kind": "cheaper_supplier", "monthly_eur": round(monthly, 2), "route": STATS_ITEMS_ROUTE, "text": text}
     return best
@@ -342,7 +342,7 @@ async def _missing_revenue_action(company_id: Optional[str], scope: dict, year: 
     text = (
         f"Revenue is missing for {len(missing)} open day(s) this month - until they are entered, profit looks lower than it is."
         if is_en else
-        f"Липсва оборот за {len(missing)} работни дни този месец – докато не ги въведеш, печалбата изглежда по-ниска, отколкото е."
+        f"Липсва оборот за {len(missing)} работни дни този месец – докато не ги въведете, печалбата изглежда по-ниска, отколкото е."
     )
     return {"kind": "missing_revenue", "days": len(missing), "monthly_eur": None,
             "route": f"/(tabs)?revenueDate={missing[-1]}", "text": text}
@@ -492,7 +492,7 @@ async def get_roi_analysis(
         else:
             ai_insights = _analysis_lines(built["analysis"])
     else:
-        ai_insights = ["🔒 You don't have permission to see the profit for the selected period"] if language == "en" else ["🔒 Нямаш право да виждаш печалбата за избрания период"]
+        ai_insights = ["🔒 You don't have permission to see the profit for the selected period"] if language == "en" else ["🔒 Нямате право да виждате печалбата за избрания период"]
 
     return {
         "period": {"month": target_month, "year": target_year},
@@ -562,7 +562,7 @@ ROI_ADVICE_SYSTEM = {
         "месеци, какво е помръднало печалбата този месец и какви действия с ефект в евро са открити. Дай един основен "
         "извод и до 3 конкретни стъпки, подредени по ефект в евро. Използвай само дадените числа - не измисляй нови и "
         "не предполагай бранш. Ако данните са малко или месецът още тече, кажи го и не съветвай за мащабиране. "
-        "Суми в евро (€). Пиши кратко и ясно, на български."
+        "Суми в евро (€). Пиши кратко и ясно, на български, и се обръщай към собственика учтиво, с „Вие“."
     ),
     "en": (
         "You are a financial advisor to the owner of a small business - any kind of business. You get facts computed "
