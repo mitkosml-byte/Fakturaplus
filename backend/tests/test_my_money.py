@@ -7,11 +7,14 @@ company's copy, it stays when the person leaves, and goes with the account.
 Invented people only."""
 import asyncio
 import json
+
+import pytest
 from datetime import date, datetime, timedelta, timezone
 
 import server
 from routers import my_money as my_money_router
 from services import my_money as mm
+from services import my_money_crypto as vault
 from services import people
 from tests.conftest import pin_business_day
 from tests.test_whole_program_fixes import _company, _user
@@ -225,3 +228,21 @@ def test_a_pin_of_its_own_and_a_fresh_sign_in_takes_a_forgotten_one_off(client, 
     asyncio.run(server.db.user_sessions.update_one({"session_token": token}, {"$set": {"created_at": datetime.now(timezone.utc)}}))
     assert client.post("/api/my-money/pin/forgot", headers=mila).json() == {"pin": False}
     assert client.get("/api/my-money", headers=mila).status_code == 200
+
+
+def test_the_key_from_the_environment_seals_new_values_and_the_old_still_open(monkeypatch):
+    monkeypatch.delenv(vault.ENV_KEY, raising=False)
+    old = asyncio.run(vault.seal(server.db, "user-a", {"income": 900}))
+    assert old.startswith("mm1:d:")
+    monkeypatch.setenv(vault.ENV_KEY, "една дълга тайна фраза от поне трийсет и два знака")
+    new = asyncio.run(vault.seal(server.db, "user-a", {"income": 950}))
+    assert new.startswith("mm1:e:")
+    assert asyncio.run(vault.open_sealed(server.db, "user-a", old)) == {"income": 900}
+    assert asyncio.run(vault.open_sealed(server.db, "user-a", new)) == {"income": 950}
+    # Bound to its person: another account's record does not open as theirs.
+    with pytest.raises(vault.Unreadable):
+        asyncio.run(vault.open_sealed(server.db, "user-b", new))
+    # The key taken away: what it sealed no longer opens - never set it twice.
+    monkeypatch.delenv(vault.ENV_KEY)
+    with pytest.raises(vault.Unreadable):
+        asyncio.run(vault.open_sealed(server.db, "user-a", new))

@@ -60,6 +60,11 @@ services:
         value: "true"
       - key: BUSINESS_TIMEZONE
         value: Europe/Sofia
+      # „Моите пари“: the key that seals each person's own money, made once
+      # by Render. Never change or remove it afterwards - what it sealed
+      # would no longer open.
+      - key: MY_MONEY_KEY
+        generateValue: true
 
   - type: web
     name: fakturaplus-frontend

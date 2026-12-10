@@ -3,8 +3,9 @@ database: what they enter is locked with AES-GCM before it is stored, bound
 to its person, so a copy of the database, a log or a stray export shows
 ciphertext - and one person's record cannot be passed off as another's.
 
-The key comes from MY_MONEY_KEY in the server's environment (32 bytes,
-base64), kept apart from the database. Without it, a key the server made
+The key comes from MY_MONEY_KEY in the server's environment, kept apart from
+the database: 32 bytes in base64 (Render's "Generate"), or any text of at
+least 32 characters, taken through SHA-256. Without it, a key the server made
 once is kept in the database (app_settings) - weaker: it guards against a
 stray collection, not a copy of the whole database - and the server says so
 in its log. Every value names the key that sealed it, so a key set later
@@ -13,6 +14,7 @@ one."""
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import logging
 import os
@@ -43,13 +45,15 @@ def _env_key() -> bytes | None:
     if not text:
         return None
     try:
-        raw = base64.b64decode(text)
+        raw = base64.b64decode(text, validate=True)
     except ValueError:
         raw = b""
-    if len(raw) != 32:
-        logger.error(f"{ENV_KEY} is not 32 bytes in base64 - the database's own key is used")
-        return None
-    return raw
+    if len(raw) == 32:
+        return raw
+    if len(text) >= 32:
+        return hashlib.sha256(text.encode("utf-8")).digest()
+    logger.error(f"{ENV_KEY} is too short (32 characters at least) - the database's own key is used")
+    return None
 
 
 async def _db_key(db) -> bytes:
