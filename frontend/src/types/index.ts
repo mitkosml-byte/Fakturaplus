@@ -470,6 +470,9 @@ export interface Company {
   // The profit tax rate (%) for the net margin on Home; null/absent = the
   // law's for the legal form (10% a company, 15% a sole trader).
   profit_tax_percent?: number | null;
+  // The owner's choice: each person sees their own pay, food vouchers and
+  // holiday work from the payroll in „Моите пари“.
+  my_money_pay_visible?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -2760,4 +2763,126 @@ export interface ClientErrorReport {
   screen?: string;
   kind: 'error' | 'promise' | 'render';
   platform: 'web' | 'ios' | 'android';
+}
+
+// „Моите пари“: each person's own money (backend routers/my_money).
+export type MyMoneyEnvelopeKind = 'daily' | 'bills';
+export interface MyMoneyEnvelope {
+  key: string;
+  // Only the person's own envelopes carry a name; the others are named by key.
+  name?: string | null;
+  kind: MyMoneyEnvelopeKind;
+  limit: number;
+}
+export interface MyMoneyYearly {
+  key: string;
+  name?: string | null;
+  amount: number;
+  month?: number | null;
+}
+export interface MyMoneyGoal {
+  id: string;
+  kind: 'cushion' | 'own';
+  name?: string | null;
+  target: number;
+  monthly: number;
+}
+export interface MyMoneyPlan {
+  income: number | null;
+  pay_day: number | null;
+  envelopes: MyMoneyEnvelope[];
+  yearly: MyMoneyYearly[];
+  goals: MyMoneyGoal[];
+}
+// What the plan screen sends: a new goal has no id yet (the server gives one).
+export interface MyMoneyPlanInput {
+  income?: number | null;
+  pay_day?: number | null;
+  envelopes?: MyMoneyEnvelope[];
+  yearly?: MyMoneyYearly[];
+  goals?: (Omit<MyMoneyGoal, 'id'> & { id?: string })[];
+}
+export type MyMoneyEntryKind = 'spend' | 'income' | 'save';
+export interface MyMoneyEntry {
+  id: string;
+  date: string;
+  amount: number;
+  kind: MyMoneyEntryKind;
+  envelope?: string | null;
+  goal?: string | null;
+  note?: string | null;
+}
+export interface MyMoneyEnvelopeRow {
+  key: string;
+  name?: string | null;
+  kind: MyMoneyEnvelopeKind;
+  limit: number;
+  carried: number;
+  spent: number;
+  left: number;
+}
+export interface MyMoneySummary {
+  income: number;
+  base_income: number;
+  extra_income: number;
+  income_source: 'own' | 'work' | null;
+  set_aside: number;
+  set_aside_plan: number;
+  saved: number;
+  bills: number;
+  spent: number;
+  carried: number;
+  left: number;
+  per_day: number;
+  days_left: number;
+  days_total: number;
+  pace: 'slow' | 'even' | 'fast' | null;
+  envelopes: MyMoneyEnvelopeRow[];
+}
+export interface MyMoneyWork {
+  company: boolean;
+  pay_day?: number | null;
+  shifts?: {
+    count: number;
+    hours: number;
+    done_hours: number;
+    estimated_pay: number | null;
+    next: { date: string; start_time: string; end_time: string } | null;
+  };
+  leave?: { remaining: number; used: number; planned: number; entitlement: number; carried_over: number } | null;
+  sick_days?: number;
+  pay?: { net: number; gross: number; vouchers: number; holiday_days: number } | null;
+  pay_visible?: boolean;
+}
+export type MyMoneyLessonKey = 'start' | 'envelopes' | 'cushion' | 'payday' | 'yearly' | 'credit' | 'pace' | 'small_wins';
+export interface MyMoneyView {
+  started: boolean;
+  unreadable: boolean;
+  pin: boolean;
+  today: string;
+  cycle: { start: string; end: string; pay_day: number | null; pay_day_from: 'own' | 'work' | null };
+  plan: MyMoneyPlan;
+  work: MyMoneyWork;
+  summary: MyMoneySummary;
+  goals: (MyMoneyGoal & { saved: number })[];
+  cushion_steps: number[];
+  yearly: { items: (MyMoneyYearly & { monthly: number })[]; monthly: number; this_month: string[] };
+  yearly_keys: { key: string; month: number | null }[];
+  lesson: MyMoneyLessonKey | null;
+  lessons: { key: MyMoneyLessonKey; seen: boolean }[];
+  entries: MyMoneyEntry[];
+}
+export interface MyMoneyPeriod {
+  start: string;
+  end: string;
+  entries: number;
+  spent: number;
+  bills: number;
+  saved: number;
+  extra_income: number;
+  envelopes: MyMoneyEnvelopeRow[];
+}
+export interface MyMoneyReview {
+  period: MyMoneyPeriod;
+  before: MyMoneyPeriod;
 }

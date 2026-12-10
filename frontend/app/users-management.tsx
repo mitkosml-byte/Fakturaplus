@@ -12,6 +12,7 @@ import {
   ImageBackground,
   RefreshControl,
   Platform,
+  Switch,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -92,6 +93,8 @@ export default function UsersManagementScreen() {
   const [invitationCode, setInvitationCode] = useState('');
   const [invitationLink, setInvitationLink] = useState('');
   const [companyName, setCompanyName] = useState('');
+  // The owner's choice: each person sees their own pay in „Моите пари“.
+  const [payVisible, setPayVisible] = useState(false);
 
   const loadData = useCallback(async () => {
     try {
@@ -105,6 +108,7 @@ export default function UsersManagementScreen() {
         isOwner ? api.getCompany().catch(() => null) : Promise.resolve(null),
       ]);
       if (company?.name) setCompanyName(company.name);
+      setPayVisible(!!company?.my_money_pay_visible);
       setPeople(peopleData);
       setUsers(usersData);
       setInvitations(invitationsData);
@@ -671,6 +675,32 @@ export default function UsersManagementScreen() {
                   <Ionicons name="briefcase-outline" size={16} color={COLORS.primary} />
                   <Text style={styles.outsideButtonText}>{t('team.inviteAccountant')}</Text>
                 </TouchableOpacity>
+              </View>
+            )}
+
+            {/* „Моите пари“: whether each person sees their own pay there. */}
+            {isOwner && (
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>{t('myMoney.title')}</Text>
+                <View style={styles.payVisibleRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.userName}>{t('myMoney.payVisibleTitle')}</Text>
+                    <Text style={styles.userEmail}>{t('myMoney.payVisibleHint')}</Text>
+                  </View>
+                  <Switch
+                    value={payVisible}
+                    onValueChange={async (value) => {
+                      setPayVisible(value);
+                      try {
+                        await api.setMyMoneyPayVisible(value);
+                      } catch (error) {
+                        setPayVisible(!value);
+                        Alert.alert(t('common.error'), (error as Error).message);
+                      }
+                    }}
+                    accessibilityLabel={t('myMoney.payVisibleTitle')}
+                  />
+                </View>
               </View>
             )}
 
@@ -1253,6 +1283,14 @@ export default function UsersManagementScreen() {
 }
 
 const styles = StyleSheet.create({
+  payVisibleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: COLORS.surface,
+    borderRadius: 12,
+    padding: 14,
+  },
   sectionHint: { fontSize: 13, color: COLORS.textMuted, lineHeight: 19, marginBottom: 12 },
   personPay: { fontSize: 12, color: COLORS.textSecondary, marginTop: 2 },
   outsideButton: {

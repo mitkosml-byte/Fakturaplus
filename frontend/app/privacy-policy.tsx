@@ -26,7 +26,7 @@ export default function PrivacyPolicyScreen() {
   // below instead of the in-app-only phrasing currently used there.
   const content = language === 'bg' ? {
     title: 'Политика за поверителност',
-    lastUpdated: 'Последна актуализация: 9 декември 2026 г.',
+    lastUpdated: 'Последна актуализация: 10 декември 2026 г.',
     sections: [
       {
         title: '1. Въведение',
@@ -34,7 +34,7 @@ export default function PrivacyPolicyScreen() {
       },
       {
         title: '2. Събирани данни',
-        text: 'Събираме следната информация:\n• Имейл адрес и име (при регистрация)\n• Профилна снимка, ако качите такава\n• Данни за фактури и финансови записи, вкл. снимки на фактури и Z-отчети при сканиране и банкови извлечения, ако ги качите\n• Информация за фирмата, вкл. ЕИК и банкови данни, ако ги въведете\n• Данни за служители, въведени от титуляря/мениджъра: имена, заплати, ваучери, осигуровки, отпуски, работен график и работа на празници, както и ведомост от счетоводителя, ако я внесете като PDF (вижте т. 5)\n• Бележки за членове на екипа, въведени от титуляря/мениджъра в профила на служителя\n• Данни за клиенти, ако водите клиенти и вземания: име, телефон, имейл, бележки\n• Лични финансови записи в „Лично тефтерче“ и личните ви вложения във фирмата, ако използвате тези функции - водят се отделно от фирмените данни\n• Съдържание на екипния календар и вътрешните съобщения, ако използвате тези функции\n• Въпросите, които задавате на AI асистента „Питай за числата си“\n• Мястото на фирмата за прогнозата за времето: градът от адреса ѝ или, ако разрешите, местоположението на устройството, закръглено до около 1 км\n• Историята на AI кредитите: изразходвани, купени и дадени от нас, с причината\n• Ако участвате в пилота: кода за покана, с който сте влезли, канала, от който идва кодът, и отговора ви на въпроса от 6-ата седмица заедно с бележката, ако напишете такава\n• Токен за push известия, ако разрешите известия на устройството\n• Данни за използване на приложението, вкл. за всяко AI действие: коя функция, кога и колко текст е обработен (за отчитане на разхода) - без самото съдържание',
+        text: 'Събираме следната информация:\n• Имейл адрес и име (при регистрация)\n• Профилна снимка, ако качите такава\n• Данни за фактури и финансови записи, вкл. снимки на фактури и Z-отчети при сканиране и банкови извлечения, ако ги качите\n• Информация за фирмата, вкл. ЕИК и банкови данни, ако ги въведете\n• Данни за служители, въведени от титуляря/мениджъра: имена, заплати, ваучери, осигуровки, отпуски, работен график и работа на празници, както и ведомост от счетоводителя, ако я внесете като PDF (вижте т. 5)\n• Бележки за членове на екипа, въведени от титуляря/мениджъра в профила на служителя\n• Данни за клиенти, ако водите клиенти и вземания: име, телефон, имейл, бележки\n• Лични финансови записи в „Лично тефтерче“ и личните ви вложения във фирмата, ако използвате тези функции - водят се отделно от фирмените данни\n• Личните ви финанси в „Моите пари“, ако ги водите: доход, разходи, пликове, цели и годишни разходи - само ваши (вижте т. 9)\n• Съдържание на екипния календар и вътрешните съобщения, ако използвате тези функции\n• Въпросите, които задавате на AI асистента „Питай за числата си“\n• Мястото на фирмата за прогнозата за времето: градът от адреса ѝ или, ако разрешите, местоположението на устройството, закръглено до около 1 км\n• Историята на AI кредитите: изразходвани, купени и дадени от нас, с причината\n• Ако участвате в пилота: кода за покана, с който сте влезли, канала, от който идва кодът, и отговора ви на въпроса от 6-ата седмица заедно с бележката, ако напишете такава\n• Токен за push известия, ако разрешите известия на устройството\n• Данни за използване на приложението, вкл. за всяко AI действие: коя функция, кога и колко текст е обработен (за отчитане на разхода) - без самото съдържание',
       },
       {
         title: '3. Използване на данните',
@@ -61,21 +61,25 @@ export default function PrivacyPolicyScreen() {
         text: 'Данните на фирмата (фактури, оборот, служители и т.н.) се виждат от членовете на вашата фирма според ролята и правата им - това не е споделяне с трета страна, а вътрешен достъп в рамките на екипа, който сами управлявате.\n\nСобственикът на програмата има служебен пулт, в който вижда само как се ползва програмата: името на фирмата, името и имейла на собственика ѝ, броя на хората в нея, последната активност, броя въведени документи, изразходваните AI кредити и разхода за AI, а за пилотните фирми - канала и отговора от 6-ата седмица. В пулта не се виждат фактури, суми, заплати, клиенти или служители. Технически достъп до самата база има само поддръжката на програмата и го използва само при нужда, например при проблем, за който сте писали.\n\nНЕ продаваме и НЕ споделяме вашите лични данни с външни трети страни, освен:\n• Когато е необходимо за предоставяне на услугата (вижте т. 4, 5, 6 и 7)\n• По закон или съдебно разпореждане\n• С ваше изрично съгласие',
       },
       {
-        title: '9. Колко дълго пазим данните',
+        title: '9. „Моите пари“ – личното ви пространство',
+        text: '„Моите пари“ е само ваше пространство за личните ви финанси.\n• Данните се пазят към вашия акаунт, а не към фирмата, и са криптирани в базата.\n• Никой от фирмата не ги вижда - нито собственикът, нито мениджърът, нито счетоводителят. Не влизат в копията, експортите и дневника за одит на фирмата, не се изпращат към AI и не се показват в служебния пулт на програмата. Не се вижда дори дали ги ползвате.\n• Числата от работата - денят на заплатата, вашите смени и отпуски, а ако собственикът разреши - и заплатата и ваучерите ви по ведомостта - се показват само на вас и само в „Моите пари“. Нищо оттам не се връща към фирмата.\n• Можете да сложите ПИН, да изтеглите всичко и да го изтриете наведнъж. Ако напуснете фирмата, данните остават при вас; изтриете ли акаунта си, се изтриват и те.\n• Уроците там са с образователна цел и не са финансов или инвестиционен съвет.',
+      },
+      {
+        title: '10. Колко дълго пазим данните',
         text: '• Данните на фирмата се пазят, докато акаунтът ѝ съществува.\n• Ако след пробния период или пилота фирмата няма активен план, акаунтът минава в режим „само за четене“: всичко се вижда и може да се изтегли, но не се въвеждат нови данни и няма AI. Изтриваме данните едва след 24 месеца без вход и след предупреждение по имейл.\n• Законът задължава фирмата да пази счетоводните си документи - пазете копие (Excel, PDF или пълно копие от екрана „Копие на данните“).\n• Данните от пилота (код, канал, отговор) се пазят, докато фирмата е в програмата.',
       },
       {
-        title: '10. Вашите права',
-        text: 'Имате право да:\n• Достъпите вашите данни\n• Коригирате неточности\n• Изтриете акаунта си (Профил → Акаунт и сигурност → Изтрий акаунта) - премахва трайно личните ви данни (име, имейл, парола, снимка). Фирмените записи (фактури, служители и т.н.) остават достъпни за останалите членове на фирмата, а ако сте били неин единствен собственик - се запазват по счетоводното законодателство, без връзка към ваш личен акаунт\n• Експортирате данните си (Excel/PDF от съответните екрани)\n• Оттеглите съгласието си\n• Подадете жалба до Комисията за защита на личните данни',
+        title: '11. Вашите права',
+        text: 'Имате право да:\n• Достъпите вашите данни\n• Коригирате неточности\n• Изтриете акаунта си (Профил → Акаунт и сигурност → Изтрий акаунта) - премахва трайно личните ви данни (име, имейл, парола, снимка). Фирмените записи (фактури, служители и т.н.) остават достъпни за останалите членове на фирмата, а ако сте били неин единствен собственик - се запазват по счетоводното законодателство, без връзка към ваш личен акаунт\n• Експортирате данните си (Excel/PDF от съответните екрани), а тези в „Моите пари“ - да ги изтеглите или изтриете оттам по всяко време\n• Оттеглите съгласието си\n• Подадете жалба до Комисията за защита на личните данни',
       },
       {
-        title: '11. Контакт',
+        title: '12. Контакт',
         text: 'За въпроси относно поверителността, моля свържете се с титуляря на вашата фирма или системния администратор в приложението.',
       },
     ],
   } : {
     title: 'Privacy Policy',
-    lastUpdated: 'Last updated: December 9, 2026',
+    lastUpdated: 'Last updated: December 10, 2026',
     sections: [
       {
         title: '1. Introduction',
@@ -83,7 +87,7 @@ export default function PrivacyPolicyScreen() {
       },
       {
         title: '2. Data Collection',
-        text: 'We collect the following information:\n• Email address and name (during registration)\n• A profile photo, if you upload one\n• Invoice and financial record data, incl. photos of invoices and Z reports taken while scanning, and bank statements if you upload them\n• Company information, incl. tax ID (EIK) and bank details if you enter them\n• Employee data entered by the owner/manager: names, salaries, vouchers, insurance, leave, work schedule, and holiday work, as well as a payroll sheet from your accountant if you import it as a PDF (see section 5)\n• Notes about team members, entered by the owner/manager on an employee\'s profile\n• Customer data, if you track customers and receivables: name, phone, email, notes\n• Personal financial entries in the "Wallet" (personal ledger) and your personal investments in the company, if you use these features - kept separate from company data\n• Team calendar and internal message content, if you use those features\n• Questions you ask the "Ask about your numbers" AI assistant\n• The company\'s place for the weather forecast: the city from its address or, if you allow it, the device\'s location rounded to about 1 km\n• The history of AI credits: spent, bought, and given by us, with the reason\n• If you take part in the pilot: the invitation code you joined with, the channel the code came from, and your answer to the sixth-week question together with your note, if you write one\n• A push notification token, if you allow notifications on your device\n• App usage data, incl. for each AI action: which feature, when, and how much text was processed (to account for the cost) - without the content itself',
+        text: 'We collect the following information:\n• Email address and name (during registration)\n• A profile photo, if you upload one\n• Invoice and financial record data, incl. photos of invoices and Z reports taken while scanning, and bank statements if you upload them\n• Company information, incl. tax ID (EIK) and bank details if you enter them\n• Employee data entered by the owner/manager: names, salaries, vouchers, insurance, leave, work schedule, and holiday work, as well as a payroll sheet from your accountant if you import it as a PDF (see section 5)\n• Notes about team members, entered by the owner/manager on an employee\'s profile\n• Customer data, if you track customers and receivables: name, phone, email, notes\n• Personal financial entries in the "Wallet" (personal ledger) and your personal investments in the company, if you use these features - kept separate from company data\n• Your own finances in My money, if you keep them: income, spending, envelopes, goals and yearly costs - yours alone (see section 9)\n• Team calendar and internal message content, if you use those features\n• Questions you ask the "Ask about your numbers" AI assistant\n• The company\'s place for the weather forecast: the city from its address or, if you allow it, the device\'s location rounded to about 1 km\n• The history of AI credits: spent, bought, and given by us, with the reason\n• If you take part in the pilot: the invitation code you joined with, the channel the code came from, and your answer to the sixth-week question together with your note, if you write one\n• A push notification token, if you allow notifications on your device\n• App usage data, incl. for each AI action: which feature, when, and how much text was processed (to account for the cost) - without the content itself',
       },
       {
         title: '3. Data Usage',
@@ -110,15 +114,19 @@ export default function PrivacyPolicyScreen() {
         text: "Your company's data (invoices, revenue, employees, etc.) is visible to members of your company according to their role and permissions - this is internal access within a team you manage, not sharing with a third party.\n\nThe owner of the program has a service panel that shows only how the program is used: the company's name, its owner's name and email, how many people it has, the last activity, the number of documents entered, the AI credits spent and the cost of AI, and for pilot companies - the channel and the sixth-week answer. The panel shows no invoices, amounts, salaries, customers, or employees. Technical access to the database itself is held only by the program's support, and it is used only when needed, for example for a problem you wrote about.\n\nWe do NOT sell or share your personal data with outside third parties, except:\n• When necessary to provide the service (see sections 4, 5, 6, and 7)\n• By law or court order\n• With your explicit consent",
       },
       {
-        title: '9. How Long We Keep Data',
+        title: '9. My money - your own space',
+        text: "My money is a space for your own finances, yours alone.\n• It is kept with your account, not the company, and sealed (encrypted) in the database.\n• Nobody at the company sees it - not the owner, the manager or the accountant. It is not in the company's copies, exports or audit log, it is never sent to AI, and it does not show in the program's service panel. Not even whether you use it.\n• The numbers from work - your pay day, your shifts and leave and, if the owner allows it, your pay and vouchers from the payroll - are shown to you alone and only in My money. Nothing goes back from it to the company.\n• You can set a PIN, download all of it and delete it at once. If you leave the company, it stays with you; if you delete your account, it goes too.\n• The lessons there are for learning and are not financial or investment advice.",
+      },
+      {
+        title: '10. How Long We Keep Data',
         text: "• A company's data is kept as long as its account exists.\n• If, after the trial period or the pilot, the company has no active plan, the account becomes read-only: everything can be seen and downloaded, but no new data is entered and there is no AI. We delete the data only after 24 months without a sign-in and after a warning by email.\n• The law requires the company to keep its accounting documents - keep a copy (Excel, PDF, or a full copy from the \"Copy of the data\" screen).\n• The pilot's data (code, channel, answer) is kept as long as the company is in the program.",
       },
       {
-        title: '10. Your Rights',
-        text: "You have the right to:\n• Access your data\n• Correct inaccuracies\n• Delete your account (Profile → Account & Security → Delete account) - permanently removes your personal data (name, email, password, photo). Company records (invoices, employees, etc.) remain available to other company members, or, if you were its sole owner, are retained under accounting law with no link to a personal account\n• Export your data (Excel/PDF from the relevant screens)\n• Withdraw your consent\n• Lodge a complaint with the Commission for Personal Data Protection (Bulgaria)",
+        title: '11. Your Rights',
+        text: "You have the right to:\n• Access your data\n• Correct inaccuracies\n• Delete your account (Profile → Account & Security → Delete account) - permanently removes your personal data (name, email, password, photo). Company records (invoices, employees, etc.) remain available to other company members, or, if you were its sole owner, are retained under accounting law with no link to a personal account\n• Export your data (Excel/PDF from the relevant screens), and download or delete what is in My money from there at any time\n• Withdraw your consent\n• Lodge a complaint with the Commission for Personal Data Protection (Bulgaria)",
       },
       {
-        title: '11. Contact',
+        title: '12. Contact',
         text: "For privacy questions, please contact your company's owner or system administrator within the app.",
       },
     ],

@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 import { cookieOnlySession } from '../utils/tokenStorage';
 import { BusinessLocation, ClientErrorReport, SystemStatus, LocationComparison, Deadline, DeadlineInput, PriceList, PriceListEntry, PriceEntryInput, PurchaseItem, SoldItem, PaymentReminders, ReminderStage, RecurringInvoice, RecurringInvoiceInput, BankStatementApply, BankStatementApplyResult, BankStatementPreview, PickedFile, BreakEven, ZReportResult, AccountantPack, BillingOverview, BusinessModules, CashFlow, LoginChallenge, LoginSession, TwoFactorMethod, TwoFactorSetup, TwoFactorStatus, Invoice, DailyRevenue, VatGroupAmount, NonInvoiceExpense, OCRResult, Summary, ChartDataPoint, User, NotificationSettings, Company, Invitation, Employee, EmployeeCreate, PayrollRates, PayrollRateValues, PayrollBreakdown, PayrollEntry, FixedAsset, FixedAssetCreate, AssetCategoriesResponse, AssetsSummary, CompanyMembership, InvitationPreview, ImportEntity, ImportPreviewResult, ImportCommitResult, CalendarEvent, CalendarEventInput, CalendarView, StockLine, Supplier, SupplierCard, SupplierInput, SupplierListItem, CollabMember, ConversationSummary, Message, OwnerAction, UserActionResult, PersonalExpense, PersonalWalletEntry, PersonalWalletSummary, PersonalWalletCategory, ClosedDateException, PublicHoliday, HolidayWorkEntry, LeaveEntry, LeaveEntryInput, LeaveBalance, GettingStarted, HomeData, DayCardData, ScanBalance, ScanTransaction, ScanPackage, Customer, Receivable, BillingDocument, BusinessChatResponse, BusinessChatHistoryTurn, ProactiveSignal, WorkShift, WorkShiftCreate, ShiftOccurrence, ScheduleSummary, ShiftAdjustmentCreate, SchedulePaymentCreate, SchedulePayment, BatchPayRequest, BatchPayResultItem, TeamMemberProfile, TeamNote, TeamNoteCreate, TeamNotesResponse, ScheduleLeaveEntry, ReorderPlan,
 WeekdayRevenueStat, WeakDaySuggestion, StaffingEfficiencyStat, StaffingRebalanceSuggestion, InvoiceItemUpdate, InvoiceItemCreate,
-PayrollImportPreviewResponse, PayrollImportCommitEntry, PayrollImportCommitResult, ItemPriceHint, ProactiveSignalAction, ItemOtherSize, RelatedItems, InvoiceDraftCheck, RoiAnalysisDetail, RoiAdviceResponse, LinkableInvoice, BillingDocumentType, RecurringOverview, RecurringExpense, RecurringExpenseInput, RecurringOccurrence, CustomerInput, CustomerCard, FinancialHealth, WriteOff, StockCount, PilotAnswer, PilotStatus, PlanStatus } from '../types';
+PayrollImportPreviewResponse, PayrollImportCommitEntry, PayrollImportCommitResult, ItemPriceHint, ProactiveSignalAction, ItemOtherSize, RelatedItems, InvoiceDraftCheck, RoiAnalysisDetail, RoiAdviceResponse, LinkableInvoice, BillingDocumentType, RecurringOverview, RecurringExpense, RecurringExpenseInput, RecurringOccurrence, CustomerInput, CustomerCard, FinancialHealth, WriteOff, StockCount, PilotAnswer, PilotStatus, PlanStatus, MyMoneyView, MyMoneyPlanInput, MyMoneyEntry, MyMoneyEntryKind, MyMoneyReview } from '../types';
 import { useLanguageStore } from '../i18n';
 
 const API_URL = process.env.EXPO_PUBLIC_BACKEND_URL || '';
@@ -1372,6 +1372,60 @@ class ApiService {
   // Финансово здраве: the checks this viewer's rights reach.
   async getFinancialHealth(): Promise<FinancialHealth> {
     return this.fetch('/financial-health');
+  }
+
+  // „Моите пари“: each person's own money. The PIN, when they set one,
+  // travels with every call (src/utils/myMoneyPin).
+  private myMoneyHeaders(pin: string | null): Record<string, string> {
+    return pin ? { 'X-My-Money-Pin': pin } : {};
+  }
+
+  async getMyMoney(pin: string | null): Promise<MyMoneyView> {
+    return this.fetch('/my-money', { headers: this.myMoneyHeaders(pin) });
+  }
+
+  async saveMyMoneyPlan(plan: MyMoneyPlanInput, pin: string | null): Promise<MyMoneyView> {
+    return this.fetch('/my-money/plan', { method: 'PUT', body: JSON.stringify(plan), headers: this.myMoneyHeaders(pin) });
+  }
+
+  async addMyMoneyEntry(
+    entry: { amount: number; kind: MyMoneyEntryKind; envelope?: string | null; goal?: string | null; note?: string | null; date?: string },
+    pin: string | null,
+  ): Promise<MyMoneyEntry> {
+    return this.fetch('/my-money/entries', { method: 'POST', body: JSON.stringify(entry), headers: this.myMoneyHeaders(pin) });
+  }
+
+  async deleteMyMoneyEntry(id: string, pin: string | null): Promise<void> {
+    await this.fetch(`/my-money/entries/${encodeURIComponent(id)}`, { method: 'DELETE', headers: this.myMoneyHeaders(pin) });
+  }
+
+  async getMyMoneyReview(pin: string | null): Promise<MyMoneyReview> {
+    return this.fetch('/my-money/review', { headers: this.myMoneyHeaders(pin) });
+  }
+
+  async markMyMoneyLessonSeen(key: string, pin: string | null): Promise<void> {
+    await this.fetch(`/my-money/lessons/${encodeURIComponent(key)}/seen`, { method: 'POST', headers: this.myMoneyHeaders(pin) });
+  }
+
+  async setMyMoneyPin(newPin: string | null, pin: string | null): Promise<{ pin: boolean }> {
+    return this.fetch('/my-money/pin', { method: 'PUT', body: JSON.stringify({ pin: newPin }), headers: this.myMoneyHeaders(pin) });
+  }
+
+  async forgotMyMoneyPin(): Promise<{ pin: boolean }> {
+    return this.fetch('/my-money/pin/forgot', { method: 'POST' });
+  }
+
+  async exportMyMoney(pin: string | null): Promise<Record<string, unknown>> {
+    return this.fetch('/my-money/export', { headers: this.myMoneyHeaders(pin) });
+  }
+
+  async deleteMyMoney(pin: string | null): Promise<void> {
+    await this.fetch('/my-money', { method: 'DELETE', headers: this.myMoneyHeaders(pin) });
+  }
+
+  // The owner's choice: whether people see their own pay in „Моите пари“.
+  async setMyMoneyPayVisible(visible: boolean): Promise<{ visible: boolean }> {
+    return this.fetch('/company/my-money-pay', { method: 'PUT', body: JSON.stringify({ visible }) });
   }
 
   // Брак и наличности: write-offs and stock counts.

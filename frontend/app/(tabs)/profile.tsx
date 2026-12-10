@@ -80,7 +80,7 @@ export default function ProfileScreen() {
 
   // Account (Л7): every section listed under its own title - nothing
   // hidden behind chips; a section shows only with an item this person sees.
-  type CategoryKey = 'company' | 'accounting' | 'security' | 'settings' | 'support';
+  type CategoryKey = 'personal' | 'company' | 'accounting' | 'security' | 'settings' | 'support';
 
   const loadCompany = useCallback(async () => {
     try {
@@ -288,6 +288,21 @@ export default function ProfileScreen() {
   }
 
   const allCategories: { key: CategoryKey; label: string; icon: keyof typeof Ionicons.glyphMap; items: MenuItemDef[] }[] = [
+    // Each person's own money, first - for everyone, theirs alone.
+    {
+      key: 'personal',
+      label: t('profile.category.personal'),
+      icon: 'person-outline',
+      items: [{
+        key: 'myMoney',
+        title: t('myMoney.title'),
+        subtitle: t('myMoney.menuDesc'),
+        icon: 'wallet',
+        iconBg: withAlpha(COLORS.success, 0.15),
+        iconColor: COLORS.success,
+        onPress: () => router.push('/my-money'),
+      }],
+    },
     {
       key: 'company',
       label: t('profile.category.company'),
