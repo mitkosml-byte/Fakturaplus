@@ -7267,6 +7267,21 @@ class ImportCommitRequest(BaseModel):
 
 # ===================== DATABASE INDEXES =====================
 
+# What there is exactly one of: a sign-in token, an account, a company, an
+# account's place in a company, the person of an account in a company, and a
+# supplier with an EIK in a company.
+UNIQUE_INDEXES: List[Tuple[str, List[Tuple[str, int]], Dict[str, Any]]] = [
+    ("user_sessions", [("session_token", 1)], {}),
+    ("users", [("user_id", 1)], {}),
+    ("companies", [("id", 1)], {}),
+    ("company_memberships", [("user_id", 1), ("company_id", 1)], {}),
+    ("employees", [("linked_user_id", 1), ("company_id", 1)],
+     {"name": "one_person_per_account", "partialFilterExpression": {"linked_user_id": {"$gt": ""}}}),
+    ("suppliers", [("company_id", 1), ("eik", 1)],
+     {"name": "one_supplier_per_eik", "partialFilterExpression": {"eik": {"$gt": ""}}}),
+]
+
+
 async def create_indexes():
     """Create database indexes for performance"""
     try:
@@ -7421,6 +7436,25 @@ async def create_indexes():
             )
         except Exception as index_error:
             logger.warning(f"One history line per payment not enforced yet: {index_error}")
+
+        # Every request finds its sign-in and its person, and most find the
+        # company: without an index each of these reads the whole collection.
+        # An expired sign-in goes by itself (the TTL monitor) - the code
+        # refuses it anyway (get_current_user).
+        await db.user_sessions.create_index([("user_id", 1)])
+        await db.user_sessions.create_index("expires_at", expireAfterSeconds=0)
+        await db.company_memberships.create_index([("company_id", 1)])
+        await db.invitations.create_index([("code", 1), ("status", 1)])
+        await db.invitations.create_index([("company_id", 1), ("created_at", -1)])
+        await db.suppliers.create_index([("company_id", 1), ("name", 1)])
+        # One of each - each on its own, so that records doubled before
+        # (two servers at once during a deploy) cannot keep the rest from
+        # being made; the code that writes them takes the refusal calmly.
+        for collection, keys, options in UNIQUE_INDEXES:
+            try:
+                await db[collection].create_index(keys, unique=True, **options)
+            except Exception as index_error:
+                logger.warning(f"{collection} {keys}: one of each not enforced yet: {index_error}")
 
         logger.info("Database indexes created successfully")
     except Exception as e:

@@ -22,6 +22,8 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional
 
+from pymongo.errors import DuplicateKeyError
+
 PERSON_PREFIX = "person:"
 OUTSIDE_ROLES = ("accountant",)
 # What names a person by their key besides their record.
@@ -86,11 +88,17 @@ async def _rekey(db, company_id: str, old: str, new: str) -> None:
 
 
 async def link_account(db, company_id: str, person_id: str, user_id: str) -> bool:
-    """A person given their account: what was under their own key moves to it."""
-    result = await db.employees.update_one(
-        {"id": person_id, "company_id": company_id, "linked_user_id": None},
-        {"$set": {"linked_user_id": user_id}},
-    )
+    """A person given their account: what was under their own key moves to it.
+    False when the card is someone's already - or the account already is a
+    person here (one person per account: a second server may have made it
+    a moment before)."""
+    try:
+        result = await db.employees.update_one(
+            {"id": person_id, "company_id": company_id, "linked_user_id": None},
+            {"$set": {"linked_user_id": user_id}},
+        )
+    except DuplicateKeyError:
+        return False
     if not result.matched_count:
         return False
     await _rekey(db, company_id, f"{PERSON_PREFIX}{person_id}", user_id)
@@ -99,6 +107,27 @@ async def link_account(db, company_id: str, person_id: str, user_id: str) -> boo
 
 class JoinError(Exception):
     """Why a card and an account cannot be made one person."""
+
+
+async def take_card(db, company_id: str, card_id: str, user_id: str) -> None:
+    """The card an invitation was for gets the account - and if the account
+    already became a person here by itself (a moment before, on another
+    request), that one gives way to the card, as when the two are joined by
+    hand. Never two people for one account."""
+    if await link_account(db, company_id, card_id, user_id):
+        return
+    try:
+        await join_account(db, company_id, card_id, user_id)
+    except JoinError:
+        pass
+
+
+async def _add_person(db, company_id: str, account: Dict[str, Any]) -> None:
+    """A new person for the account - unless another server just made it."""
+    try:
+        await db.employees.insert_one(_new_person(company_id, account))
+    except DuplicateKeyError:
+        pass
 
 
 async def join_account(db, company_id: str, card_id: str, user_id: str) -> bool:
@@ -185,7 +214,7 @@ async def sync_company(db, company_id: Optional[str]) -> None:
             if len(namesakes) == 1 and await link_account(db, company_id, namesakes[0]["id"], account["user_id"]):
                 namesakes[0]["linked_user_id"] = account["user_id"]
             else:
-                await db.employees.insert_one(_new_person(company_id, account))
+                await _add_person(db, company_id, account)
             taken.add(account["user_id"])
 
 

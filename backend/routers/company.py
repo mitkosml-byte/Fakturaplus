@@ -432,7 +432,7 @@ async def accept_invitation_code(current_user: User, raw_code: str) -> dict:
     # The person of the team it was for gets this account - with their
     # shifts and notes; without one, the team list finds or makes theirs.
     if invitation.get("employee_id"):
-        await people.link_account(server.db, invitation["company_id"], invitation["employee_id"], current_user.user_id)
+        await people.take_card(server.db, invitation["company_id"], invitation["employee_id"], current_user.user_id)
     await people.sync_company(server.db, invitation["company_id"])
     
     # Get company info

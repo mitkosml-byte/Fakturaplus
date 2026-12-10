@@ -264,7 +264,7 @@ async def _take_up_invitation(user_id: str, invitation: Dict[str, Any], role: st
     await ensure_membership(user_id, company_id, role, permissions)
     await server.db.invitations.update_one({"id": invitation["id"]}, {"$set": {"status": "accepted"}})
     if invitation.get("employee_id"):
-        await people.link_account(server.db, company_id, invitation["employee_id"], user_id)
+        await people.take_card(server.db, company_id, invitation["employee_id"], user_id)
     await people.sync_company(server.db, company_id)
 
 

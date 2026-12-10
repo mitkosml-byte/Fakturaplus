@@ -13,6 +13,8 @@ EIK), so it is not edited here."""
 import asyncio
 from collections import Counter
 
+from pymongo.errors import BulkWriteError, DuplicateKeyError
+
 from fastapi import APIRouter
 from server import *
 from server import _compare_key
@@ -100,7 +102,10 @@ async def sync_suppliers(company_id: str, scope: dict) -> List[dict]:
                     same["eik"] = entry["eik"]
                     taken.add(entry["eik"])
                     if same not in made:
-                        await server.db.suppliers.update_one({"id": same["id"]}, {"$set": {"eik": entry["eik"]}})
+                        try:
+                            await server.db.suppliers.update_one({"id": same["id"]}, {"$set": {"eik": entry["eik"]}})
+                        except DuplicateKeyError:
+                            same["eik"] = None  # another card took the EIK meanwhile
                 continue
             if entry["eik"]:
                 taken.add(entry["eik"])
@@ -109,9 +114,22 @@ async def sync_suppliers(company_id: str, scope: dict) -> List[dict]:
                 **{field: None for field in DETAIL_FIELDS if field != "eik"}, "created_at": datetime.now(timezone.utc),
             }
             made.append(record)
-        if made:
-            await server.db.suppliers.insert_many([dict(record) for record in made])
+        if made and not await insert_new(made):
+            # Another server made some of them meanwhile: theirs stand.
+            return await server.db.suppliers.find({"company_id": company_id}, {"_id": 0}).to_list(ALL_ROWS)
         return records + made
+
+
+async def insert_new(made: List[dict]) -> bool:
+    """The new supplier cards - all but one another server has just made
+    with the same EIK (one card per EIK). False when some were refused."""
+    try:
+        await server.db.suppliers.insert_many([dict(record) for record in made], ordered=False)
+    except BulkWriteError as error:
+        if any(problem.get("code") != 11000 for problem in error.details.get("writeErrors", [])):
+            raise
+        return False
+    return True
 
 
 def _view(record: dict) -> dict:
@@ -282,7 +300,10 @@ async def update_supplier(supplier_id: str, payload: SupplierUpdate, current_use
             if other["id"] != supplier_id and eik_key(other.get("eik")) == eik_key(update["eik"]):
                 raise HTTPException(status_code=409, detail=f"Вече има доставчик с ЕИК {update['eik']}: {other.get('name')}")
     if update:
-        await server.db.suppliers.update_one({"id": supplier_id, "company_id": company_id}, {"$set": update})
+        try:
+            await server.db.suppliers.update_one({"id": supplier_id, "company_id": company_id}, {"$set": update})
+        except DuplicateKeyError:
+            raise HTTPException(status_code=409, detail=f"Вече има доставчик с ЕИК {update.get('eik')}")
         await audit_service.log_action(
             user_id=current_user.user_id, user_name=current_user.name, action="update", entity_type="supplier",
             entity_id=supplier_id, company_id=company_id, details={"name": record.get("name"), "changed_fields": sorted(update)},
