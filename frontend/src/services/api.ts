@@ -217,7 +217,9 @@ class ApiService {
     return this.fetch('/auth/verify-email', { method: 'POST', body: JSON.stringify({ code }) });
   }
 
-  async resendEmailCode(): Promise<{ sent: boolean; already_verified: boolean }> {
+  // With no code able to reach the email, a waiting invitation is taken up
+  // at once (joined_company, or invite_error when it no longer works).
+  async resendEmailCode(): Promise<{ sent: boolean; already_verified: boolean; joined_company?: { id: string; name: string } | null; invite_error?: string | null }> {
     return this.fetch('/auth/verify-email/resend', { method: 'POST' });
   }
 

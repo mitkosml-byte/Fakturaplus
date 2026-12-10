@@ -1115,10 +1115,6 @@ export const translations: Translations = {
     bg: 'Имейлът е потвърден, но поканата не сработи: {reason}. Поискайте нов код за покана.',
     en: 'Email confirmed, but the invitation did not work: {reason}. Ask for a new invitation code.',
   },
-  'login.confirmEmailFirst': {
-    bg: 'Изпратихме код на {email}. Въведете го на началния екран - след това влизате във фирмата, която ви покани.',
-    en: 'We sent a code to {email}. Enter it on the home screen - then you join the business that invited you.',
-  },
   'profit.withoutVat': { bg: 'без ДДС', en: 'without VAT' },
   'profit.howNoteVat': {
     bg: 'Печалбата е без ДДС (то е за държавата), със заплатите и наема по дни.',
@@ -5638,6 +5634,10 @@ export const translations: Translations = {
   'team.removeConfirmPerson': { bg: '{name} излиза от екипа. Смените, отпуските и заплатите остават в историята.', en: '{name} leaves the team. The shifts, leave and pay stay in the history.' },
   'team.removed': { bg: '{name} вече не е в екипа', en: '{name} is no longer on the team' },
   'team.sendAgain': { bg: 'Изпрати поканата отново', en: 'Send the invitation again' },
+  'confirmEmail.title': { bg: 'Още една стъпка', en: 'One more step' },
+  'confirmEmail.text': { bg: 'Поканата е приета. Въведете кода от имейла си и влизате направо във фирмата.', en: 'The invitation is accepted. Type the code from your email and you go straight into the company.' },
+  'confirmEmail.signOut': { bg: 'Изход', en: 'Sign out' },
+  'verifyEmail.joinedWithoutCode': { bg: 'Не успяхме да изпратим код, затова влизате направо. Вече сте във {company}.', en: 'We could not send a code, so you go straight in. You are now in {company}.' },
   'invite.from': { bg: 'Покана от {company}', en: 'Invitation from {company}' },
   'invite.role': { bg: 'Роля: {role}', en: 'Role: {role}' },
   'invite.newAccountHint': { bg: 'Изберете парола и влизате направо във фирмата.', en: 'Choose a password and you go straight into the company.' },

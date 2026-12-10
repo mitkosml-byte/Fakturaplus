@@ -234,6 +234,18 @@ async def logout(request: Request, response: Response):
     clear_session_cookies(response)
     return {"message": "Успешно излязохте"}
 
+async def _take_up_invitation(user_id: str, invitation: Dict[str, Any], role: str, permissions: List[str]) -> None:
+    """The account joins the team its invitation was for: a membership, the
+    invitation taken, and the person of the team it was for gets this
+    account, not a second place."""
+    company_id = invitation["company_id"]
+    await ensure_membership(user_id, company_id, role, permissions)
+    await server.db.invitations.update_one({"id": invitation["id"]}, {"$set": {"status": "accepted"}})
+    if invitation.get("employee_id"):
+        await people.link_account(server.db, company_id, invitation["employee_id"], user_id)
+    await people.sync_company(server.db, company_id)
+
+
 @router.post("/auth/register")
 @limiter.limit("5/minute")
 async def register_user(request: Request, user_data: UserRegister, response: Response):
@@ -288,22 +300,24 @@ async def register_user(request: Request, user_data: UserRegister, response: Res
         raise HTTPException(status_code=403, detail=pilot.INVITE_ONLY)
 
     # A new account confirms its email with a code (whenever the program
-    # sends email at all). Until then a good invitation only waits: the
-    # account starts in a company of its own and joins the inviter's once
-    # the code is in - an invitation goes to a person by their email, and
-    # anyone can type any email here. That company, never used, goes then
-    # (routers/company: untouched_own_company).
+    # sends email at all) - an invitation goes to a person by their email,
+    # and anyone could type that email here. Until the code is in, a good
+    # invitation waits and the account is in no company at all: nothing of
+    # its own to land in by mistake, no owner's first-start questions - the
+    # app shows only where to type the code, and the account joins the team
+    # the moment it is in (verify_email). The program unable to send the
+    # code holds no one back: the account joins at once, as with no email.
     needs_check = server.EMAIL_FEATURES_ENABLED
-    pending_invitation_code = invitation["code"] if invitation and needs_check else None
-    if pending_invitation_code:
-        invitation = None
+    waits = invitation is not None and needs_check
 
     pilot_place: Optional[Dict[str, Any]] = None
     pilot_joined: Optional[Dict[str, Any]] = None
+    company_id: Optional[str]
     if invitation:
-        company_id = invitation["company_id"]
-        role = invitation["role"]
-        permissions = invitation.get("permissions") or resolve_permissions(role, None)
+        company_id = None if waits else invitation["company_id"]
+        role = "staff" if waits else invitation["role"]
+        permissions = resolve_permissions("staff", None) if waits else (
+            invitation.get("permissions") or resolve_permissions(invitation["role"], None))
     else:
         # A place in the pilot first, so a refusal leaves nothing behind.
         if pilot_code:
@@ -330,33 +344,37 @@ async def register_user(request: Request, user_data: UserRegister, response: Res
             pilot_joined = pilot.pilot_record(pilot_place)
             await pilot.start(server.db, server.scan_credit_service, company_id, pilot_joined)
 
-    new_user = {
+    new_user: Dict[str, Any] = {
         "user_id": user_id,
         "email": user_data.email.lower(),
         "name": user_data.name.strip(),
         "picture": None,
         "role": role,
         "permissions": permissions,
-        "company_id": company_id,
         "password_hash": password_hash,
         "auth_provider": "email",
         "email_verified": not needs_check,
         "created_at": datetime.now(timezone.utc)
     }
-    if pending_invitation_code:
-        new_user["pending_invitation_code"] = pending_invitation_code
+    if company_id:
+        new_user["company_id"] = company_id
+    if waits and invitation:
+        new_user["pending_invitation_code"] = invitation["code"]
     await server.db.users.insert_one(new_user)
 
-    if invitation:
-        await ensure_membership(user_id, company_id, role, permissions)
-        await server.db.invitations.update_one({"id": invitation["id"]}, {"$set": {"status": "accepted"}})
-        # As when a code is typed in later: the person of the team the
-        # invitation was for gets this account, not a second place.
-        if invitation.get("employee_id"):
-            await people.link_account(server.db, company_id, invitation["employee_id"], user_id)
-        await people.sync_company(server.db, company_id)
-
     email_code_sent = await _send_email_code(new_user) if needs_check else False
+    if waits and invitation and not email_code_sent:
+        # No code can reach the email now: the invitation is taken up at
+        # once, as when the program sends no email at all.
+        waits = False
+        role = invitation["role"]
+        permissions = invitation.get("permissions") or resolve_permissions(role, None)
+        await server.db.users.update_one({"user_id": user_id}, {
+            "$set": {"company_id": invitation["company_id"], "role": role, "permissions": permissions, "email_verified": True},
+            "$unset": {"pending_invitation_code": ""},
+        })
+    if invitation and not waits:
+        await _take_up_invitation(user_id, invitation, role, permissions)
 
     # Create session
     session_token = uuid.uuid4().hex
@@ -451,7 +469,21 @@ async def resend_email_code(request: Request, current_user: User = Depends(get_c
     day_start = _utc(last.get("day_start"))
     if day_start and now - day_start < timedelta(hours=24) and int(last.get("day_sends") or 0) >= EMAIL_CODES_PER_DAY:
         raise HTTPException(status_code=429, detail="Днес бяха изпратени много кодове - опитайте отново утре")
-    return {"sent": await _send_email_code(user), "already_verified": False}
+    sent = await _send_email_code(user)
+    pending = user.get("pending_invitation_code")
+    if not sent and pending:
+        # No code can reach the email: the team's invitation is taken up now
+        # rather than leaving the person outside, waiting for nothing.
+        await server.db.users.update_one(
+            {"user_id": user["user_id"]}, {"$set": {"email_verified": True}, "$unset": {"pending_invitation_code": ""}},
+        )
+        fresh = await server.db.users.find_one({"user_id": user["user_id"]}, {"_id": 0})
+        try:
+            joined = await accept_invitation_code(User(**sanitize_user(fresh or {})), pending)
+        except HTTPException as error:
+            return {"sent": False, "already_verified": True, "invite_error": str(error.detail)}
+        return {"sent": False, "already_verified": True, "joined_company": joined.get("company")}
+    return {"sent": sent, "already_verified": False}
 
 @router.post("/auth/login")
 @limiter.limit("10/minute")

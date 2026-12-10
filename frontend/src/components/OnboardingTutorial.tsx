@@ -38,7 +38,10 @@ export function OnboardingTutorial() {
   const canEditModules = useModulesStore((state) => state.canEdit);
   const modulesCompany = useModulesStore((state) => state.companyId);
   const saveModules = useModulesStore((state) => state.save);
-  const modulesReady = !!user?.company_id && modulesCompany === user.company_id;
+  // One waiting to join a team with an invitation (the email's code not in
+  // yet) is no business's owner: nothing to ask them, and nothing marked
+  // seen either - they are asked nothing once in the team.
+  const modulesReady = !!user?.company_id && modulesCompany === user.company_id && !user.invite_pending;
 
   const [chosen, setChosen] = React.useState<Record<ChoiceKey, boolean>>({ till: true, billing: false, team: false, vat: false });
   const [saving, setSaving] = React.useState(false);

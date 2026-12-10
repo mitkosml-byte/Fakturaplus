@@ -14,9 +14,9 @@ type Props = {
 };
 
 // The email of a new account is confirmed with the 6-digit code sent to it
-// (P1-7). Until then the account works in its own business, but joins no
-// one's team - an invitation used at registration waits for the code. Gone
-// once the email is confirmed.
+// (P1-7). An owner's account works in its business meanwhile; an account
+// made with a team's invitation is in no company until the code is in, and
+// sees only this (app/confirm-email). Gone once the email is confirmed.
 export function EmailVerifyCard({ onJoined }: Props) {
   const { user, setUser, refreshUser } = useAuth();
   const { t } = useTranslation();
@@ -59,7 +59,13 @@ export function EmailVerifyCard({ onJoined }: Props) {
     try {
       const result = await api.resendEmailCode();
       if (result.already_verified) {
+        if (result.joined_company) {
+          Toast.success(t('verifyEmail.joinedWithoutCode').replace('{company}', result.joined_company.name));
+        } else if (result.invite_error) {
+          Alert.alert(t('verifyEmail.title'), t('verifyEmail.inviteFailed').replace('{reason}', result.invite_error));
+        }
         await refreshUser();
+        onJoined?.();
         return;
       }
       setNote(result.sent ? t('verifyEmail.sentAgain') : t('verifyEmail.notSent'));

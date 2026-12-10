@@ -127,15 +127,14 @@ export default function LoginScreen() {
         // the person corrects it or signs up without it.
         const result = await api.register(email.trim(), password, name.trim(), inviteCode.trim() || undefined);
         await keepSession(result);
-        if (result.user.invite_pending) {
-          // A good invitation waits for the email's code (P1-7).
-          Alert.alert(t('verifyEmail.title'), t('login.confirmEmailFirst').replace('{email}', result.user.email));
-        } else if (result.pilot_until) {
+        // A good invitation waiting for the email's code (P1-7): the root
+        // layout opens the screen for it (app/confirm-email), which says all.
+        if (result.pilot_until) {
           Alert.alert(
             t('login.pilotWelcomeTitle'),
             t('login.pilotWelcomeBody').replace('{date}', format(new Date(result.pilot_until), 'd MMMM yyyy', { locale: dateLocale })),
           );
-        } else if (invite) {
+        } else if (invite && !result.user.invite_pending) {
           Toast.success(t('invite.joined').replace('{company}', invite.company_name));
         }
         markFreshSignIn();

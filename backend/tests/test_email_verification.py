@@ -2,9 +2,11 @@
 account could be opened with someone else's email, and team invitations go
 to a person by their email.
 
-- A new account gets a 6-digit code by email; until it is typed in, the
-  account works in its own business, but joins no one's team.
-- An invitation used at registration waits for the code, then is taken up.
+- A new account gets a 6-digit code by email; until it is typed in, an
+  owner's account works in its own business, but joins no one's team.
+- An invitation used at registration waits for the code with the account in
+  no company at all - none of its own to land in by mistake - then is taken
+  up. When no code can be sent, it is taken up at once.
 - Without outgoing email there is no code to send: nobody is held back;
   accounts from before the check count as confirmed.
 
@@ -137,12 +139,15 @@ def test_an_invitation_waits_for_the_code(client, mail):
     assert made.status_code == 200, made.text
     code = made.json()["invitation"]["code"]
 
-    # Someone registers with that email and the code: the account starts in
-    # its own business, the invitation waits for the email's code.
+    # Someone registers with that email and the code: the invitation waits
+    # for the email's code, the account in no company meanwhile - no
+    # company of its own made for it, no owner's questions.
+    companies_before = asyncio.run(server.db.companies.count_documents({}))
     _, body, headers = _register(client, name="Служител Проба", invitation_code=code, email=invited_email)
     assert "invite_error" not in body
-    assert body["user"]["invite_pending"] is True and body["user"]["company_id"] != owner_company
-    waiting_in = body["user"]["company_id"]
+    assert body["user"]["invite_pending"] is True and not body["user"].get("company_id")
+    assert body["user"]["role"] == "staff" and body["email_code_sent"] is True
+    assert asyncio.run(server.db.companies.count_documents({})) == companies_before
     # Typing the invitation in again does not get around the code.
     early = _post(client, "/api/invitations/accept", headers, {"code": code})
     assert early.status_code == 403
@@ -155,9 +160,50 @@ def test_an_invitation_waits_for_the_code(client, mail):
     assert reply["user"]["invite_pending"] is False
     status = asyncio.run(server.db.invitations.find_one({"code": code}))["status"]
     assert status == "accepted"
-    # The company it waited in was never used: it goes, no second company.
-    assert asyncio.run(server.db.companies.find_one({"id": waiting_in})) is None
+    # One company in their list: the team's.
     assert [m["company_id"] for m in client.get("/api/companies/memberships", headers=headers).json()] == [owner_company]
+
+
+def _invitation(client, mail, role="staff"):
+    _, _, owner = _register(client, name="Собственик Проба")
+    assert _post(client, "/api/auth/verify-email", owner, {"code": _code(mail[-1])}).status_code == 200
+    owner_company = client.get("/api/auth/me", headers=owner).json()["company_id"]
+    invited_email = f"ev_{uuid.uuid4().hex[:10]}@test.com"
+    made = _post(client, "/api/invitations", owner, {"email": invited_email, "role": role})
+    return owner_company, invited_email, made.json()["invitation"]["code"]
+
+
+def test_no_code_can_be_sent_so_the_invitation_is_taken_up_at_once(client, mail, monkeypatch):
+    owner_company, invited_email, code = _invitation(client, mail)
+
+    async def no_email(to_email, subject, html_body, attachments=None):
+        return False
+    monkeypatch.setattr(server, "send_email", no_email)
+
+    _, body, headers = _register(client, name="Служител Проба", invitation_code=code, email=invited_email)
+    assert body["email_code_sent"] is False
+    assert body["user"]["invite_pending"] is False and body["user"]["email_verified"] is True
+    assert body["user"]["company_id"] == owner_company and body["user"]["role"] == "staff"
+    assert asyncio.run(server.db.invitations.find_one({"code": code}))["status"] == "accepted"
+
+
+def test_one_waiting_for_a_code_that_never_comes_gets_in_on_asking_again(client, mail, monkeypatch):
+    owner_company, invited_email, code = _invitation(client, mail)
+    _, body, headers = _register(client, name="Служител Проба", invitation_code=code, email=invited_email)
+    assert body["user"]["invite_pending"] is True
+
+    # The email stops going out; a minute later the person asks again.
+    async def no_email(to_email, subject, html_body, attachments=None):
+        return False
+    monkeypatch.setattr(server, "send_email", no_email)
+    asyncio.run(server.db.email_verifications.update_one(
+        {"user_id": body["user"]["user_id"]}, {"$set": {"sent_at": datetime.now(timezone.utc) - timedelta(minutes=5)}},
+    ))
+    again = _post(client, "/api/auth/verify-email/resend", headers, {})
+    assert again.status_code == 200, again.text
+    assert again.json()["already_verified"] is True and again.json()["joined_company"]["id"] == owner_company
+    me = client.get("/api/auth/me", headers=headers).json()
+    assert me["company_id"] == owner_company and me["invite_pending"] is False
 
 
 def test_without_email_nobody_is_held_back(client, monkeypatch):

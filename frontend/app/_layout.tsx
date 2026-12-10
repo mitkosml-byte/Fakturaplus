@@ -71,7 +71,14 @@ function useProtectedRoute() {
     if (isLoading) return;
     const onLoginScreen = segments[0] === 'login';
     const onPublicScreen = PUBLIC_SCREENS.includes(segments[0] as string);
-    if (isAuthenticated && user?.two_factor_overdue) {
+    if (isAuthenticated && user?.invite_pending) {
+      // Signed up with a team's invitation, the email's code not in yet:
+      // in no company, so only the screen to type the code.
+      takeFreshSignIn();
+      if (segments[0] !== 'confirm-email') router.replace('/confirm-email');
+    } else if (isAuthenticated && segments[0] === 'confirm-email') {
+      router.replace('/(tabs)');
+    } else if (isAuthenticated && user?.two_factor_overdue) {
       // Past the day for the second step (owner, accountant): only the
       // screen that turns it on (the server refuses everything else).
       if (segments[0] !== 'account-security') router.replace('/account-security');
@@ -92,7 +99,7 @@ function useProtectedRoute() {
       const code = typeof linkCode === 'string' ? linkCode : '';
       router.replace(code ? { pathname: '/login', params: { code } } : '/login');
     }
-  }, [isAuthenticated, isLoading, segments, user?.two_factor_overdue, linkCode]);
+  }, [isAuthenticated, isLoading, segments, user?.two_factor_overdue, user?.invite_pending, linkCode]);
 }
 
 function AppShell() {
