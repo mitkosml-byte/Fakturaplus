@@ -1175,13 +1175,14 @@ export interface ReorderPlanItem extends ReorderItem {
   // Negative: this many days past its usual gap.
   days_until_due: number;
   status?: ReorderStatus;
-  // Marked "Поръчано": when and by whom (first name).
-  ordered?: { at: string; by: string | null };
+  // Marked "Поръчано": when, by whom (first name) and the delivery it was
+  // ordered for (a supplier with fixed days, else null).
+  ordered?: { at: string; by: string | null; delivery?: string | null };
   // The delivery its order goes with (a supplier with fixed delivery
   // days, else null) and the day to order by - "YYYY-MM-DD".
   delivery?: string | null;
   order_by?: string;
-  // In the supplier's next order: what "Копирай" and "Поръчано" take.
+  // In the supplier's next order: what "Изпрати" and "Поръчано" take.
   in_next_order?: boolean;
   // The quantity is what is usually taken on that weekday.
   usual_for_weekday?: boolean;
@@ -1211,6 +1212,10 @@ export interface ReorderPlanSupplier {
   missing?: { date: string; items: string[] } | null;
   // Yesterday's expected delivery has no invoice ("YYYY-MM-DD").
   no_invoice?: string | null;
+  // Its card (routers/suppliers) and how to reach it - null when unknown.
+  supplier_id?: string | null;
+  phone?: string | null;
+  email?: string | null;
 }
 
 export interface ReorderPlan {
@@ -2529,6 +2534,13 @@ export interface SupplierCard {
   items: { item_name: string; unit: string | null; unit_price: number; date: string | null; change_percent: number | null }[];
   delivery_weekdays: number[]; // 0 Monday ... 6 Sunday
   recurring: { id: string; description: string; amount: number; day_of_month: number; interval_months: number }[];
+  // What was ordered from it and still waits for its delivery, and a
+  // delivery that came without something ordered - for whoever sees the
+  // ordering plan (null for anyone else).
+  orders?: {
+    waiting: { item_name: string; ordered_at: string; ordered_by: string | null; delivery: string | null }[];
+    missing: { date: string; items: string[] } | null;
+  } | null;
 }
 
 export interface CalendarEventInput {

@@ -9,7 +9,11 @@ without - holding what the owner adds (EIK, VAT number, address, phone,
 email, IBAN, notes); and its card gathers the rest from where it is kept.
 
 The name stays the one on its invoices (they are matched by it, or by the
-EIK), so it is not edited here."""
+EIK), so it is not edited here.
+
+The ordering plan (routers/price_tracking) names each supplier's card,
+phone and email, so an order is a tap from the supplier; and the card says
+what was ordered from it and still waits for its delivery."""
 import asyncio
 from collections import Counter
 
@@ -132,6 +136,41 @@ async def insert_new(made: List[dict]) -> bool:
     return True
 
 
+async def records_for(company_id: str, scope: dict, names: List[str]) -> Dict[str, dict]:
+    """The supplier record of each name, as invoices and prices carry it -
+    the records made from the invoices first when one is missing. A name
+    with no invoice behind it has none."""
+    wanted = sorted({name for name in names if name})
+    owner = _owner_finder(await server.db.suppliers.find({"company_id": company_id}, {"_id": 0}).to_list(ALL_ROWS))
+    if any(owner(name, None) is None for name in wanted):
+        owner = _owner_finder(await sync_suppliers(company_id, scope))
+    found = {name: owner(name, None) for name in wanted}
+    return {name: record for name, record in found.items() if record}
+
+
+async def _orders(company_id: str, owner, supplier_id: str) -> dict:
+    """What was ordered from this supplier and still waits for its
+    delivery, and a delivery of it that came without something ordered -
+    as the ordering plan has them (its groups go by the name on the prices)."""
+    from routers.price_tracking import reorder_plan
+    plan = await reorder_plan(company_id, with_quantities=False)
+    waiting: List[dict] = []
+    missing: Optional[dict] = None
+    for group in plan["suppliers"]:
+        if (owner(group["supplier"], None) or {}).get("id") != supplier_id:
+            continue
+        for item in group["items"]:
+            if item.get("status") == "ordered" and item.get("ordered"):
+                waiting.append({
+                    "item_name": item["item_name"], "ordered_at": item["ordered"]["at"],
+                    "ordered_by": item["ordered"].get("by"), "delivery": item["ordered"].get("delivery"),
+                })
+        if group.get("missing") and (missing is None or group["missing"]["date"] > missing["date"]):
+            missing = group["missing"]
+    waiting.sort(key=lambda entry: (entry["ordered_at"], entry["item_name"]), reverse=True)
+    return {"waiting": waiting, "missing": missing}
+
+
 def _view(record: dict) -> dict:
     return {key: record.get(key) for key in ("id", "name", *DETAIL_FIELDS)}
 
@@ -194,7 +233,8 @@ async def _record(company_id: str, scope: dict, supplier_id: str) -> dict:
 async def get_supplier_card(supplier_id: str, current_user: User = Depends(get_current_user)):
     """One supplier at a glance: bought and left to pay, the invoices open
     and the last ones, the prices of what is bought from it, the days it
-    delivers on and the recurring expenses that come from it."""
+    delivers on, the recurring expenses that come from it - and, for whoever
+    sees the ordering plan, what was ordered from it and still waits."""
     _require_see(current_user)
     company_id, scope = await get_company_scope(current_user)
     if not company_id:
@@ -283,6 +323,7 @@ async def get_supplier_card(supplier_id: str, current_user: User = Depends(get_c
         "items": items[:15],
         "delivery_weekdays": list(schedule.weekdays) if schedule else [],
         "recurring": recurring,
+        "orders": await _orders(company_id, owner, supplier_id) if "view_statistics" in set(current_user.permissions or []) else None,
     }
 
 

@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Linking, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import * as Clipboard from 'expo-clipboard';
+import { useRouter } from 'expo-router';
 import { differenceInCalendarDays } from 'date-fns/differenceInCalendarDays';
+import { format } from 'date-fns/format';
 import { parseISO } from 'date-fns/parseISO';
 import { useTranslation } from '../../i18n';
 import { api } from '../../services/api';
 import { Alert } from '../../utils/alert';
 import { Toast } from '../../utils/toast';
+import { shareOrCopy } from '../../utils/share';
 import { COLORS } from '../../theme/colors';
 import { formatMoney } from '../../utils/money';
 import { Expandable } from '../Expandable';
@@ -40,6 +42,11 @@ const weekdayOf = (day: Date) => (day.getDay() + 6) % 7;
 // Item names come as written on the invoices, often all lower case.
 const named = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
 
+// A share sheet to send through (a phone; a browser that has one) - else
+// the order is copied, to paste.
+const canShare = () => Platform.OS !== 'web'
+  || (typeof navigator !== 'undefined' && typeof (navigator as any).share === 'function');
+
 type Props = {
   plan: ReorderPlan | null;
   // After "Поръчано" (or its undo): the plan again.
@@ -56,9 +63,11 @@ type Props = {
 // - and, opened, a public holiday on that delivery, what an order came
 // without and a delivery with no invoice. Apart, the items long not
 // bought: asked about, never ordered, hidden once no longer used (back
-// when bought again).
+// when bought again). Each supplier is a tap from its card, its phone and
+// the order sent to it (by email when the card has one, else a message).
 export function ReorderPlanCard({ plan, onChanged }: Props) {
-  const { t } = useTranslation();
+  const { t, dateLocale } = useTranslation();
+  const router = useRouter();
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
 
@@ -154,28 +163,73 @@ export function ReorderPlanCard({ plan, onChanged }: Props) {
   const orderedLine = (item: ReorderPlanItem) => {
     if (!item.ordered) return null;
     const text = item.ordered.by ? t('reorder.orderedWhenBy') : t('reorder.orderedWhen');
-    return text.replace('{when}', when(item.ordered.at)).replace('{name}', item.ordered.by || '');
+    const forDay = item.ordered.delivery ? ` · ${t('reorder.forDay').replace('{day}', dayLabel(item.ordered.delivery))}` : '';
+    return text.replace('{when}', when(item.ordered.at)).replace('{name}', item.ordered.by || '') + forDay;
   };
 
   const quantity = (item: ReorderPlanItem) =>
     item.recommended_quantity > 0 ? `~${item.recommended_quantity} ${item.unit}` : null;
 
-  const copyOrder = async (group: ReorderPlanSupplier) => {
-    // What is due; else what was marked ordered (to send again); else all.
+  // The order as the supplier reads it: what is due; else what was marked
+  // ordered (to send again); else all - and the delivery it is for.
+  const orderMessage = (group: ReorderPlanSupplier) => {
     const ordered = group.items.filter((item) => item.status === 'ordered');
     const chosen = due(group).length > 0 ? due(group) : ordered.length > 0 ? ordered : group.items;
     const lines = chosen.map((item) =>
       item.recommended_quantity > 0
         ? `• ${named(item.item_name)} – ${item.recommended_quantity} ${item.unit}`
         : `• ${named(item.item_name)}`);
-    const text = [t('reorder.orderFor').replace('{supplier}', group.supplier), ...lines].join('\n');
+    const day = due(group).length > 0 && group.schedule?.length && group.next_delivery
+      ? format(dayOf(group.next_delivery), 'EEEE, dd.MM', { locale: dateLocale })
+      : null;
+    return {
+      subject: day ? t('reorder.mailSubjectFor').replace('{day}', day) : t('reorder.mailSubject'),
+      body: [
+        t('reorder.messageHello'),
+        day ? t('reorder.messageFor').replace('{day}', day) : t('reorder.messageAsk'),
+        ...lines,
+        t('reorder.messageThanks'),
+      ].join('\n'),
+    };
+  };
+
+  // Through the phone's share sheet (Viber, a message...), else copied.
+  const shareOrder = async (text: string) => {
     try {
-      await Clipboard.setStringAsync(text);
-      Toast.success(t('reorder.copied'));
+      if (await shareOrCopy(text) === 'copied') Toast.success(t('reorder.copied'));
     } catch {
-      // No clipboard here: the order is shown to copy by hand.
+      // No clipboard either: the order is shown to copy by hand.
       Alert.alert(t('reorder.copy'), text);
     }
+  };
+
+  // By email when the card has the supplier's address - or as a message.
+  const sendOrder = (group: ReorderPlanSupplier) => {
+    const { subject, body } = orderMessage(group);
+    const email = group.email;
+    if (!email) {
+      shareOrder(body);
+      return;
+    }
+    Alert.alert(t('reorder.sendOrder'), email, [
+      {
+        text: t('reorder.byEmail'),
+        onPress: () => {
+          Linking.openURL(`mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`)
+            .catch(() => shareOrder(body));
+        },
+      },
+      { text: canShare() ? t('reorder.otherApp') : t('reorder.copy'), onPress: () => { shareOrder(body); } },
+      { text: t('common.cancel'), style: 'cancel' },
+    ]);
+  };
+
+  const call = (phone: string) => {
+    Linking.openURL(`tel:${phone.replace(/[^\d+]/g, '')}`).catch(() => Alert.alert(t('reorder.call'), phone));
+  };
+
+  const openCard = (supplierId: string) => {
+    router.push({ pathname: '/suppliers', params: { id: supplierId } });
   };
 
   const markOrdered = async (group: ReorderPlanSupplier) => {
@@ -294,9 +348,14 @@ export function ReorderPlanCard({ plan, onChanged }: Props) {
                   );
                 })}
                 <View style={styles.actions}>
-                  <TouchableOpacity style={styles.copy} onPress={() => copyOrder(group)} accessibilityRole="button">
-                    <Ionicons name="copy-outline" size={16} color={COLORS.primary} />
-                    <Text style={styles.copyText} numberOfLines={1}>{t('reorder.copy')}</Text>
+                  <TouchableOpacity
+                    style={styles.copy}
+                    onPress={() => sendOrder(group)}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('reorder.sendOrder')}
+                  >
+                    <Ionicons name="paper-plane-outline" size={16} color={COLORS.primary} />
+                    <Text style={styles.copyText} numberOfLines={1}>{t('reorder.send')}</Text>
                   </TouchableOpacity>
                   {due(group).length > 0 && (
                     <TouchableOpacity style={styles.ordered} onPress={() => markOrdered(group)} accessibilityRole="button">
@@ -305,6 +364,31 @@ export function ReorderPlanCard({ plan, onChanged }: Props) {
                     </TouchableOpacity>
                   )}
                 </View>
+                {(group.supplier_id || group.phone) && (
+                  <View style={styles.contact}>
+                    {group.supplier_id && (
+                      <TouchableOpacity
+                        style={styles.contactLink}
+                        onPress={() => openCard(group.supplier_id as string)}
+                        accessibilityRole="link"
+                      >
+                        <Ionicons name="business-outline" size={14} color={COLORS.primary} />
+                        <Text style={styles.contactText} numberOfLines={1}>{t('reorder.supplierCard')}</Text>
+                      </TouchableOpacity>
+                    )}
+                    {group.phone && (
+                      <TouchableOpacity
+                        style={styles.contactLink}
+                        onPress={() => call(group.phone as string)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${t('reorder.call')}: ${group.phone}`}
+                      >
+                        <Ionicons name="call-outline" size={14} color={COLORS.success} />
+                        <Text style={styles.contactText} numberOfLines={1}>{t('reorder.call')}</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                )}
               </View>
             </Expandable>
           </View>
@@ -435,6 +519,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   orderedText: { flexShrink: 1, fontSize: 14, fontWeight: '700', color: 'white' },
+  contact: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  contactLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 999,
+    paddingVertical: 7,
+    paddingHorizontal: 10,
+  },
+  contactText: { fontSize: 12, fontWeight: '600', color: COLORS.textSecondary },
   staleIcon: { width: 10, textAlign: 'center' },
   staleTitle: { fontSize: 14, fontWeight: '600', color: COLORS.textSecondary },
   hide: { borderWidth: 1, borderColor: COLORS.border, borderRadius: 999, paddingVertical: 6, paddingHorizontal: 12 },

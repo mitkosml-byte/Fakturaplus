@@ -38,6 +38,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Callable, Set
 import server
+from routers.suppliers import records_for
 from services import deliveries as dl
 from services.business_calendar import BUSINESS_TZ, business_day, day_start_utc, today_local
 
@@ -1682,7 +1683,11 @@ def _place(item: dict, ctx: _Deliveries, with_quantities: bool) -> None:
             item["missing_on"] = came_without.isoformat()
         if holds and status != "ok":
             status = "ordered"
-            item["ordered"] = {"at": _aware(mark["ordered_at"]).isoformat(), "by": mark.get("ordered_by_name")}
+            item["ordered"] = {
+                "at": _aware(mark["ordered_at"]).isoformat(), "by": mark.get("ordered_by_name"),
+                # The delivery it was ordered for (a supplier with fixed days).
+                "delivery": mark.get("delivery"),
+            }
     item["status"] = status
 
 
@@ -1804,12 +1809,19 @@ async def reorder_plan(company_id: str, with_quantities: bool = True) -> dict:
 
 @router.get("/items/reorder-plan")
 async def get_reorder_plan(current_user: User = Depends(get_current_user)):
-    """The ordering assistant in one place - see reorder_plan."""
+    """The ordering assistant in one place - see reorder_plan. Each supplier
+    also names its card and how to reach it - the phone and email the card
+    keeps - so the order is sent or the supplier called from here."""
     require_permission(current_user, "view_statistics")
-    company_id, _ = await get_company_scope(current_user)
+    company_id, scope = await get_company_scope(current_user)
     if not company_id:
         return {"suppliers": [], "stale": []}
-    return await reorder_plan(company_id)
+    plan = await reorder_plan(company_id)
+    records = await records_for(company_id, scope, [group["supplier"] for group in plan["suppliers"]])
+    for group in plan["suppliers"]:
+        record = records.get(group["supplier"]) or {}
+        group.update(supplier_id=record.get("id"), phone=record.get("phone"), email=record.get("email"))
+    return plan
 
 
 # The day card's part of the plan, kept a while per business and day: the

@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AmbientGlow } from '../src/components/AmbientGlow';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, ImageBackground, RefreshControl,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, ImageBackground, RefreshControl, Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { differenceInCalendarDays } from 'date-fns/differenceInCalendarDays';
 import { format } from 'date-fns/format';
 import { parseISO } from 'date-fns/parseISO';
 import { Alert } from '../src/utils/alert';
@@ -35,15 +36,17 @@ const FIELDS: { key: keyof SupplierInput; label: string; keyboard?: 'number-pad'
 // The business's suppliers, each once - remembered from its own invoices,
 // as customers are from the invoices issued to them - and one card per
 // supplier with what was bought from it, what is left to pay, its prices,
-// the days it delivers on and its recurring expenses (server: routers/
-// suppliers.py). Opened from an invoice or the statistics with ?name=.
+// the days it delivers on, its recurring expenses and what was ordered
+// from it and still waits (server: routers/suppliers.py). Opened from an
+// invoice or the statistics with ?name=, from an order with ?id=. Its phone
+// and email are a tap from a call or an email.
 export default function SuppliersScreen() {
   const { t, dateLocale } = useTranslation();
   const { hasPermission } = useAuth();
   const router = useRouter();
   const canSee = hasPermission('manage_invoices') || hasPermission('view_statistics');
   const canEdit = hasPermission('manage_invoices');
-  const params = useLocalSearchParams<{ name?: string }>();
+  const params = useLocalSearchParams<{ name?: string; id?: string }>();
 
   const [suppliers, setSuppliers] = useState<SupplierListItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -86,14 +89,18 @@ export default function SuppliersScreen() {
 
   useEffect(() => {
     loadData().then((list) => {
-      // From an invoice or the statistics: that supplier's card.
-      if (openedByName.current || !params.name) return;
+      // From an invoice, the statistics or an order: that supplier's card.
+      if (openedByName.current || !(params.name || params.id)) return;
       openedByName.current = true;
-      const wanted = params.name.trim().toLowerCase();
+      if (params.id) {
+        openCard(params.id);
+        return;
+      }
+      const wanted = (params.name || '').trim().toLowerCase();
       const found = list.find((s) => s.name.trim().toLowerCase() === wanted);
       if (found) openCard(found.id);
     });
-  }, [loadData, openCard, params.name]);
+  }, [loadData, openCard, params.name, params.id]);
 
   const shown = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -135,6 +142,22 @@ export default function SuppliersScreen() {
   };
   const weekdays = (days: number[]) =>
     days.map((d) => format(new Date(2024, 0, 1 + d), 'EEEE', { locale: dateLocale })).join(', ');
+  // "пт, 13.12" - a delivery's day.
+  const shortDay = (iso: string) => format(parseISO(iso), 'EEE, dd.MM', { locale: dateLocale });
+  // "поръчано вчера от Радка · за пт, 13.12".
+  const orderedText = (entry: { ordered_at: string; ordered_by: string | null; delivery: string | null }) => {
+    const days = Math.max(0, differenceInCalendarDays(new Date(), parseISO(entry.ordered_at)));
+    const when = days === 0 ? t('reorder.today') : days === 1 ? t('reorder.yesterday') : t('reorder.daysAgo').replace('{count}', String(days));
+    const text = (entry.ordered_by ? t('reorder.orderedWhenBy') : t('reorder.orderedWhen'))
+      .replace('{when}', when).replace('{name}', entry.ordered_by || '');
+    return entry.delivery ? `${text} · ${t('reorder.forDay').replace('{day}', shortDay(entry.delivery))}` : text;
+  };
+  const call = (phone: string) => {
+    Linking.openURL(`tel:${phone.replace(/[^\d+]/g, '')}`).catch(() => Alert.alert(t('reorder.call'), phone));
+  };
+  const writeTo = (email: string) => {
+    Linking.openURL(`mailto:${email}`).catch(() => Alert.alert(t('customers.email'), email));
+  };
 
   if (!canSee) {
     return <AccessDenied />;
@@ -222,8 +245,31 @@ export default function SuppliersScreen() {
                   </View>
                   {[card.supplier.eik && `${t('customers.eikShort')} ${card.supplier.eik}`,
                     card.supplier.vat_number && `${t('customers.vatShort')} ${card.supplier.vat_number}`,
-                    card.supplier.address, card.supplier.phone, card.supplier.email,
-                    card.supplier.iban && `IBAN ${card.supplier.iban}`, card.supplier.notes]
+                    card.supplier.address]
+                    .filter(Boolean).map((line) => <Text key={String(line)} style={styles.detail}>{line}</Text>)}
+                  {/* A tap calls the supplier or writes to it. */}
+                  {card.supplier.phone && (
+                    <TouchableOpacity
+                      style={styles.contactRow}
+                      onPress={() => call(card.supplier.phone as string)}
+                      accessibilityRole="link"
+                      accessibilityLabel={`${t('reorder.call')}: ${card.supplier.phone}`}
+                    >
+                      <Ionicons name="call-outline" size={15} color={COLORS.primary} />
+                      <Text style={styles.contactText}>{card.supplier.phone}</Text>
+                    </TouchableOpacity>
+                  )}
+                  {card.supplier.email && (
+                    <TouchableOpacity
+                      style={styles.contactRow}
+                      onPress={() => writeTo(card.supplier.email as string)}
+                      accessibilityRole="link"
+                    >
+                      <Ionicons name="mail-outline" size={15} color={COLORS.primary} />
+                      <Text style={styles.contactText}>{card.supplier.email}</Text>
+                    </TouchableOpacity>
+                  )}
+                  {[card.supplier.iban && `IBAN ${card.supplier.iban}`, card.supplier.notes]
                     .filter(Boolean).map((line) => <Text key={String(line)} style={styles.detail}>{line}</Text>)}
                   {canEdit && !card.supplier.phone && !card.supplier.email && !card.supplier.iban && (
                     <TouchableOpacity onPress={openForm}>
@@ -251,6 +297,31 @@ export default function SuppliersScreen() {
                     <View style={styles.deliveryRow}>
                       <Ionicons name="car-outline" size={16} color={COLORS.info} />
                       <Text style={styles.deliveryText}>{t('suppliers.delivers').replace('{days}', weekdays(card.delivery_weekdays))}</Text>
+                    </View>
+                  )}
+
+                  {/* What was ordered from it and still waits - from the
+                      ordering plan, for whoever sees it. */}
+                  {card.orders && (card.orders.waiting.length > 0 || card.orders.missing) && (
+                    <View testID="supplier-orders">
+                      <Text style={styles.sectionTitle}>
+                        {card.orders.waiting.length > 0 ? t('suppliers.waiting') : t('suppliers.orders')}
+                      </Text>
+                      {card.orders.missing && (
+                        <View style={styles.missingRow}>
+                          <Ionicons name="alert-circle" size={16} color={COLORS.danger} />
+                          <Text style={styles.missingText}>
+                            {t('reorder.missing').replace('{day}', shortDay(card.orders.missing.date))
+                              .replace('{items}', card.orders.missing.items.map(itemTitle).join(', '))}
+                          </Text>
+                        </View>
+                      )}
+                      {card.orders.waiting.map((entry) => (
+                        <View key={entry.item_name} style={styles.waitingLine}>
+                          <Text style={styles.waitingName} numberOfLines={2}>{itemTitle(entry.item_name)}</Text>
+                          <Text style={styles.waitingMeta}>{orderedText(entry)}</Text>
+                        </View>
+                      ))}
                     </View>
                   )}
 
@@ -388,6 +459,16 @@ const styles = StyleSheet.create({
   sheetHeader: { flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 6 },
   sheetTitle: { flex: 1, fontSize: 18, fontWeight: 'bold', color: 'white', marginBottom: 6 },
   detail: { color: COLORS.textSecondary, fontSize: 13, marginTop: 3 },
+  contactRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5, alignSelf: 'flex-start' },
+  contactText: { color: COLORS.primary, fontSize: 13, fontWeight: '600' },
+  missingRow: {
+    flexDirection: 'row', alignItems: 'flex-start', gap: 8, backgroundColor: COLORS.background,
+    borderRadius: 10, paddingVertical: 8, paddingHorizontal: 10, marginBottom: 6,
+  },
+  missingText: { flex: 1, color: 'white', fontSize: 13, lineHeight: 18 },
+  waitingLine: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: COLORS.border },
+  waitingName: { color: 'white', fontSize: 13, fontWeight: '600' },
+  waitingMeta: { color: COLORS.info, fontSize: 12, marginTop: 2 },
   addDetails: { color: COLORS.primary, fontSize: 13, fontWeight: '600', marginTop: 6 },
   statsRow: { flexDirection: 'row', gap: 10, marginTop: 14, marginBottom: 6 },
   stat: { flex: 1, backgroundColor: COLORS.background, borderRadius: 10, padding: 12 },

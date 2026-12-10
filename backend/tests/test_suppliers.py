@@ -121,3 +121,43 @@ def test_what_the_owner_adds_and_who_sees_it(client):
     # Another business's supplier is not theirs.
     _, _, stranger = _company()
     assert client.get(f"/api/suppliers/{depot['id']}/card", headers=stranger).status_code == 404
+
+
+def test_the_order_names_the_card_and_the_card_what_waits(client):
+    """Step Ж: each supplier of the ordering plan names its card, phone and
+    email - the order is sent or the supplier called from there - and the
+    card says what was ordered from it and still waits for its delivery."""
+    company_id, _, owner = _company()
+    mill, water = "Мелница Пробна ООД", "Склад Напитки ООД"
+    for n, days_ago in enumerate((28, 21, 14, 7)):
+        _buy(client, owner, mill, f"MP-{n}", _day(-days_ago), 120, items=[("Брашно тип 500", 50, "кг", 2.0)], method="cash")
+    for n, days_ago in enumerate((40, 30, 20, 10)):
+        _buy(client, owner, water, f"SN-{n}", _day(-days_ago), 36, items=[("Вода минерална", 24, "бр.", 1.25)], method="cash")
+    ids = {s["name"]: s["id"] for s in _suppliers(client, owner)}
+    assert client.put(f"/api/suppliers/{ids[mill]}", headers=owner,
+                      json={"phone": "+359 88 000 0001", "email": "orders@example.com"}).status_code == 200
+
+    plan = {g["supplier"]: g for g in client.get("/api/items/reorder-plan", headers=owner).json()["suppliers"]}
+    assert (plan[mill]["supplier_id"], plan[mill]["phone"], plan[mill]["email"]) == (ids[mill], "+359 88 000 0001", "orders@example.com")
+    assert (plan[water]["supplier_id"], plan[water]["phone"], plan[water]["email"]) == (ids[water], None, None)
+    assert plan[mill]["items"][0]["status"] == "order"
+
+    # Ordered: the card says it waits - who ordered it and when.
+    assert client.post("/api/items/reorder-plan/ordered", headers=owner, json={"item_keys": ["брашно тип 500"]}).status_code == 200
+    [flour] = client.get("/api/items/reorder-plan", headers=owner).json()["suppliers"][-1]["items"]
+    assert flour["status"] == "ordered" and "delivery" in flour["ordered"]
+    card = client.get(f"/api/suppliers/{ids[mill]}/card", headers=owner).json()
+    [waiting] = card["orders"]["waiting"]
+    assert (waiting["item_name"], waiting["ordered_by"], waiting["ordered_at"]) == (flour["item_name"], "Собственик", flour["ordered"]["at"])
+    assert waiting["item_name"].lower() == "брашно тип 500" and waiting["delivery"] == flour["ordered"]["delivery"]
+    assert card["orders"]["missing"] is None
+    assert client.get(f"/api/suppliers/{ids[water]}/card", headers=owner).json()["orders"] == {"waiting": [], "missing": None}
+
+    # Whoever keeps the invoices without the statistics: the card, not the plan.
+    _, buyer = _user(company_id, "staff", ["manage_invoices"], "Снабдител Примеров")
+    assert client.get(f"/api/suppliers/{ids[mill]}/card", headers=buyer).json()["orders"] is None
+    assert client.get("/api/items/reorder-plan", headers=buyer).status_code == 403
+
+    # Its invoice comes: nothing waits any more.
+    _buy(client, owner, mill, "MP-9", _day(0), 120, items=[("Брашно тип 500", 50, "кг", 2.0)], method="cash")
+    assert client.get(f"/api/suppliers/{ids[mill]}/card", headers=owner).json()["orders"]["waiting"] == []
