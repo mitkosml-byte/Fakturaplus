@@ -375,6 +375,9 @@ class Company(BaseModel):
     # The profit tax rate (%) for the net margin on Home; None = the law's
     # for the legal form (services/margins.profit_tax_percent).
     profit_tax_percent: Optional[float] = None
+    # The owner's choice: each person sees their own pay, food vouchers and
+    # holiday work from the payroll in „Моите пари“ (routers/my_money).
+    my_money_pay_visible: bool = False
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
@@ -7279,6 +7282,7 @@ UNIQUE_INDEXES: List[Tuple[str, List[Tuple[str, int]], Dict[str, Any]]] = [
      {"name": "one_person_per_account", "partialFilterExpression": {"linked_user_id": {"$gt": ""}}}),
     ("suppliers", [("company_id", 1), ("eik", 1)],
      {"name": "one_supplier_per_eik", "partialFilterExpression": {"eik": {"$gt": ""}}}),
+    ("my_money", [("user_id", 1)], {}),
 ]
 
 
@@ -7447,6 +7451,9 @@ async def create_indexes():
         await db.invitations.create_index([("code", 1), ("status", 1)])
         await db.invitations.create_index([("company_id", 1), ("created_at", -1)])
         await db.suppliers.create_index([("company_id", 1), ("name", 1)])
+        # Each person's own money (routers/my_money): by its person alone.
+        await db.my_money_entries.create_index([("user_id", 1), ("date", -1)])
+        await db.my_money_entries.create_index([("id", 1)])
         # One of each - each on its own, so that records doubled before
         # (two servers at once during a deploy) cannot keep the rest from
         # being made; the code that writes them takes the refusal calmly.
@@ -7891,6 +7898,8 @@ from routers import calendar as calendar_router
 app.include_router(calendar_router.router)
 from routers import suppliers as suppliers_router
 app.include_router(suppliers_router.router)
+from routers import my_money as my_money_router
+app.include_router(my_money_router.router)
 
 _cors_origins_env = os.environ.get("CORS_ORIGINS", "")
 if _cors_origins_env:

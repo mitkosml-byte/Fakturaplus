@@ -280,7 +280,8 @@ async def operator_companies(request: Request, operator: User = Depends(require_
     people = {
         u["user_id"]: u
         for u in await server.db.users.find(
-            {"user_id": {"$in": every_member}}, {"_id": 0, "user_id": 1, "name": 1, "email": 1, "created_at": 1},
+            {"user_id": {"$in": every_member}},
+            {"_id": 0, "user_id": 1, "name": 1, "email": 1, "created_at": 1, "last_sign_in_at": 1},
         ).to_list(ALL)
     }
     signed_in = {
@@ -290,6 +291,9 @@ async def operator_companies(request: Request, operator: User = Depends(require_
             {"$group": {"_id": "$user_id", "last": {"$max": "$created_at"}}},
         ]).to_list(ALL)
     }
+    # An expired sign-in is swept away; the account keeps when it last signed in.
+    for user_id, person in people.items():
+        signed_in[user_id] = _latest(signed_in.get(user_id), _utc(person.get("last_sign_in_at")))
 
     documents_total: Dict[str, int] = defaultdict(int)
     documents_month: Dict[str, int] = defaultdict(int)

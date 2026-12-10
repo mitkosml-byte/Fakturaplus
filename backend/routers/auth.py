@@ -150,6 +150,12 @@ async def _settle_waiting_invitation(user_id: str) -> bool:
     return True
 
 
+async def _remember_sign_in(user_id: str, when: datetime) -> None:
+    """When the account last signed in - kept on the account, since an
+    expired sign-in is swept away (the operator panel's "last sign-in")."""
+    await server.db.users.update_one({"user_id": user_id}, {"$set": {"last_sign_in_at": when}})
+
+
 async def _start_session(user_id: str, response: Response) -> Dict[str, Any]:
     """A new 7-day session for this user, as the cookies and the reply."""
     await _settle_waiting_invitation(user_id)
@@ -159,6 +165,7 @@ async def _start_session(user_id: str, response: Response) -> Dict[str, Any]:
         "user_id": user_id, "session_token": session_token,
         "expires_at": now + timedelta(days=7), "created_at": now,
     })
+    await _remember_sign_in(user_id, now)
     set_session_cookies(response, session_token)
     user_doc = await server.db.users.find_one({"user_id": user_id}, {"_id": 0})
     return {"user": sanitize_user(user_doc or {}), "session_token": session_token}
@@ -408,6 +415,7 @@ async def register_user(request: Request, user_data: UserRegister, response: Res
         "created_at": datetime.now(timezone.utc)
     }
     await server.db.user_sessions.insert_one(session_doc)
+    await _remember_sign_in(user_id, datetime.now(timezone.utc))
 
     # Set cookies (session + CSRF double-submit)
     set_session_cookies(response, session_token)
@@ -848,6 +856,9 @@ async def delete_account(
     await server.db.user_sessions.delete_many({"user_id": current_user.user_id})
     await server.db.password_reset_codes.delete_many({"user_id": current_user.user_id})
     await server.db.push_subscriptions.delete_many({"user_id": current_user.user_id})
+    # Their own money goes with them (routers/my_money).
+    await server.db.my_money_entries.delete_many({"user_id": current_user.user_id})
+    await server.db.my_money.delete_many({"user_id": current_user.user_id})
     await server.db.email_verifications.delete_many({"user_id": current_user.user_id})
     await server.db.backup_keys.delete_many({"user_id": current_user.user_id})
     await server.db.users.delete_one({"user_id": current_user.user_id})

@@ -336,6 +336,8 @@ NOT_IN_BACKUP: Dict[str, str] = {
     "daily_push_state": _SHOWN,
     "push_subscriptions": "each person's devices",
     "notification_settings": "each person's own choices",
+    "my_money": "each person's own money - theirs, never the company's",
+    "my_money_entries": "each person's own money - theirs, never the company's",
     "messages": "conversations between the people's own accounts",
     "dm_conversations": "conversations between the people's own accounts",
     "conversation_reads": "conversations between the people's own accounts",
@@ -581,6 +583,7 @@ async def _fill_empty(coll, section: Section, here: dict, doc: dict, existing: L
 PROFILE_FIELDS = (
     "vat_number", "mol", "address", "city", "phone", "email", "bank_name", "bank_iban", "vat_registered",
     "closed_weekdays", "modules", "profit_tax_percent", "accountant_email", "cash_flow", "team_moments",
+    "my_money_pay_visible",
 )
 
 

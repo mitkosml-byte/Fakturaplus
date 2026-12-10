@@ -14,6 +14,18 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from services.month_names import MONTHS_BG, MONTHS_EN
 
 EXACT: Dict[str, str] = {
+    # „Моите пари“ (routers/my_money).
+    "Датата е за днес или минал ден": "The date is today or a past day",
+    "Два плика с едно и също име": "Two envelopes with the same name",
+    "Един и същ годишен разход два пъти": "The same yearly cost twice",
+    "Няма такава цел": "There is no such goal",
+    "Няма такъв плик": "There is no such envelope",
+    "Няма такъв урок": "There is no such lesson",
+    "Само собственикът решава това": "Only the owner decides this",
+    "Твърде много грешни опити - опитай пак след 15 минути": "Too many wrong tries - try again in 15 minutes",
+    "Въведи ПИН-а си": "Enter your PIN",
+    "Грешен ПИН": "Wrong PIN",
+    "Излез и влез отново в профила си - после ПИН-ът може да се махне": "Sign out and in again - then the PIN can be taken off",
     'Напишете причина за промяната.': 'Write a reason for the change.',
     'Нещо се обърка на сървъра. Опитайте отново.': 'Something went wrong on the server. Try again.',
     'AI акаунтът на приложението няма достатъчен баланс в момента. Моля, свържете се със системния администратор.': "The app's AI account has no balance right now. Please contact the system administrator.",

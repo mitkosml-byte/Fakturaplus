@@ -4,6 +4,7 @@ of stay one even when two servers write at once - as during a deploy (Д).
 Invented people and businesses only."""
 import asyncio
 import uuid
+from datetime import date
 
 import pytest
 from pymongo.errors import DuplicateKeyError
@@ -104,3 +105,29 @@ def test_an_expired_sign_in_is_refused(client):
     asyncio.run(server.db.user_sessions.update_one(
         {"session_token": token}, {"$set": {"expires_at": server.datetime(2020, 1, 1, tzinfo=server.timezone.utc)}}))
     assert client.get("/api/auth/me", headers=headers).status_code == 401
+
+
+def test_a_sign_in_is_remembered_on_the_account_and_the_panel_keeps_it_once_swept(client, monkeypatch):
+    from tests import test_operator as op
+    from tests.conftest import pin_business_day
+
+    registered = client.post("/api/auth/register", json={
+        "email": f"pamet.{uuid.uuid4().hex[:6]}@primer.test", "password": "Passw0rd1", "name": "Пламен Примеров"})
+    assert registered.status_code == 200
+    user = asyncio.run(server.db.users.find_one({"user_id": registered.json()["user"]["user_id"]}))
+    assert user.get("last_sign_in_at") is not None
+
+    pin_business_day(monkeypatch, op.DAY)
+    delta = op._run(op._company("Употреба Делта ООД"))
+    home = op._run(op._company("Пулт Дом ООД"))
+    operator = op._run(op._person(home, second_step=True))
+    monkeypatch.setattr(server, "ADMIN_EMAIL", operator["email"])
+    worker = op._run(op._person(delta, role="staff"))
+
+    async def swept():
+        await server.db.user_sessions.delete_many({"user_id": worker["user_id"]})
+        await server.db.users.update_one(
+            {"user_id": worker["user_id"]}, {"$set": {"last_sign_in_at": op._at(date(2031, 3, 10))}})
+    op._run(swept())
+    rows = {r["id"]: r for r in client.get("/api/operator/companies", headers=operator["headers"]).json()["companies"]}
+    assert rows[delta]["last_activity"].startswith("2031-03-10")
