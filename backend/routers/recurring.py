@@ -534,7 +534,7 @@ async def answer_recurring_match(
     offered = {(occurrence["match"] or {}).get("source"): (occurrence["match"] or {}).get("id")}
     duplicate_invoice_ids = {inv["id"] for inv in occurrence["invoices"]} if occurrence.get("duplicate") else set()
     if offered.get(body.source) != body.id and not (body.source == "invoice" and body.id in duplicate_invoice_ids):
-        raise HTTPException(status_code=409, detail="Този въпрос вече не е актуален - обнови списъка")
+        raise HTTPException(status_code=409, detail="Този въпрос вече не е актуален - обновете списъка")
     actor = {"user_id": current_user.user_id, "user_name": current_user.name}
     # Tying an expense to the month, or an invoice replacing its off-book
     # record, changes expenses - the right to do that is needed up front.

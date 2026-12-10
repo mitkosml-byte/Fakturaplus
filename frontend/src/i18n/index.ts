@@ -492,7 +492,7 @@ export const translations: Translations = {
     en: 'This month: {total} in recurring expenses · paid {paid} · still to come {left}',
   },
   'recurring.emptyHint': {
-    bg: 'Наем, абонаменти, застраховки, сметки, вноски – добави ги веднъж и програмата следи всяко плащане, всеки месец или през няколко месеца, без да го брои два пъти.',
+    bg: 'Наем, абонаменти, застраховки, сметки, вноски – добавете ги веднъж и програмата следи всяко плащане, всеки месец или през няколко месеца, без да го брои два пъти.',
     en: 'Rent, subscriptions, insurance, bills, installments – add them once and the app tracks every payment, monthly or every few months, never counting it twice.',
   },
   'recurring.everyMonthOn': {
@@ -1057,7 +1057,7 @@ export const translations: Translations = {
   'birthday.day': { bg: 'Ден', en: 'Day' },
   'birthday.month': { bg: 'Месец', en: 'Month' },
   'birthday.remove': { bg: 'Махни', en: 'Remove' },
-  'birthday.invalid': { bg: 'Невалидна дата – провери деня и месеца.', en: 'Invalid date – check the day and month.' },
+  'birthday.invalid': { bg: 'Невалидна дата – проверете деня и месеца.', en: 'Invalid date – check the day and month.' },
   'birthday.saved': { bg: 'Рожденият ден е запазен', en: 'Birthday saved' },
   'birthday.dayHint': { bg: 'ДД', en: 'DD' },
   'birthday.monthHint': { bg: 'ММ', en: 'MM' },
@@ -1536,7 +1536,7 @@ export const translations: Translations = {
     en: 'Paid',
   },
   'receivables.empty': {
-    bg: 'Няма записи - добави първия с бутона горе',
+    bg: 'Няма записи - добавете първия с бутона горе',
     en: 'No entries yet - add the first one above',
   },
   'receivables.saved': {
@@ -1769,7 +1769,7 @@ export const translations: Translations = {
     en: 'Add at least one item with a valid price',
   },
   'billingDocuments.empty': {
-    bg: 'Няма фактури, оферти или сметки още - добави първата с бутона горе',
+    bg: 'Няма фактури, оферти или сметки още - добавете първата с бутона горе',
     en: 'No invoices, quotes or bills yet - add the first one above',
   },
   'billingDocuments.billSaved': {
@@ -2967,7 +2967,7 @@ export const translations: Translations = {
     en: '{count} rows are already there (same date, description and amount) – not imported twice.',
   },
   'import.doneFailedSummary': {
-    bg: '{failed} реда не бяха импортирани (напр. вече съществуват) - виж детайлите по-горе.',
+    bg: '{failed} реда не бяха импортирани (напр. вече съществуват) - вижте детайлите по-горе.',
     en: '{failed} rows were not imported (e.g. already exist) - see details above.',
   },
   'common.error': {
@@ -4054,7 +4054,7 @@ export const translations: Translations = {
     en: 'The lines add up to {sum} €, the tax base is {base} € (difference {diff} €).',
   },
   'scanCheck.causeLineValues': {
-    bg: 'Стойностите на редовете съвпадат с основата, но при {n} реда количество × цена дава друго – вероятно отстъпка по ред. За точни цени запиши цената след отстъпката.',
+    bg: 'Стойностите на редовете съвпадат с основата, но при {n} реда количество × цена дава друго – вероятно отстъпка по ред. За точни цени запишете цената след отстъпката.',
     en: 'The line values match the base, but on {n} lines quantity × price does not - most likely a per-line discount. For accurate prices, keep the price after the discount.',
   },
   'scanCheck.causeLineValuesOne': {
@@ -4094,7 +4094,7 @@ export const translations: Translations = {
     en: 'Add a line',
   },
   'scanCheck.causeExtra': {
-    bg: 'Редовете са с {diff} € над основата – провери за двоен ред или обща отстъпка, която не е въведена като ред.',
+    bg: 'Редовете са с {diff} € над основата – проверете за двоен ред или обща отстъпка, която не е въведена като ред.',
     en: 'The lines are {diff} € over the base - check for a line read twice or an overall discount not entered as a line.',
   },
   'scanCheck.lineValueMismatch': {
@@ -4282,7 +4282,7 @@ export const translations: Translations = {
   'reorder.missing': { bg: 'Доставката на {day} дойде без: {items}', en: 'The delivery on {day} came without: {items}' },
   'reorder.missingItem': { bg: 'липсваше в доставката на {day}', en: 'missing from the delivery on {day}' },
   'reorder.noInvoice': {
-    bg: 'Няма фактура от вчерашната доставка ({day}) – сканирай я, ако е дошла.',
+    bg: 'Няма фактура от вчерашната доставка ({day}) – сканирайте я, ако е дошла.',
     en: "No invoice for yesterday's delivery ({day}) – scan it if it came.",
   },
   'reorder.copied': {
@@ -4681,7 +4681,7 @@ export const translations: Translations = {
     en: "The amount of these items bought for every 1,000 € of sales strays from the business's usual.",
   },
   'health.material.fix': {
-    bg: 'Ако се купува повече, провери за брак, развалена стока, липси, грешно въведени количества или невъведени продажби. Ако се купува по-малко, провери дали всички фактури са въведени и дали не е сменена мярката, доставчикът или рецептата.',
+    bg: 'Ако се купува повече, проверете за брак, развалена стока, липси, грешно въведени количества или невъведени продажби. Ако се купува по-малко, проверете дали всички фактури са въведени и дали не е сменена мярката, доставчикът или рецептата.',
     en: 'If more is bought: check for waste, spoiled goods, shortages, quantities entered wrong or sales not entered. If less: check that every invoice is entered and whether the unit, the supplier or the recipe changed.',
   },
 

@@ -395,7 +395,7 @@ async def _refuse_wages(expense_id: str, scope: dict) -> None:
     """A wages record lives and dies with its schedule payment."""
     doc = await server.db.expenses.find_one({"id": expense_id, **scope}, {"_id": 0, "kind": 1})
     if doc and doc.get("kind") == SCHEDULE_WAGES:
-        raise HTTPException(status_code=409, detail="Това е заплата по график - промени или отмени плащането от Графика")
+        raise HTTPException(status_code=409, detail="Това е заплата по график - променете или отменете плащането от Графика")
 
 
 @router.post("/expenses", response_model=NonInvoiceExpense)
