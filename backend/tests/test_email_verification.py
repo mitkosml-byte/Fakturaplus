@@ -232,3 +232,36 @@ def test_a_password_reset_confirms_the_email(client, mail):
     login = client.post("/api/auth/login", json={"email": email, "password": "Passw0rd2"})
     client.cookies.clear()
     assert login.status_code == 200 and login.json()["user"]["email_verified"] is True
+
+
+def test_a_waiting_invitation_is_taken_up_once_email_is_switched_off(client, mail, monkeypatch):
+    # Waiting for a code with email on...
+    owner_company, invited_email, code = _invitation(client, mail)
+    _, body, headers = _register(client, name="Служител Проба", invitation_code=code, email=invited_email)
+    assert body["user"]["invite_pending"] is True
+
+    # ...then the program sends no email any more: no code can come, so the
+    # invitation is taken up the next time the app asks who is signed in.
+    monkeypatch.setattr(server, "EMAIL_FEATURES_ENABLED", False)
+    me = client.get("/api/auth/me", headers=headers).json()
+    assert me["company_id"] == owner_company and me["role"] == "staff" and me["invite_pending"] is False
+    assert asyncio.run(server.db.invitations.find_one({"code": code}))["status"] == "accepted"
+
+
+def test_one_waiting_the_old_way_is_let_in_at_sign_in_once_email_is_off(client, mail, monkeypatch):
+    owner_company, invited_email, code = _invitation(client, mail)
+    # As before: an account in a company of its own, the invitation waiting.
+    _, body, _ = _register(client, name="Иван Примеров", email=invited_email)
+    own_company = body["user"]["company_id"]
+    asyncio.run(server.db.users.update_one(
+        {"email": invited_email}, {"$set": {"pending_invitation_code": code, "email_verified": False}},
+    ))
+    monkeypatch.setattr(server, "EMAIL_FEATURES_ENABLED", False)
+
+    signed_in = client.post("/api/auth/login", json={"email": invited_email, "password": PASSWORD})
+    client.cookies.clear()
+    assert signed_in.status_code == 200, signed_in.text
+    user = signed_in.json()["user"]
+    assert user["company_id"] == owner_company and user["invite_pending"] is False
+    # The company it waited in, never used, is gone.
+    assert asyncio.run(server.db.companies.find_one({"id": own_company})) is None

@@ -1183,7 +1183,8 @@ def sanitize_user(user_doc: dict) -> dict:
     user_doc["two_factor_due_at"] = due
     user_doc["two_factor_overdue"] = bool(due and datetime.now(timezone.utc) >= due)
     user_doc["email_verified"] = email_is_verified(user_doc)
-    user_doc["invite_pending"] = bool(user_doc.pop("pending_invitation_code", None))
+    # An invitation waits only for an email still to be confirmed.
+    user_doc["invite_pending"] = bool(user_doc.pop("pending_invitation_code", None)) and not user_doc["email_verified"]
     # The person's colour style, chosen or not: the app on a device they
     # sign in on follows it.
     user_doc.setdefault("theme", None)

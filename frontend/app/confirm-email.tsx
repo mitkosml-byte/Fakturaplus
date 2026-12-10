@@ -16,7 +16,10 @@ import { COLORS, withAlpha } from '../src/theme/colors';
 export default function ConfirmEmailScreen() {
   const router = useRouter();
   const { t } = useTranslation();
-  const { user, logout } = useAuth();
+  const { user, logout, refreshUser } = useAuth();
+  // With email switched off meanwhile there is no code to type: asking who
+  // is signed in takes the invitation up (backend get_me).
+  const noCodeToType = !!user && user.email_verified !== false;
 
   return (
     <View style={styles.background}>
@@ -30,6 +33,11 @@ export default function ConfirmEmailScreen() {
             <Text style={styles.title}>{t('confirmEmail.title')}</Text>
             <Text style={styles.text}>{t('confirmEmail.text')}</Text>
             {user ? <EmailVerifyCard onJoined={() => router.replace('/(tabs)')} /> : null}
+            {noCodeToType && (
+              <TouchableOpacity style={styles.continueButton} onPress={() => refreshUser()} accessibilityRole="button">
+                <Text style={styles.continueText}>{t('confirmEmail.continue')}</Text>
+              </TouchableOpacity>
+            )}
             <TouchableOpacity style={styles.signOut} onPress={() => logout()} accessibilityRole="button">
               <Ionicons name="log-out-outline" size={18} color={COLORS.textSecondary} />
               <Text style={styles.signOutText}>{t('confirmEmail.signOut')}</Text>
@@ -56,6 +64,8 @@ const styles = StyleSheet.create({
   },
   title: { color: 'white', fontSize: 22, fontWeight: '700', textAlign: 'center' },
   text: { color: COLORS.textSecondary, fontSize: 15, lineHeight: 22, textAlign: 'center', marginBottom: 6 },
+  continueButton: { backgroundColor: COLORS.primary, borderRadius: 14, paddingVertical: 14, alignItems: 'center' },
+  continueText: { color: 'white', fontSize: 16, fontWeight: '600' },
   signOut: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 12 },
   signOutText: { color: COLORS.textSecondary, fontSize: 14 },
 });

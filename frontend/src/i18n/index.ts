@@ -5637,6 +5637,7 @@ export const translations: Translations = {
   'confirmEmail.title': { bg: 'Още една стъпка', en: 'One more step' },
   'confirmEmail.text': { bg: 'Поканата е приета. Въведете кода от имейла си и влизате направо във фирмата.', en: 'The invitation is accepted. Type the code from your email and you go straight into the company.' },
   'confirmEmail.signOut': { bg: 'Изход', en: 'Sign out' },
+  'confirmEmail.continue': { bg: 'Продължи', en: 'Continue' },
   'verifyEmail.joinedWithoutCode': { bg: 'Не успяхме да изпратим код, затова влизате направо. Вече сте във {company}.', en: 'We could not send a code, so you go straight in. You are now in {company}.' },
   'invite.from': { bg: 'Покана от {company}', en: 'Invitation from {company}' },
   'invite.role': { bg: 'Роля: {role}', en: 'Role: {role}' },

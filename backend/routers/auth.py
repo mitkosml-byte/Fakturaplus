@@ -132,8 +132,27 @@ async def _second_step_failed(user_id: str, second: Dict[str, Any]) -> None:
     }})
 
 
+async def _settle_waiting_invitation(user_id: str) -> bool:
+    """An invitation waiting for an email code that can no longer come - the
+    program sends no email now - is taken up, rather than leaving the person
+    outside the team with nothing to type. Whether anything changed."""
+    user = await server.db.users.find_one({"user_id": user_id}, {"_id": 0})
+    pending = (user or {}).get("pending_invitation_code")
+    if not user or not pending or not server.email_is_verified(user):
+        return False
+    await server.db.users.update_one({"user_id": user_id}, {"$unset": {"pending_invitation_code": ""}})
+    fresh = await server.db.users.find_one({"user_id": user_id}, {"_id": 0})
+    try:
+        await accept_invitation_code(User(**sanitize_user(fresh or {})), pending)
+    except HTTPException as error:
+        # Cancelled or expired meanwhile: the account stays as it is.
+        logger.info(f"A waiting invitation could not be taken up: {error.detail}")
+    return True
+
+
 async def _start_session(user_id: str, response: Response) -> Dict[str, Any]:
     """A new 7-day session for this user, as the cookies and the reply."""
+    await _settle_waiting_invitation(user_id)
     session_token = uuid.uuid4().hex
     now = datetime.now(timezone.utc)
     await server.db.user_sessions.insert_one({
@@ -158,6 +177,9 @@ async def _send_login_code(user: dict, code: str) -> bool:
 
 @router.get("/auth/me")
 async def get_me(current_user: User = Depends(get_current_user)):
+    if await _settle_waiting_invitation(current_user.user_id):
+        user_doc = await server.db.users.find_one({"user_id": current_user.user_id}, {"_id": 0})
+        return User(**sanitize_user(user_doc or {})).model_dump()
     return current_user.model_dump()
 
 # ~500KB raw after the ~4/3 base64 expansion - generous for a small square
