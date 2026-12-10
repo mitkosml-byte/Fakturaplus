@@ -1009,62 +1009,36 @@ async def remove_user_from_company(user_id: str, current_user: User = Depends(ge
     target_user = await server.db.users.find_one({"user_id": user_id}, {"_id": 0})
     if not target_user:
         raise HTTPException(status_code=404, detail="Потребителят не е намерен")
+    company_id = current_user.company_id
+    if not company_id:
+        raise HTTPException(status_code=400, detail="Нямате фирма")
+
+    # A membership may exist here while the account is switched into
+    # another company of its own (an accountant's clients, a person's own
+    # business) - so it is enough to be in the company either way, and the
+    # role that counts is the one it has HERE.
+    membership = await server.db.company_memberships.find_one(
+        {"user_id": user_id, "company_id": company_id}, {"_id": 0, "role": 1},
+    )
+    active_here = target_user.get("company_id") == company_id
+    if not membership and not active_here:
+        raise HTTPException(status_code=403, detail="Потребителят не е от вашата фирма")
+    role_here = target_user.get("role") if active_here else (membership or {}).get("role")
 
     # A co-owner can never be unilaterally kicked out - see
     # request_owner_status_change's docstring for the full reasoning.
-    if target_user.get("role") == "owner":
-        if target_user.get("company_id") != current_user.company_id:
-            raise HTTPException(status_code=403, detail="Потребителят не е от вашата фирма")
-        pending_action = await request_owner_status_change(current_user.company_id, target_user, current_user, "remove")
+    if role_here == "owner":
+        pending_action = await request_owner_status_change(company_id, target_user, current_user, "remove")
         return {
             "status": "pending_approval",
             "message": "Премахването на собственик изисква одобрение от другите собственици, преди да влезе в сила.",
             "action": pending_action,
         }
 
-    # An accountant's membership may exist here even while they're
-    # currently switched into a different client's data, so check
-    # company_memberships first rather than requiring an exact
-    # company_id match.
-    accountant_membership = await server.db.company_memberships.find_one({
-        "user_id": user_id,
-        "company_id": current_user.company_id,
-        "role": "accountant",
-    })
-    if accountant_membership:
-        await server.db.company_memberships.delete_one({
-            "user_id": user_id,
-            "company_id": current_user.company_id,
-        })
-        # If they're currently looking at this exact company, switch them
-        # back to another membership of theirs (or clear it entirely).
-        if target_user.get("company_id") == current_user.company_id:
-            fallback = await server.db.company_memberships.find_one({"user_id": user_id}, {"_id": 0})
-            if fallback:
-                fallback_permissions = fallback.get("permissions") or resolve_permissions(fallback["role"], None)
-                await server.db.users.update_one(
-                    {"user_id": user_id},
-                    {"$set": {"company_id": fallback["company_id"], "role": fallback["role"], "permissions": fallback_permissions}}
-                )
-            else:
-                await server.db.users.update_one(
-                    {"user_id": user_id},
-                    {"$unset": {"company_id": ""}, "$set": {"role": "staff", "permissions": resolve_permissions("staff", None)}}
-                )
+    # Out for good: the membership goes with the access, or the company
+    # switcher would let them straight back in (server.end_membership).
+    await end_membership(user_id, company_id)
+    if role_here == "accountant":
         return {"status": "executed", "message": "Достъпът на счетоводителя е премахнат"}
-
-    if target_user.get("company_id") != current_user.company_id:
-        raise HTTPException(status_code=403, detail="Потребителят не е от вашата фирма")
-
-    # Remove company_id from user (don't delete user) - also reset their
-    # permissions to the forced staff role's defaults, otherwise a removed
-    # manager/staff member keeps their old permissions array (sanitize_user
-    # only backfills when it's empty, so a stale non-empty list survives
-    # the role downgrade and would still be honored by require_permission
-    # if they're later re-added to a company without an explicit re-invite).
-    await server.db.users.update_one(
-        {"user_id": user_id},
-        {"$unset": {"company_id": ""}, "$set": {"role": "staff", "permissions": resolve_permissions("staff", None)}}
-    )
 
     return {"status": "executed", "message": "Потребителят е премахнат от фирмата"}

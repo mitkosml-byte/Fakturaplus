@@ -527,22 +527,7 @@ async def leave_company(current_user: User = Depends(get_current_user)):
     if current_user.role == "accountant":
         # Just drop this one client relationship - switch back to another
         # membership (typically their own home company) if they have one.
-        await server.db.company_memberships.delete_one({
-            "user_id": current_user.user_id,
-            "company_id": current_user.company_id,
-        })
-        fallback = await server.db.company_memberships.find_one({"user_id": current_user.user_id}, {"_id": 0})
-        if fallback:
-            fallback_permissions = fallback.get("permissions") or resolve_permissions(fallback["role"], None)
-            await server.db.users.update_one(
-                {"user_id": current_user.user_id},
-                {"$set": {"company_id": fallback["company_id"], "role": fallback["role"], "permissions": fallback_permissions}}
-            )
-        else:
-            await server.db.users.update_one(
-                {"user_id": current_user.user_id},
-                {"$unset": {"company_id": ""}, "$set": {"role": "staff", "permissions": resolve_permissions("staff", None)}}
-            )
+        await end_membership(current_user.user_id, current_user.company_id)
         return {"message": "Успешно напуснахте фирмата"}
 
     if current_user.role == "owner":
@@ -557,10 +542,9 @@ async def leave_company(current_user: User = Depends(get_current_user)):
         if other_owners == 0 and await company_has_other_members(current_user.company_id, current_user.user_id):
             raise HTTPException(status_code=400, detail="Вие сте единственият собственик на фирма с други членове. Добавете друг собственик, преди да напуснете.")
 
-    await server.db.users.update_one(
-        {"user_id": current_user.user_id},
-        {"$unset": {"company_id": ""}, "$set": {"role": "staff", "permissions": resolve_permissions("staff", None)}}
-    )
+    # Out for good: the membership goes too, or the company switcher would
+    # bring them straight back (server.end_membership).
+    await end_membership(current_user.user_id, current_user.company_id)
 
     return {"message": "Успешно напуснахте фирмата"}
 

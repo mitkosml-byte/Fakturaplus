@@ -1484,6 +1484,29 @@ async def ensure_membership(user_id: str, company_id: str, role: str, permission
         upsert=True
     )
 
+async def end_membership(user_id: str, company_id: str) -> None:
+    """The account is out of this company for good - removed, or it left.
+    Its membership goes too: left behind, the company switcher would let
+    it straight back in, with the role and rights it had, and the team
+    would still count it as signing in. When this was its active company
+    it moves to another of its own, or to none."""
+    await db.company_memberships.delete_many({"user_id": user_id, "company_id": company_id})
+    user = await db.users.find_one({"user_id": user_id}, {"_id": 0, "company_id": 1})
+    if not user or user.get("company_id") != company_id:
+        return
+    fallback = await db.company_memberships.find_one({"user_id": user_id}, {"_id": 0})
+    if fallback:
+        await db.users.update_one({"user_id": user_id}, {"$set": {
+            "company_id": fallback["company_id"], "role": fallback["role"],
+            "permissions": fallback.get("permissions") or resolve_permissions(fallback["role"], None),
+        }})
+    else:
+        await db.users.update_one(
+            {"user_id": user_id},
+            {"$unset": {"company_id": ""}, "$set": {"role": "staff", "permissions": resolve_permissions("staff", None)}},
+        )
+
+
 async def company_has_other_members(company_id: str, excluding_user_id: str) -> bool:
     """Whether anyone besides excluding_user_id currently has this company
     as their active one. Used to let a solo owner (e.g. of the throwaway
@@ -1559,11 +1582,7 @@ async def execute_owner_action(action: dict, executed_by: Optional[User] = None)
 
     if action["action"] == "remove":
         new_role = "staff"
-        permissions = resolve_permissions("staff", None)
-        await db.users.update_one(
-            {"user_id": action["target_user_id"]},
-            {"$unset": {"company_id": ""}, "$set": {"role": new_role, "permissions": permissions}}
-        )
+        await end_membership(action["target_user_id"], action["company_id"])
     else:
         new_role = action["action"]
         permissions = resolve_permissions(new_role, None)
@@ -7581,6 +7600,26 @@ async def mark_till_paid_invoices() -> dict:
     return {"marked": marked}
 
 
+async def end_stale_team_memberships() -> dict:
+    """Before end_membership, an employee removed from a company (or who
+    left it) kept their membership of it: the company switcher would let
+    them back in with their old rights, and the team still counted them as
+    signing in. An account with no active company has no team it works in -
+    its memberships as staff or manager go. Its own company (as owner)
+    stays."""
+    marker = "stale_team_memberships_v1"
+    if await db.data_migrations.find_one({"_id": marker}):
+        return {"skipped": True}
+    ended = 0
+    async for membership in db.company_memberships.find({"role": {"$in": ["staff", "manager"]}}, {"_id": 0, "user_id": 1, "company_id": 1}):
+        user = await db.users.find_one({"user_id": membership["user_id"]}, {"_id": 0, "company_id": 1})
+        if user is None or not user.get("company_id"):
+            result = await db.company_memberships.delete_one({"user_id": membership["user_id"], "company_id": membership["company_id"]})
+            ended += result.deleted_count
+    await db.data_migrations.insert_one({"_id": marker, "done_at": datetime.now(timezone.utc), "ended": ended})
+    return {"ended": ended}
+
+
 async def start_legacy_recurring_expenses() -> dict:
     """Recurring expenses saved before they did anything: they start with
     this month (no questions about months long gone) and ask before
@@ -7674,6 +7713,12 @@ async def run_data_migrations():
             logger.info(f"Recurring expenses from before kinds started this month: {result}")
     except Exception:
         logger.exception("Recurring expenses migration failed")
+    try:
+        result = await end_stale_team_memberships()
+        if result and not result.get("skipped"):
+            logger.info(f"Memberships left behind by removed employees ended: {result}")
+    except Exception:
+        logger.exception("Stale team memberships migration failed")
 
 # ===================== HEALTH CHECK =====================
 

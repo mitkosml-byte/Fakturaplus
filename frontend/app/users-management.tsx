@@ -299,23 +299,50 @@ export default function UsersManagementScreen() {
 
   // One without an account who no longer works here: out of every list,
   // their history kept.
-  const markLeft = (person: Employee) => {
-    Alert.alert(t('team.leftTitle'), t('team.leftConfirm').replace('{name}', person.name), [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('team.leftTitle'),
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await api.updateEmployee(person.id, { active: false });
-            setOpenPerson(null);
-            await loadData();
-          } catch (error: any) {
-            Alert.alert(t('common.error'), error.message);
-          }
+  // The account of a person of the team, when the owner manages it here:
+  // its role and rights are changed, and it can be taken out.
+  const accountOf = (person: Employee): User | undefined =>
+    isOwner && person.has_account && person.key !== currentUser?.user_id
+      ? users.find((u) => u.user_id === person.key)
+      : undefined;
+
+  // Who may take this person out of the team: the owner anyone but
+  // themselves; who manages the team, a person without an account.
+  const canRemove = (person: Employee) => (person.has_account ? !!accountOf(person) : canAdd);
+
+  // Out of the team in one step: access ends (when they have an account)
+  // and the person is marked as gone - their shifts, leave and pay stay in
+  // the history. A co-owner goes only with the other owners' approval.
+  const removeFromTeam = (person: Employee) => {
+    const account = accountOf(person);
+    if (account?.role === 'owner') {
+      handleRemoveUser(account);
+      return;
+    }
+    Alert.alert(
+      t('team.removeFromTeam'),
+      t(account ? 'team.removeConfirmAccount' : 'team.removeConfirmPerson').replace('{name}', person.name),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('team.removeFromTeam'),
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              if (account) await api.removeUserFromCompany(account.user_id);
+              await api.updateEmployee(person.id, { active: false });
+              setOpenPerson(null);
+              Toast.success(t('team.removed').replace('{name}', person.name));
+              Haptics.notify();
+            } catch (error: any) {
+              Alert.alert(t('common.error'), error.message);
+            } finally {
+              await loadData();
+            }
+          },
         },
-      },
-    ]);
+      ],
+    );
   };
 
   // The invitation goes as a link: it opens the sign-up with the code in
@@ -409,16 +436,15 @@ export default function UsersManagementScreen() {
     }
   };
 
-  // From a person of the team, access ends and the person stays on the
-  // team (server: people.sync_company unlinks them); an outside
-  // accountant simply leaves.
-  const handleRemoveUser = async (user: User, fromTeam = false) => {
+  // An outside accountant simply leaves; a co-owner goes with the other
+  // owners' approval (a person of the team goes by removeFromTeam).
+  const handleRemoveUser = async (user: User) => {
     const isOwnerTarget = user.role === 'owner';
     Alert.alert(
       t('users.removeTitle'),
       isOwnerTarget
         ? t('users.removeOwnerWarning').replace('{name}', user.name)
-        : t(fromTeam ? 'team.removeAccessConfirm' : 'users.removeConfirmNamed').replace('{name}', user.name),
+        : t('users.removeConfirmNamed').replace('{name}', user.name),
       [
         { text: t('common.cancel'), style: 'cancel' },
         {
@@ -577,7 +603,32 @@ export default function UsersManagementScreen() {
                         </Text>
                       </View>
                     )}
-                    <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
+                    {accountOf(person) || canRemove(person) ? (
+                      <View style={styles.actionButtons}>
+                        {accountOf(person) && (
+                          <TouchableOpacity
+                            style={styles.actionButton}
+                            onPress={() => openEditAccess(accountOf(person) as User)}
+                            accessibilityRole="button"
+                            accessibilityLabel={`${t('users.editAccess')}: ${person.name}`}
+                          >
+                            <Ionicons name="create" size={18} color={COLORS.primary} />
+                          </TouchableOpacity>
+                        )}
+                        {canRemove(person) && (
+                          <TouchableOpacity
+                            style={styles.actionButton}
+                            onPress={() => removeFromTeam(person)}
+                            accessibilityRole="button"
+                            accessibilityLabel={`${t('team.removeFromTeam')}: ${person.name}`}
+                          >
+                            <Ionicons name="person-remove" size={18} color={COLORS.danger} />
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    ) : (
+                      <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
+                    )}
                   </View>
                 </TouchableOpacity>
               ))}
@@ -1020,37 +1071,6 @@ export default function UsersManagementScreen() {
               <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
                 {openPerson && (
                   <>
-                    <View style={styles.inputGroup}>
-                      <Text style={styles.inputLabel}>{t('payroll.name')}</Text>
-                      <TextInput style={styles.input} value={personName} onChangeText={setPersonName} editable={canAdd} />
-                    </View>
-                    <View style={styles.inputGroup}>
-                      <Text style={styles.inputLabel}>{t('payroll.position')}</Text>
-                      <TextInput
-                        style={styles.input}
-                        value={personPosition}
-                        onChangeText={setPersonPosition}
-                        placeholder={t('payroll.positionPlaceholder')}
-                        placeholderTextColor={COLORS.textMuted}
-                        editable={canAdd}
-                      />
-                    </View>
-                    {!openPerson.has_account && (
-                      <View style={styles.inputGroup}>
-                        <Text style={styles.inputLabel}>{t('team.birthday')}</Text>
-                        <TextInput
-                          style={styles.input}
-                          value={personBirthday}
-                          onChangeText={setPersonBirthday}
-                          placeholder={t('team.birthdayPlaceholder')}
-                          placeholderTextColor={COLORS.textMuted}
-                          keyboardType="numbers-and-punctuation"
-                          editable={canAdd}
-                        />
-                        <Text style={styles.permissionsHint}>{t('team.birthdayHint')}</Text>
-                      </View>
-                    )}
-
                     <View style={styles.personBlock}>
                       <Text style={styles.personBlockTitle}>{t('team.access')}</Text>
                       {openPerson.has_account ? (
@@ -1058,17 +1078,13 @@ export default function UsersManagementScreen() {
                           <Text style={styles.personBlockText}>
                             {t('team.hasAccess').replace('{role}', getRoleName(openPerson.role || 'staff'))}
                           </Text>
-                          {isOwner && openPerson.key !== currentUser?.user_id && (() => {
-                            const account = users.find((u) => u.user_id === openPerson.key);
+                          {(() => {
+                            const account = accountOf(openPerson);
                             return account ? (
                               <View style={styles.personActions}>
                                 <TouchableOpacity style={styles.personAction} onPress={() => { setOpenPerson(null); openEditAccess(account); }}>
                                   <Ionicons name="create" size={16} color={COLORS.primary} />
                                   <Text style={styles.personActionText}>{t('users.editAccess')}</Text>
-                                </TouchableOpacity>
-                                <TouchableOpacity style={styles.personAction} onPress={() => { setOpenPerson(null); handleRemoveUser(account, true); }}>
-                                  <Ionicons name="person-remove" size={16} color={COLORS.danger} />
-                                  <Text style={[styles.personActionText, { color: COLORS.danger }]}>{t('team.removeAccess')}</Text>
                                 </TouchableOpacity>
                               </View>
                             ) : null;
@@ -1118,7 +1134,44 @@ export default function UsersManagementScreen() {
                           )}
                         </>
                       )}
+                      {canRemove(openPerson) && (
+                        <TouchableOpacity style={styles.leftButton} onPress={() => removeFromTeam(openPerson)}>
+                          <Ionicons name="person-remove" size={16} color={COLORS.danger} />
+                          <Text style={styles.leftButtonText}>{t('team.removeFromTeam')}</Text>
+                        </TouchableOpacity>
+                      )}
                     </View>
+
+                    <View style={styles.inputGroup}>
+                      <Text style={styles.inputLabel}>{t('payroll.name')}</Text>
+                      <TextInput style={styles.input} value={personName} onChangeText={setPersonName} editable={canAdd} />
+                    </View>
+                    <View style={styles.inputGroup}>
+                      <Text style={styles.inputLabel}>{t('payroll.position')}</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={personPosition}
+                        onChangeText={setPersonPosition}
+                        placeholder={t('payroll.positionPlaceholder')}
+                        placeholderTextColor={COLORS.textMuted}
+                        editable={canAdd}
+                      />
+                    </View>
+                    {!openPerson.has_account && (
+                      <View style={styles.inputGroup}>
+                        <Text style={styles.inputLabel}>{t('team.birthday')}</Text>
+                        <TextInput
+                          style={styles.input}
+                          value={personBirthday}
+                          onChangeText={setPersonBirthday}
+                          placeholder={t('team.birthdayPlaceholder')}
+                          placeholderTextColor={COLORS.textMuted}
+                          keyboardType="numbers-and-punctuation"
+                          editable={canAdd}
+                        />
+                        <Text style={styles.permissionsHint}>{t('team.birthdayHint')}</Text>
+                      </View>
+                    )}
 
                     {canPay && (
                       <View style={styles.personBlock}>
@@ -1138,12 +1191,6 @@ export default function UsersManagementScreen() {
                       </View>
                     )}
 
-                    {canAdd && !openPerson.has_account && (
-                      <TouchableOpacity style={styles.leftButton} onPress={() => markLeft(openPerson)}>
-                        <Ionicons name="exit-outline" size={16} color={COLORS.danger} />
-                        <Text style={styles.leftButtonText}>{t('team.leftTitle')}</Text>
-                      </TouchableOpacity>
-                    )}
                   </>
                 )}
               </ScrollView>

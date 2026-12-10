@@ -299,3 +299,33 @@ def test_the_birthday_of_one_without_an_account_is_said_to_the_team(client):
         {"company_id": company_id, "conversation_id": f"team:{company_id}", "kind": "birthday"}, {"_id": 0, "text": 1},
     ).to_list(10))
     assert [m["text"] for m in said] == ["Днес е рожденият ден на Иван! 🎉 Не забравяйте да го поздравите."]
+
+
+def test_out_of_the_team_in_one_step_as_the_app_does_it(client):
+    # "Премахни от екипа": access ends, then at once the person is marked as
+    # gone - before anything reads the team in between.
+    company_id, _, owner = _company()
+    staff_id, staff = _user(company_id, "staff", [], "Стоян Примеров")
+    # As one who came in by an invitation: a membership of the company too.
+    _run(server.ensure_membership(staff_id, company_id, "staff", []))
+    client.post("/api/schedule/shifts", headers=owner, json={
+        "user_id": staff_id, "date": "2031-07-07", "start_time": "08:00", "end_time": "16:00", "hourly_rate": 9,
+    })
+    [person] = [p for p in _team(client, owner) if p["key"] == staff_id]
+
+    assert client.delete(f"/api/auth/users/{staff_id}", headers=owner).status_code == 200
+    gone = client.put(f"/api/employees/{person['id']}", headers=owner, json={"active": False})
+    assert gone.status_code == 200, gone.text
+
+    # Out of the team (the list the app shows) and out of the company; the
+    # shift stays in the history.
+    active = client.get("/api/employees?active_only=true", headers=owner).json()
+    assert all(p["id"] != person["id"] for p in active)
+    [record] = [p for p in _team(client, owner) if p["id"] == person["id"]]
+    assert record["active"] is False and not record["has_account"]
+    assert _run(server.db.users.find_one({"user_id": staff_id}, {"_id": 0, "company_id": 1})).get("company_id") is None
+    shifts = client.get("/api/schedule/shifts?start=2031-07-01&end=2031-07-31", headers=owner).json()["occurrences"]
+    assert [(o["user_id"], o["user_name"]) for o in shifts] == [(f"person:{person['id']}", "Стоян Примеров")]
+    # And no way back in through the company switcher.
+    assert all(m["company_id"] != company_id for m in client.get("/api/companies/memberships", headers=staff).json())
+    assert client.post("/api/companies/switch", headers=staff, json={"company_id": company_id}).status_code == 403
