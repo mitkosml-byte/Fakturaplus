@@ -147,6 +147,16 @@ def test_each_one_sees_only_what_is_theirs(client):
     owned = _by_kind(_calendar(client, owner, day(-20), day(40))["items"])
     assert [(i["title"], i["route"]) for i in owned["sick"]] == [("Болничен: Иван Кухня", "/employee-absences?tab=sick")]
 
+    # The deadlines by the ticked right, not the role: the accountant as
+    # invited sees them; a manager the owner unticked it for does not.
+    _, accountant = _user(company_id, "accountant", list(server.ROLE_PERMISSIONS["accountant"]), "Счетоводител Примеров")
+    counted = _calendar(client, accountant, day(-20), day(40))
+    assert counted["can"]["deadlines"] is True
+    assert [i["title"] for i in _by_kind(counted["items"])["deadline"]] == ["Технически преглед"]
+    _, manager = _user(company_id, "manager", sorted(server.ROLE_PERMISSIONS["manager"] - {"manage_budget"}), "Управител Примеров")
+    managed = _calendar(client, manager, day(-20), day(40))
+    assert managed["can"]["deadlines"] is False and "deadline" not in _by_kind(managed["items"])
+
 
 def test_the_period_asked_and_the_public_holidays(client):
     _, _, owner = _company()

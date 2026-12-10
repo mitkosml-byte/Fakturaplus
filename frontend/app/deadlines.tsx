@@ -77,14 +77,17 @@ const draftOf = (item: Deadline): Draft => ({
 });
 
 // The business's own deadlines (Н10): an insurance, an inspection, a
-// contract, what the accountant needs by a date - entered by the owner,
-// reminded before it (on Home and in the morning notification) and moved to
-// its next date once done. No law is read; the dates are the owner's.
+// contract, what the accountant needs by a date - entered by whoever keeps
+// them, reminded before it (on Home and in the morning notification) and
+// moved to its next date once done. No law is read; the dates are the
+// business's own.
 export default function DeadlinesScreen() {
   const router = useRouter();
   const { t, language, dateLocale } = useTranslation();
-  const { user } = useAuth();
-  const allowed = user?.role === 'owner' || user?.role === 'manager';
+  const { hasPermission } = useAuth();
+  // By the ticked right, as on the server: „Бюджет, ДМА, срокове, график и
+  // отсъствия“ - the owner, by default the manager and the accountant.
+  const allowed = hasPermission('manage_budget');
 
   const [items, setItems] = useState<Deadline[]>([]);
   const [loading, setLoading] = useState(true);

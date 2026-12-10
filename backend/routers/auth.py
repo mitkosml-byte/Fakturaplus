@@ -1021,8 +1021,10 @@ async def update_user_role(user_id: str, request: Request, current_user: User = 
 
 @router.get("/auth/users")
 async def get_all_users(current_user: User = Depends(get_current_user)):
-    if current_user.role not in ["owner", "manager"]:
-        raise HTTPException(status_code=403, detail="Нямате права за тази операция")
+    """Everyone with access to this company: their emails and rights. For
+    whoever manages the users (manage_users - the owner), not every
+    manager: the team list (GET /employees) is what the others work with."""
+    require_permission(current_user, "manage_users")
     
     if not current_user.company_id:
         return []

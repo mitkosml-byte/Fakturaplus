@@ -21,8 +21,10 @@ import server
 
 router = APIRouter(prefix="/api")
 
-# Who sets the business's prices.
-PRICE_LIST_ROLES = {"owner", "manager"}
+# Whoever issues the invoices sets the prices they carry: the right
+# „Издаване на фактури и ценоразпис“ - the owner always, the manager unless
+# unticked, anyone else the owner ticks it for. Not a role.
+PRICE_LIST_PERMISSION = "issue_invoices"
 # A margin this many points lower than when the price was set is said.
 MARGIN_DROP_POINTS = 2.0
 
@@ -54,7 +56,7 @@ def _may_read(user: User) -> bool:
 
 
 def _may_edit(user: User) -> bool:
-    return user.role in PRICE_LIST_ROLES
+    return PRICE_LIST_PERMISSION in set(user.permissions or [])
 
 
 def _require_read(user: User) -> None:
@@ -63,8 +65,7 @@ def _require_read(user: User) -> None:
 
 
 def _require_edit(user: User) -> None:
-    if not _may_edit(user):
-        raise HTTPException(status_code=403, detail="Цените се определят от собственика или управителя")
+    require_permission(user, PRICE_LIST_PERMISSION)
 
 
 async def _vat_registered(company_id: Optional[str]) -> bool:

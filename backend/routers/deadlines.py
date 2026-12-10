@@ -1,10 +1,15 @@
 """The business's own deadlines (Н10): an insurance to renew, an
 inspection, a contract that ends, what the accountant needs by a date -
-whatever the owner enters, with how often it comes back and how many days
-before it they want to hear of it. The program reminds (on Home and in the
-morning notification) and moves a repeating one to its next date once it
-is marked done. It does not read or interpret any law - the dates are the
-owner's."""
+whatever the business enters, with how often it comes back and how many
+days before it they want to hear of it. The program reminds (on Home and
+in the morning notification) and moves a repeating one to its next date
+once it is marked done. It does not read or interpret any law - the dates
+are the business's own.
+
+They are kept by whoever holds „Бюджет, ДМА, срокове, график и отсъствия“
+(manage_budget): the owner always, the manager and the accountant - who
+follows the VAT and NAP dates - unless the owner unticks it, anyone else
+the owner ticks it for."""
 import calendar
 
 from fastapi import APIRouter
@@ -13,8 +18,8 @@ import server
 
 router = APIRouter(prefix="/api")
 
-# Who keeps the business's deadlines.
-DEADLINE_ROLES = {"owner", "manager"}
+# The right that keeps the business's deadlines (see the module).
+DEADLINE_PERMISSION = "manage_budget"
 CATEGORIES = ("insurance", "inspection", "contract", "accountant", "tax", "license", "other")
 # How far ahead a repeating deadline's next dates are shown.
 PREVIEW_DATES = 3
@@ -39,9 +44,14 @@ class DeadlineDone(BaseModel):
     due_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
 
 
+def keeps_deadlines(user: User) -> bool:
+    """Whether this person keeps the deadlines - by the ticked right, not
+    by the role (the calendar, Home and the morning notification too)."""
+    return DEADLINE_PERMISSION in set(user.permissions or [])
+
+
 def _require(user: User) -> None:
-    if user.role not in DEADLINE_ROLES:
-        raise HTTPException(status_code=403, detail="Сроковете се водят от собственика или управителя")
+    require_permission(user, DEADLINE_PERMISSION)
 
 
 def add_months(day: date, months: int, anchor_day: int) -> date:
@@ -206,8 +216,8 @@ def _when(view: dict) -> str:
 
 
 async def deadlines_signal(company_id: Optional[str], scope: dict, current_user: User) -> Optional[dict]:
-    """The deadlines past or near, in the days before them the owner chose."""
-    if current_user.role not in DEADLINE_ROLES:
+    """The deadlines past or near, in the days before them the business chose."""
+    if not keeps_deadlines(current_user):
         return None
     today = server.today_local()
     near = [

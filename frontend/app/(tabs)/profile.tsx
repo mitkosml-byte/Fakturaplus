@@ -357,7 +357,7 @@ export default function ProfileScreen() {
           ? [{
               key: 'calendar',
               title: t('calendar.title'),
-              subtitle: t(calendarSubtitleKey(hasPermission, user?.role)),
+              subtitle: t(calendarSubtitleKey(hasPermission)),
               icon: 'calendar-outline' as const,
               iconBg: 'rgba(245, 158, 11, 0.15)',
               iconColor: COLORS.warning,

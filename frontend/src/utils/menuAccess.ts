@@ -27,14 +27,15 @@ export function hasAnyHistory(hasPermission: HasPermission, uses: Uses): boolean
 }
 
 // The calendar shows each person only what their rights let them see
-// (backend routers/calendar.py): deadlines to the owner and manager, money
-// and VAT to who handles them. A person with none of that sees their own
-// shifts and leave, holidays and birthdays - and is told just that.
+// (backend routers/calendar.py): deadlines to whoever keeps them (Бюджет -
+// manage_budget), money and VAT to who handles them. A person with none of
+// that sees their own shifts and leave, holidays and birthdays - and is
+// told just that. By the ticks alone: the owner holds every one of them.
 const MONEY_RIGHTS: Permission[] = [
   'manage_invoices', 'add_revenue', 'issue_invoices', 'manage_budget', 'manage_payroll', 'view_personal_wallet', 'view_statistics',
 ];
 
-export function calendarSubtitleKey(hasPermission: HasPermission, role?: string | null): string {
-  const seesMoney = role === 'owner' || role === 'manager' || MONEY_RIGHTS.some((p) => hasPermission(p));
+export function calendarSubtitleKey(hasPermission: HasPermission): string {
+  const seesMoney = MONEY_RIGHTS.some((p) => hasPermission(p));
   return seesMoney ? 'profile.calendarDesc' : 'profile.calendarDescOwn';
 }

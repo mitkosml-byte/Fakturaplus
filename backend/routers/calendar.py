@@ -4,7 +4,7 @@ already keeps, under the rights of whoever looks:
 
 - the calendar's own events, personal and shared (routers/collaboration);
 - the business's deadlines, with their repeats (routers/deadlines) - for
-  the owner and the manager, who keep them;
+  whoever keeps them (the right manage_budget, not a role);
 - money due: supplier invoices by their due date, what customers owe, the
   invoices that repeat, the recurring expenses, the payroll's pay day and
   the personal notebook - server.dated_money, the very count the cash flow
@@ -21,7 +21,7 @@ from fastapi import APIRouter
 from server import *
 import server
 
-from routers.deadlines import DEADLINE_ROLES, add_months, deadline_view, step_months
+from routers.deadlines import add_months, deadline_view, keeps_deadlines, step_months
 from services import cash_flow as cash_flow_service
 from services import day_card as dc
 from services import people
@@ -340,7 +340,7 @@ async def get_calendar(start: str, end: str, language: Optional[str] = None, cur
         raise HTTPException(status_code=400, detail="Невалиден период")
     company_id, scope = await get_company_scope(current_user)
     perms = set(current_user.permissions or [])
-    can = {"events": bool(company_id) and "team_collaboration" in perms, "deadlines": bool(company_id) and current_user.role in DEADLINE_ROLES}
+    can = {"events": bool(company_id) and "team_collaboration" in perms, "deadlines": bool(company_id) and keeps_deadlines(current_user)}
     if not company_id:
         return {"start": first.isoformat(), "end": last.isoformat(), "today": today_local().isoformat(), "items": [], "can": can}
     company = await server.db.companies.find_one({"id": company_id}, {"_id": 0}) or {}

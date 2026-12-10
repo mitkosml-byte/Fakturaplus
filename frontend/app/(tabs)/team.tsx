@@ -90,7 +90,7 @@ export default function TeamScreen() {
       ? [{
           key: 'calendar',
           title: t('profile.calendar'),
-          subtitle: t(calendarSubtitleKey(hasPermission, user?.role)),
+          subtitle: t(calendarSubtitleKey(hasPermission)),
           icon: 'calendar' as const,
           iconBg: withAlpha(COLORS.primary, 0.15),
           iconColor: COLORS.primary,

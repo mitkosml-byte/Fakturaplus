@@ -1,6 +1,7 @@
-"""The business's own deadlines (Н10): what the owner enters, how often it
-comes back and how early to hear of it - reminded on Home before it, moved
-to its next date once done. The dates are the owner's; no law is read."""
+"""The business's own deadlines (Н10): what the business enters, how often
+it comes back and how early to hear of it - reminded on Home before it,
+moved to its next date once done. The dates are the business's own; no law
+is read. Kept by whoever holds the ticked right, not by a role."""
 import asyncio
 from datetime import date
 
@@ -86,7 +87,10 @@ def test_n10_reminded_before_and_moved_on_once_done(client, on_today):
     ]
 
 
-def test_n10_kept_by_the_owner_or_a_manager(client, on_today):
+def test_n10_kept_by_whoever_holds_the_right(client, on_today):
+    """„Бюджет, ДМА, срокове, график и отсъствия“ (manage_budget), not the
+    role: the accountant who follows the VAT and NAP dates has it by
+    default; a manager the owner unticked it for does not."""
     company_id, _, owner = _company()
     deadline = client.post("/api/deadlines", headers=owner, json={"title": "Технически преглед", "due_date": "2026-11-18"}).json()
     _, staff = _user(company_id, "staff", ["add_revenue", "view_statistics"], "Служител")
@@ -94,6 +98,20 @@ def test_n10_kept_by_the_owner_or_a_manager(client, on_today):
     assert "deadlines" not in _signals(client, staff)
     _, manager = _user(company_id, "manager", list(server.ROLE_PERMISSIONS["manager"]), "Управител")
     assert [d["title"] for d in client.get("/api/deadlines", headers=manager).json()] == ["Технически преглед"]
+
+    # The accountant as invited: the list, the reminder on Home, marking it done.
+    _, accountant = _user(company_id, "accountant", list(server.ROLE_PERMISSIONS["accountant"]), "Счетоводител")
+    assert [d["title"] for d in client.get("/api/deadlines", headers=accountant).json()] == ["Технически преглед"]
+    assert "deadlines" in _signals(client, accountant)
+    # A manager without the tick sees and adds none; one of the staff with it keeps them.
+    _, unticked = _user(company_id, "manager", sorted(server.ROLE_PERMISSIONS["manager"] - {"manage_budget"}), "Управител Втори")
+    assert client.get("/api/deadlines", headers=unticked).status_code == 403
+    assert client.post("/api/deadlines", headers=unticked, json={"title": "Х", "due_date": "2026-11-20"}).status_code == 403
+    assert "deadlines" not in _signals(client, unticked)
+    _, keeper = _user(company_id, "staff", ["manage_budget"], "Служител Втори")
+    added = client.post("/api/deadlines", headers=keeper, json={"title": "Застраховка", "due_date": "2026-11-25"})
+    assert added.status_code == 200
+    assert client.delete(f"/api/deadlines/{added.json()['id']}", headers=keeper).status_code == 200
     _, _, stranger = _company()
     assert client.get("/api/deadlines", headers=stranger).json() == []
     assert client.post(f"/api/deadlines/{deadline['id']}/done", headers=stranger, json={"due_date": "2026-11-18"}).status_code == 404

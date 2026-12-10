@@ -275,7 +275,7 @@ export interface RecurringInvoiceInput {
   is_active?: boolean;
 }
 
-// The business's own deadlines (Н10): what the owner enters - an
+// The business's own deadlines (Н10): what whoever keeps them enters - an
 // insurance, an inspection, a contract, what the accountant needs.
 export type DeadlineCategory = 'insurance' | 'inspection' | 'contract' | 'accountant' | 'tax' | 'license' | 'other';
 export type DeadlineRepeat = 'none' | 'monthly' | 'quarterly' | 'half_yearly' | 'yearly' | 'months';

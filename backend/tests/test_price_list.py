@@ -119,7 +119,7 @@ def test_n8_the_list_for_documents_and_who_sees_what(free_client):
     assert client.get("/api/price-list/sold-items", headers=owner).json() == []
     assert client.post("/api/price-list", headers=owner, json={"name": "консултация", "price": 1}).status_code == 409
 
-    # Whoever sells reads the prices - not what they cost; only the owner or a manager sets them.
+    # Whoever sells reads the prices - not what they cost; whoever issues invoices sets them.
     _, cashier = _user(company_id, "staff", ["add_revenue"], "Касиер")
     listed = client.get("/api/price-list", headers=cashier).json()
     assert (listed["can_edit"], listed["sees_costs"]) == (False, False)
@@ -129,6 +129,21 @@ def test_n8_the_list_for_documents_and_who_sees_what(free_client):
     assert client.get("/api/price-list/purchase-items", headers=cashier).status_code == 403
     _, nobody = _user(company_id, "staff", ["view_calendar"], "Друг")
     assert client.get("/api/price-list", headers=nobody).status_code == 403
+
+    # By the ticked right „Издаване на фактури и ценоразпис“, not the role:
+    # one of the staff with it sets a price; a manager without it does not.
+    _, issuer = _user(company_id, "staff", ["issue_invoices"], "Фактуриращ")
+    listed = client.get("/api/price-list", headers=issuer).json()
+    assert (listed["can_edit"], listed["sees_costs"]) == (True, False)
+    assert client.put(f"/api/price-list/{entry['id']}", headers=issuer, json={"price": 160}).json()["price"] == 160
+    added = client.post("/api/price-list", headers=issuer, json={"name": "Одит", "unit": "час", "price": 90})
+    assert added.status_code == 200
+    assert client.delete(f"/api/price-list/{added.json()['id']}", headers=issuer).status_code == 200
+    _, manager = _user(company_id, "manager", sorted(server.ROLE_PERMISSIONS["manager"] - {"issue_invoices"}), "Управител")
+    listed = client.get("/api/price-list", headers=manager).json()
+    assert (listed["can_edit"], listed["sees_costs"]) == (False, True)
+    assert client.put(f"/api/price-list/{entry['id']}", headers=manager, json={"price": 1}).status_code == 403
+    assert client.post(f"/api/price-list/{entry['id']}/keep", headers=manager).status_code == 403
     _, _, stranger = _company()
     assert client.get("/api/price-list", headers=stranger).json()["entries"] == []
     assert client.put(f"/api/price-list/{entry['id']}", headers=stranger, json={"price": 1}).status_code == 404

@@ -82,7 +82,8 @@ export const PERMISSION_LABELS: Record<Permission, { bg: string; en: string }> =
   manage_users: { bg: 'Управление на потребители', en: 'Manage users' },
   manage_company: { bg: 'Настройки на фирмата', en: 'Company settings' },
   view_audit_log: { bg: 'Одит лог', en: 'Audit log' },
-  manage_budget: { bg: 'Бюджет, ДМА, график и отсъствия', en: 'Budget, fixed assets, schedule and absences' },
+  // The business's deadlines go with it too (routers/deadlines.py).
+  manage_budget: { bg: 'Бюджет, ДМА, срокове, график и отсъствия', en: 'Budget, fixed assets, deadlines, schedule and absences' },
   // Whoever keeps the payroll also sees the salaries in the totals - for
   // anyone else they are out of every sum (get_financial_visibility).
   manage_payroll: { bg: 'Заплати и ведомости (вижда ги и в сумите; плащане по график)', en: 'Salaries and payroll (sees them in the totals too; schedule pay)' },
@@ -90,7 +91,8 @@ export const PERMISSION_LABELS: Record<Permission, { bg: string; en: string }> =
   view_statistics: { bg: 'Разширена статистика', en: 'Advanced statistics' },
   manage_invoices: { bg: 'Фактури', en: 'Invoices' },
   add_revenue: { bg: 'Въвеждане на оборот, сметки и вземания', en: 'Enter revenue, bills and receivables' },
-  issue_invoices: { bg: 'Издаване на фактури (анулира само собственик/управител)', en: 'Issue invoices (only owner/manager cancel)' },
+  // Whoever issues the invoices also sets the prices on them (routers/price_list.py).
+  issue_invoices: { bg: 'Издаване на фактури и ценоразпис (анулира само собственик/управител)', en: 'Issue invoices and the price list (only owner/manager cancel)' },
   add_expenses: { bg: 'Въвеждане на разходи', en: 'Enter expenses' },
   view_pocket_money: { bg: 'Вижда бакшиша', en: 'Sees tips' },
   view_off_book_expenses: { bg: 'Вижда разходи "в канала"', en: 'Sees off-book expenses' },

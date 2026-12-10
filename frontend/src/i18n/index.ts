@@ -5812,7 +5812,7 @@ export const translations: Translations = {
   },
   'companySwitcher.newCompanyMissingFields': { bg: 'Въведете име и ЕИК на новата фирма', en: 'Enter the new company\'s name and EIK' },
   'companySwitcher.newCompanyCreated': { bg: 'Новата фирма е създадена', en: 'The new company was created' },
-  'invitations.accountantHint': { bg: 'Достъп до статистики, фактури, ведомости и ДМА на тази фирма, без право да управлява потребители или данните на фирмата. Може да работи с няколко фирми клиенти от един акаунт.', en: "Access to this company's statistics, invoices, payroll and fixed assets, without managing users or company settings. Can work across several client companies from one account." },
+  'invitations.accountantHint': { bg: 'Достъп до статистики, фактури, ведомости, ДМА и сроковете на тази фирма, без право да управлява потребители или данните на фирмата. Може да работи с няколко фирми клиенти от един акаунт.', en: "Access to this company's statistics, invoices, payroll, fixed assets and deadlines, without managing users or company settings. Can work across several client companies from one account." },
   'invitations.permissionsTitle': { bg: 'Права на достъп', en: 'Access permissions' },
   'invitations.permissionsHint': { bg: 'Отметнати са правата по подразбиране за тази роля. Може да ги коригирате.', en: "The role's default permissions are pre-checked. You can adjust them." },
   'users.editAccess': { bg: 'Роля и права', en: 'Role and rights' },

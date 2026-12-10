@@ -576,6 +576,12 @@ export default function BillingDocumentsScreen() {
             >
               {/* What belongs to issuing invoices, one tap each (Л8). */}
               <View style={styles.toolsRow}>
+                {/* The prices the documents carry: set by whoever issues
+                    invoices, read by everyone here. */}
+                <TouchableOpacity style={styles.toolLink} onPress={() => router.push('/price-list')} testID="billing-price-list">
+                  <Ionicons name="pricetags-outline" size={14} color={COLORS.success} />
+                  <Text style={styles.toolLinkText}>{t('priceList.title')}</Text>
+                </TouchableOpacity>
                 {hasPermission('issue_invoices') && (
                   <TouchableOpacity style={styles.toolLink} onPress={() => router.push('/recurring-invoices')}>
                     <Ionicons name="repeat-outline" size={14} color={COLORS.success} />
