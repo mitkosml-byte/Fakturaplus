@@ -72,7 +72,9 @@ def test_the_card_gathers_what_concerns_the_supplier(client):
         price = 1.6 if index < len(days) - 1 else 1.8
         _buy(client, owner, "Мелница Пробна ООД", f"MP-{index}", day.isoformat(), 48.0, eik="200000037", method="cash",
              items=[("Брашно тип 500", 25, "кг", price)])
-    open_invoice = _buy(client, owner, "Мелница Пробна ООД", "MP-OPEN", _day(-2), 300.0, eik="200000037", due=_day(5))
+    # Today: always after the deliveries above, whatever day of the week it is
+    # (two days back fell before yesterday's delivery on a Tuesday or Friday).
+    open_invoice = _buy(client, owner, "Мелница Пробна ООД", "MP-OPEN", _day(0), 300.0, eik="200000037", due=_day(5))
     assert client.post("/api/recurring-expenses", headers=owner, json={
         "description": "Доставка на брашно - абонамент", "amount": 150, "day_of_month": 5, "kind": "invoice",
         "supplier_name": "Мелница Пробна ООД", "supplier_eik": "200000037",
