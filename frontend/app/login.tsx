@@ -14,8 +14,11 @@ import { useLanguageStore, useTranslation } from '../src/i18n';
 import { api } from '../src/services/api';
 import { setStoredToken, cookieOnlySession, keepTokenSession } from '../src/utils/tokenStorage';
 import { COLORS, withAlpha } from '../src/theme/colors';
-import type { LoginChallenge, LoginSession } from '../src/types';
-import { isPilotCode } from '../src/utils/pilot';
+import type { InvitationPreview, LoginChallenge, LoginSession, User } from '../src/types';
+import { codeFrom, isInvitationCode, isPilotCode } from '../src/utils/codes';
+import { markFreshSignIn } from '../src/utils/signInFlow';
+import { Toast } from '../src/utils/toast';
+import { InvitationCard } from '../src/components/InvitationCard';
 
 const BACKGROUND_IMAGE = 'https://images.unsplash.com/photo-1571161535093-e7642c4bd0c8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjh8MHwxfHNlYXJjaHwzfHxjYWxtJTIwbmF0dXJlJTIwbGFuZHNjYXBlfGVufDB8fHxibHVlfDE3Njk3OTQ3ODF8MA&ixlib=rb-4.1.0&q=85';
 
@@ -41,6 +44,11 @@ export default function LoginScreen() {
   // се по покана").
   const [showInviteCode, setShowInviteCode] = useState(false);
   const [inviteCode, setInviteCode] = useState('');
+  // A team's invitation in the link (or typed): whose it is, said before
+  // anything is made - and for an email that has an account, sign in and
+  // join instead of a second account.
+  const [invite, setInvite] = useState<InvitationPreview | null>(null);
+  const [inviteProblem, setInviteProblem] = useState<string | null>(null);
   // While the pilot is closed, a new account needs a code: said before
   // anything is typed, with the code's field open.
   const [inviteOnly, setInviteOnly] = useState(false);
@@ -56,12 +64,47 @@ export default function LoginScreen() {
   }, []);
 
   useEffect(() => {
-    const fromLink = typeof params.code === 'string' ? params.code.toUpperCase().replace(/\s/g, '').slice(0, 8) : '';
+    const fromLink = typeof params.code === 'string' ? codeFrom(params.code) : '';
     if (!fromLink) return;
     setAuthMode('register');
     setShowInviteCode(true);
     setInviteCode(fromLink);
   }, [params.code]);
+
+  useEffect(() => {
+    setInvite(null);
+    setInviteProblem(null);
+    if (!isInvitationCode(inviteCode)) return;
+    let current = true;
+    api.lookupInvitation(inviteCode)
+      .then((found) => {
+        if (!current) return;
+        setInvite(found);
+        if (found.email) setEmail(found.email);
+        if (found.name) setName((typed) => typed || found.name || '');
+        setAuthMode(found.has_account ? 'login' : 'register');
+      })
+      .catch((error: any) => {
+        if (current) setInviteProblem(error.message);
+      });
+    return () => {
+      current = false;
+    };
+  }, [inviteCode]);
+
+  // Signed in from an invitation's link: it is taken up right away - the
+  // person came to join, not to look for the screen where that is done.
+  const joinAfterSignIn = async (signedIn: User): Promise<User> => {
+    if (!invite) return signedIn;
+    try {
+      const joined = await api.acceptInvitation(invite.code);
+      Toast.success(joined.message);
+      return await api.getMe();
+    } catch (error: any) {
+      Alert.alert(t('common.error'), error.message);
+      return signedIn;
+    }
+  };
 
   const handleEmailAuth = async () => {
     if (!email.trim()) {
@@ -80,18 +123,11 @@ export default function LoginScreen() {
     setIsProcessing(true);
     try {
       if (authMode === 'register') {
+        // A code that does not work makes nothing (the server says why):
+        // the person corrects it or signs up without it.
         const result = await api.register(email.trim(), password, name.trim(), inviteCode.trim() || undefined);
         await keepSession(result);
-        // The account already exists and is logged in at this point - an
-        // invalid/expired code (invite_error) doesn't undo that, it just
-        // means they landed in their own new company instead of the
-        // inviter's. Say so, but don't block sign-up over it.
-        if (inviteCode.trim() && result.invite_error) {
-          Alert.alert(
-            t('login.codeDidntWork'),
-            result.invite_error + '\n\n' + t('login.accountCreatedTryAgain')
-          );
-        } else if (result.user.invite_pending) {
+        if (result.user.invite_pending) {
           // A good invitation waits for the email's code (P1-7).
           Alert.alert(t('verifyEmail.title'), t('login.confirmEmailFirst').replace('{email}', result.user.email));
         } else if (result.pilot_until) {
@@ -99,7 +135,10 @@ export default function LoginScreen() {
             t('login.pilotWelcomeTitle'),
             t('login.pilotWelcomeBody').replace('{date}', format(new Date(result.pilot_until), 'd MMMM yyyy', { locale: dateLocale })),
           );
+        } else if (invite) {
+          Toast.success(t('invite.joined').replace('{company}', invite.company_name));
         }
+        markFreshSignIn();
         setUser(result.user);
       } else {
         const result = await api.login(email.trim(), password);
@@ -110,7 +149,9 @@ export default function LoginScreen() {
           return;
         }
         await keepSession(result);
-        setUser(result.user);
+        const signedIn = await joinAfterSignIn(result.user);
+        markFreshSignIn();
+        setUser(signedIn);
       }
       // The root layout's auth guard navigates to /(tabs) once
       // isAuthenticated flips true - no manual navigation needed here.
@@ -149,7 +190,9 @@ export default function LoginScreen() {
       const session = await api.loginSecondStep(challenge.challenge_token, code.trim());
       await keepSession(session);
       setChallenge(null);
-      setUser(session.user);
+      const signedIn = await joinAfterSignIn(session.user);
+      markFreshSignIn();
+      setUser(signedIn);
     } catch (error: any) {
       setCode('');
       Alert.alert(t('common.error'), error.message);
@@ -262,6 +305,20 @@ export default function LoginScreen() {
                   </TouchableOpacity>
                 </View>
               ) : (<>
+              {invite ? (
+                <InvitationCard
+                  invitation={invite}
+                  hint={invite.has_account
+                    ? t('invite.hasAccountHint').replace('{email}', invite.email || '')
+                    : t('invite.newAccountHint')}
+                />
+              ) : inviteProblem ? (
+                <View style={styles.inviteProblem} testID="invitation-problem">
+                  <Ionicons name="alert-circle-outline" size={20} color={COLORS.warning} />
+                  <Text style={styles.inviteProblemText}>{t('invite.problem').replace('{problem}', inviteProblem)}</Text>
+                </View>
+              ) : null}
+
               {/* Auth Mode Toggle */}
               <View style={styles.authToggle}>
                 <TouchableOpacity 
@@ -312,7 +369,10 @@ export default function LoginScreen() {
                     autoCapitalize="none"
                     textContentType="username"
                     autoComplete="email"
+                    // The invitation is for this email: nothing to mistype.
+                    editable={!invite?.email}
                   />
+                  {invite?.email ? <Ionicons name="lock-closed" size={16} color={COLORS.textMuted} /> : null}
                 </View>
 
                 <View style={styles.inputContainer}>
@@ -370,10 +430,11 @@ export default function LoginScreen() {
                       placeholder={inviteOnly ? t('login.inviteCodeRequiredPlaceholder') : t('login.inviteCodePlaceholder')}
                       placeholderTextColor={COLORS.textMuted}
                       value={inviteCode}
-                      onChangeText={(v) => setInviteCode(v.toUpperCase())}
+                      // Typed on a Bulgarian keyboard, with a space, or the
+                      // whole message pasted: the code in it (utils/codes).
+                      onChangeText={(v) => setInviteCode(codeFrom(v))}
                       autoCapitalize="characters"
                       autoCorrect={false}
-                      maxLength={8}
                     />
                   </View>
                 )}
@@ -577,6 +638,18 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     textAlign: 'center',
   },
+  inviteProblem: {
+    flexDirection: 'row',
+    gap: 10,
+    alignItems: 'flex-start',
+    padding: 12,
+    marginBottom: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: withAlpha(COLORS.warning, 0.4),
+    backgroundColor: withAlpha(COLORS.warning, 0.12),
+  },
+  inviteProblemText: { flex: 1, color: COLORS.textLight, fontSize: 13, lineHeight: 19 },
   inviteCodeToggle: {
     flexDirection: 'row',
     alignItems: 'center',

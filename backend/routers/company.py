@@ -31,6 +31,7 @@ from server import (
     _team_channel_id,
 )
 import server
+from services import codes
 from services import people
 from services import pilot
 
@@ -38,6 +39,80 @@ router = APIRouter(prefix="/api")
 
 ACCOUNTANT_NOT_TEAM = "Счетоводителят отвън получава достъп, но не е човек от екипа - поканете го без да избирате човек."
 PERSON_HAS_ACCOUNT = "Този човек вече има профил в приложението."
+INVALID_INVITATION = "Невалиден или изтекъл код"
+INVITATION_EXPIRED = "Поканата е изтекла"
+INVITATION_OTHER_EMAIL = "Тази покана е издадена за друг имейл адрес"
+OWN_COMPANY_INVITATION = "Това е покана за вашата фирма - изпратете линка на човека, за когото е."
+
+
+def invitation_link(code: str) -> str:
+    """The link an invitation is shared with: it opens the sign-up (or the
+    sign-in, for an email that has an account) with the code in it."""
+    return f"{server.FRONTEND_URL}/login?code={code}"
+
+
+async def pending_invitation(raw_code: Optional[str]) -> Tuple[Optional[dict], Optional[str]]:
+    """The invitation a code is for while it can still be taken up - or
+    None and why not. The code as typed: Cyrillic look-alikes, spaces and
+    an O for a 0 are read as meant (services/codes)."""
+    code = codes.invitation(raw_code)
+    if not code:
+        return None, INVALID_INVITATION
+    invitation = await server.db.invitations.find_one({"code": code, "status": "pending"}, {"_id": 0})
+    if not invitation:
+        return None, INVALID_INVITATION
+    expires_at = invitation["expires_at"]
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if expires_at < datetime.now(timezone.utc):
+        await server.db.invitations.update_one({"id": invitation["id"]}, {"$set": {"status": "expired"}})
+        return None, INVITATION_EXPIRED
+    return invitation, None
+
+
+# What a company made at sign-up holds by itself before anything is done in
+# it: the account and its membership, the account's person card and credit
+# balance, and the AI line and errors of its screens. A company with
+# anything else - a record, a pilot place, a purchase, another person - was
+# used and stays.
+UNTOUCHED_COLLECTIONS = {
+    "users", "company_memberships", "employees", "scan_balances", "day_lines", "ai_usage_log", "error_log",
+}
+# Of those, what goes with the company when it is removed (the cost and
+# error history stays with the program's owner).
+UNTOUCHED_REMOVED = ("company_memberships", "employees", "scan_balances", "day_lines")
+
+
+async def untouched_own_company(company_id: Optional[str], user_id: str) -> bool:
+    """Whether a company the account owns is the one made for it at sign-up
+    and never used - nothing to keep when the account joins a team."""
+    if not company_id:
+        return False
+    company = await server.db.companies.find_one({"id": company_id}, {"_id": 0, "eik": 1})
+    if not company or not str(company.get("eik") or "").startswith("AUTO"):
+        return False
+    for name in await server.db.list_collection_names():
+        if name in UNTOUCHED_COLLECTIONS:
+            continue
+        if await server.db[name].find_one({"company_id": company_id}, {"_id": 1}):
+            return False
+    others = {"company_id": company_id, "user_id": {"$ne": user_id}}
+    if await server.db.users.find_one(others, {"_id": 1}) or await server.db.company_memberships.find_one(others, {"_id": 1}):
+        return False
+    cards = await server.db.employees.find({"company_id": company_id}, {"_id": 0, "linked_user_id": 1}).to_list(10)
+    return all(card.get("linked_user_id") == user_id for card in cards)
+
+
+# Who joins a team as one of its people: a company of their own, never
+# used, is only in the way. An accountant or a co-owner keeps theirs - they
+# may well run a business of their own in it later.
+TEAM_ROLES = ("staff", "manager")
+
+
+async def remove_untouched_company(company_id: str) -> None:
+    for name in UNTOUCHED_REMOVED:
+        await server.db[name].delete_many({"company_id": company_id})
+    await server.db.companies.delete_one({"id": company_id})
 
 @router.get("/utils/validate-eik")
 async def check_eik(eik: str, current_user: User = Depends(get_current_user)):
@@ -174,6 +249,7 @@ async def create_invitation(invitation_data: InvitationCreate, current_user: Use
         "invitation": {
             "id": invitation.id,
             "code": invitation.code,
+            "link": invitation_link(invitation.code),
             "expires_at": invitation.expires_at.isoformat(),
             "company_name": company_name
         }
@@ -192,8 +268,39 @@ async def get_invitations(current_user: User = Depends(get_current_user)):
         {"company_id": current_user.company_id},
         {"_id": 0}
     ).sort("created_at", -1).to_list(100)
-    
+    for invitation in invitations:
+        invitation["link"] = invitation_link(invitation["code"])
     return invitations
+
+
+@router.get("/invitations/lookup")
+@limiter.limit("20/minute")
+async def look_up_invitation(request: Request, code: str = ""):
+    """What an invitation's link is for, before any account is made: whose
+    team, in what role, for which email and person - and whether that email
+    already has an account here, which then signs in and joins instead of
+    making a second one. Public: the code is the invitation."""
+    invitation, problem = await pending_invitation(code)
+    if not invitation:
+        raise HTTPException(status_code=404, detail=problem)
+    company = await server.db.companies.find_one({"id": invitation["company_id"]}, {"_id": 0, "name": 1})
+    person = None
+    if invitation.get("employee_id"):
+        person = await server.db.employees.find_one(
+            {"id": invitation["employee_id"], "company_id": invitation["company_id"]}, {"_id": 0, "name": 1},
+        )
+    email = (invitation.get("email") or "").strip().lower() or None
+    has_account = bool(email and await server.db.users.find_one({"email": email}, {"_id": 1}))
+    return {
+        "code": invitation["code"],
+        "company_id": invitation["company_id"],
+        "company_name": (company or {}).get("name") or "",
+        "role": invitation["role"],
+        "email": email,
+        "name": (person or {}).get("name"),
+        "has_account": has_account,
+        "expires_at": invitation["expires_at"].isoformat() if isinstance(invitation["expires_at"], datetime) else invitation["expires_at"],
+    }
 
 @router.delete("/invitations/{invitation_id}")
 async def cancel_invitation(invitation_id: str, current_user: User = Depends(get_current_user)):
@@ -253,7 +360,7 @@ async def accept_invitation_code(current_user: User, raw_code: str) -> dict:
     whose email is confirmed may join: invitations go to a person by their
     email, and an account opened with someone else's email must not walk
     into that person's team."""
-    code = str(raw_code or "").upper().strip()
+    code = codes.clean(raw_code)
 
     if not code:
         raise HTTPException(status_code=400, detail="Въведете код на поканата")
@@ -264,30 +371,16 @@ async def accept_invitation_code(current_user: User, raw_code: str) -> dict:
     if not current_user.email_verified:
         raise HTTPException(status_code=403, detail=EMAIL_NOT_VERIFIED_FOR_INVITATION)
 
-    # Find valid invitation
-    invitation = await server.db.invitations.find_one({
-        "code": code,
-        "status": "pending"
-    })
-
+    invitation, problem = await pending_invitation(code)
     if not invitation:
-        raise HTTPException(status_code=404, detail="Невалиден или изтекъл код")
-
-    # Check expiry
-    expires_at = invitation["expires_at"]
-    if expires_at.tzinfo is None:
-        expires_at = expires_at.replace(tzinfo=timezone.utc)
-
-    if expires_at < datetime.now(timezone.utc):
-        await server.db.invitations.update_one(
-            {"id": invitation["id"]},
-            {"$set": {"status": "expired"}}
-        )
-        raise HTTPException(status_code=400, detail="Поканата е изтекла")
+        raise HTTPException(status_code=404 if problem == INVALID_INVITATION else 400, detail=problem)
 
     # If the invitation was issued to a specific email, only that account may accept it
     if invitation.get("email") and invitation["email"].lower() != current_user.email.lower():
-        raise HTTPException(status_code=403, detail="Тази покана е издадена за друг имейл адрес")
+        raise HTTPException(status_code=403, detail=INVITATION_OTHER_EMAIL)
+    # The owner trying the link on their own phone: not theirs to take.
+    if invitation["company_id"] == current_user.company_id:
+        raise HTTPException(status_code=400, detail=OWN_COMPANY_INVITATION)
 
     # Accountant AND owner invitations don't require leaving your current
     # company first - a счетоводител can hold access to several client
@@ -305,9 +398,18 @@ async def accept_invitation_code(current_user: User, raw_code: str) -> dict:
     invitation_permissions = invitation.get("permissions") or resolve_permissions(invitation["role"], None)
 
     # Preserve whatever company/role the user is switching away from as a
-    # membership, so they can switch back to it later.
+    # membership, so they can switch back to it later - unless it is the
+    # company made at sign-up and never used (a code that did not work
+    # once made one): nothing in it to switch back to, and no second
+    # company to puzzle over.
     if current_user.company_id:
-        await ensure_membership(current_user.user_id, current_user.company_id, current_user.role, current_user.permissions)
+        if (
+            invitation["role"] in TEAM_ROLES and current_user.role == "owner"
+            and await untouched_own_company(current_user.company_id, current_user.user_id)
+        ):
+            await remove_untouched_company(current_user.company_id)
+        else:
+            await ensure_membership(current_user.user_id, current_user.company_id, current_user.role, current_user.permissions)
     await ensure_membership(current_user.user_id, invitation["company_id"], invitation["role"], invitation_permissions)
 
     # Accept invitation - link user to company (this becomes their new
@@ -349,6 +451,13 @@ async def get_company_memberships(current_user: User = Depends(get_current_user)
     memberships = await server.db.company_memberships.find(
         {"user_id": current_user.user_id}, {"_id": 0}
     ).to_list(100)
+    # A person of a team still holding the company once made for them and
+    # never used (joined before such a company went on joining): it goes.
+    if current_user.role in TEAM_ROLES:
+        for membership in [m for m in memberships if m.get("role") == "owner" and m["company_id"] != current_user.company_id]:
+            if await untouched_own_company(membership["company_id"], current_user.user_id):
+                await remove_untouched_company(membership["company_id"])
+                memberships.remove(membership)
 
     # Backfill: make sure the currently-active company is always
     # represented, even for users who never went through /companies/switch

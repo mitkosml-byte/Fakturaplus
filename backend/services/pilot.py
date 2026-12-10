@@ -23,6 +23,7 @@ from typing import Any, Dict, Optional
 
 from pymongo.errors import DuplicateKeyError
 
+from services import codes
 from services.business_calendar import BUSINESS_TZ, add_months
 
 PILOT_MONTHS = 3
@@ -65,7 +66,8 @@ def _utc(value: Any) -> Optional[datetime]:
 
 
 def normalize_code(raw: Optional[str]) -> str:
-    return "".join(str(raw or "").upper().split())
+    # Typed on a Bulgarian keyboard or with a space in it: the same code.
+    return codes.clean(raw)
 
 
 def looks_like_pilot_code(code: str) -> bool:

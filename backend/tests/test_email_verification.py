@@ -140,8 +140,9 @@ def test_an_invitation_waits_for_the_code(client, mail):
     # Someone registers with that email and the code: the account starts in
     # its own business, the invitation waits for the email's code.
     _, body, headers = _register(client, name="Служител Проба", invitation_code=code, email=invited_email)
-    assert body["invite_error"] is None
+    assert "invite_error" not in body
     assert body["user"]["invite_pending"] is True and body["user"]["company_id"] != owner_company
+    waiting_in = body["user"]["company_id"]
     # Typing the invitation in again does not get around the code.
     early = _post(client, "/api/invitations/accept", headers, {"code": code})
     assert early.status_code == 403
@@ -154,6 +155,9 @@ def test_an_invitation_waits_for_the_code(client, mail):
     assert reply["user"]["invite_pending"] is False
     status = asyncio.run(server.db.invitations.find_one({"code": code}))["status"]
     assert status == "accepted"
+    # The company it waited in was never used: it goes, no second company.
+    assert asyncio.run(server.db.companies.find_one({"id": waiting_in})) is None
+    assert [m["company_id"] for m in client.get("/api/companies/memberships", headers=headers).json()] == [owner_company]
 
 
 def test_without_email_nobody_is_held_back(client, monkeypatch):

@@ -159,6 +159,7 @@ EXACT: Dict[str, str] = {
     'Плащането не е намерено.': 'The payment was not found.',
     'Счетоводителят отвън получава достъп, но не е човек от екипа - поканете го без да избирате човек.': 'An accountant from outside gets access but is not a person of the team - invite them without choosing a person.',
     'Този човек вече има профил в приложението.': 'This person already has an account in the app.',
+    'Това е покана за вашата фирма - изпратете линка на човека, за когото е.': 'This invitation is for your own company - send the link to the person it is for.',
     'Профилът не е от този екип.': 'The account is not from this team.',
     'Този профил вече е свързан с друга карта в екипа.': 'This account is already tied to another card in the team.',
     'И двамата имат заплата - махнете едната във „Ведомост“ и опитайте пак.': 'Both have a salary - remove one in Payroll and try again.',

@@ -33,7 +33,8 @@ from server import (
 import html
 
 import server
-from routers.company import accept_invitation_code
+from routers.company import INVITATION_OTHER_EMAIL, accept_invitation_code, pending_invitation
+from services import codes
 from services import people
 from services import pilot
 from services import two_factor as tf
@@ -259,51 +260,39 @@ async def register_user(request: Request, user_data: UserRegister, response: Res
     user_id = f"user_{uuid.uuid4().hex[:12]}"
     password_hash = pwd_context.hash(user_data.password)
 
-    # If a valid invitation code was supplied, join that company directly
-    # instead of auto-creating one - otherwise the new account would need a
-    # separate accept-invitation call afterward, which fails (the fresh
-    # account already "has a company", tripping the one-company-per-user
-    # rule) since it's not yet a member of anything when this decision is
-    # made. An invalid/expired/mismatched code doesn't fail the whole
-    # registration - it just falls through to the normal own-company path,
-    # with invite_error in the response so the frontend can say why.
+    # A valid invitation's code joins that company directly instead of
+    # auto-creating one - otherwise the new account would need a separate
+    # accept-invitation call afterward, which fails (the fresh account
+    # already "has a company", tripping the one-company-per-user rule).
+    # A code that does not work makes nothing at all: no account, no
+    # company of one's own by mistake, the email still free - the person
+    # sees why and tries again, or signs up without a code.
+    code = codes.clean(user_data.invitation_code)
     invitation = None
-    invite_error = None
-    if user_data.invitation_code:
-        code = user_data.invitation_code.upper().strip()
-        invitation = await server.db.invitations.find_one({"code": code, "status": "pending"})
-        if not invitation:
-            invite_error = "Невалиден или изтекъл код"
-        else:
-            expires_at = invitation["expires_at"]
-            if expires_at.tzinfo is None:
-                expires_at = expires_at.replace(tzinfo=timezone.utc)
-            if expires_at < datetime.now(timezone.utc):
-                await server.db.invitations.update_one({"id": invitation["id"]}, {"$set": {"status": "expired"}})
-                invitation = None
-                invite_error = "Поканата е изтекла"
-            elif invitation.get("email") and invitation["email"].lower() != user_data.email.lower():
-                invitation = None
-                invite_error = "Тази покана е издадена за друг имейл адрес"
-
-    # Not a team's invitation: a code for the pilot, maybe. Whether it still
-    # has a use and a place left is settled when the company is made.
     pilot_code = None
-    if user_data.invitation_code and invitation is None and await pilot.is_pilot_code(server.db, user_data.invitation_code):
-        pilot_code = user_data.invitation_code
-        invite_error = None
+    if code:
+        invitation, problem = await pending_invitation(code)
+        if invitation and invitation.get("email") and invitation["email"].lower() != user_data.email.lower():
+            raise HTTPException(status_code=400, detail=INVITATION_OTHER_EMAIL)
+        # Not a team's invitation: a code for the pilot, maybe. Whether it
+        # still has a use and a place left is settled when the company is made.
+        if invitation is None:
+            if not await pilot.is_pilot_code(server.db, code):
+                raise HTTPException(status_code=400, detail=problem)
+            pilot_code = code
 
     # While the pilot is closed, a new account needs a code: a team's
     # invitation or the pilot's.
     sign_up = await pilot.get_settings(server.db)
     if sign_up["invite_only"] and invitation is None and pilot_code is None:
-        raise HTTPException(status_code=403, detail=invite_error or pilot.INVITE_ONLY)
+        raise HTTPException(status_code=403, detail=pilot.INVITE_ONLY)
 
     # A new account confirms its email with a code (whenever the program
     # sends email at all). Until then a good invitation only waits: the
-    # account starts in its own new company, as with a code that did not
-    # work, and joins the inviter's once the code is in - an invitation goes
-    # to a person by their email, and anyone can type any email here.
+    # account starts in a company of its own and joins the inviter's once
+    # the code is in - an invitation goes to a person by their email, and
+    # anyone can type any email here. That company, never used, goes then
+    # (routers/company: untouched_own_company).
     needs_check = server.EMAIL_FEATURES_ENABLED
     pending_invitation_code = invitation["code"] if invitation and needs_check else None
     if pending_invitation_code:
@@ -321,9 +310,7 @@ async def register_user(request: Request, user_data: UserRegister, response: Res
             try:
                 pilot_place = await pilot.take_place(server.db, pilot_code)
             except pilot.PilotRefused as refused:
-                if sign_up["invite_only"]:
-                    raise HTTPException(status_code=403, detail=refused.message)
-                invite_error = refused.message
+                raise HTTPException(status_code=403 if sign_up["invite_only"] else 400, detail=refused.message)
         # Auto-create company for new user
         company_name = user_data.name.split()[0] + " Company" if user_data.name else "My Company"
         new_company = Company(
@@ -388,7 +375,7 @@ async def register_user(request: Request, user_data: UserRegister, response: Res
     user_doc = await server.db.users.find_one({"user_id": user_id}, {"_id": 0})
     assert user_doc is not None  # the user document was just inserted above under this same user_id
     return {
-        "user": sanitize_user(user_doc), "session_token": session_token, "invite_error": invite_error,
+        "user": sanitize_user(user_doc), "session_token": session_token,
         "email_code_sent": email_code_sent,
         "pilot_until": pilot_joined["until"] if pilot_joined else None,
     }

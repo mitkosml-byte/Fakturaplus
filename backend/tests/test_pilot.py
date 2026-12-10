@@ -103,7 +103,7 @@ def test_a_code_brings_a_new_company_into_the_pilot_for_three_months(client, ope
     reply = _register(client, code["code"].lower()[:4] + " " + code["code"].lower()[4:])
     assert reply.status_code == 200, reply.text
     body = reply.json()
-    assert body["invite_error"] is None and body["pilot_until"]
+    assert "invite_error" not in body and body["pilot_until"]
     company_id = _company_of(reply)
 
     member = _run(server.db.pilot_members.find_one({"company_id": company_id}, {"_id": 0}))
@@ -144,25 +144,30 @@ def test_a_code_brings_a_new_company_into_the_pilot_for_three_months(client, ope
 def test_a_used_up_or_stopped_code_and_a_full_pilot_while_registration_is_open(client, operator):
     one = _new_code(client, operator, "Бизнес група", 1)
     assert _register(client, one["code"]).status_code == 200
-    # Used up: the account is made all the same, without the pilot, and says why.
+    users_before = _run(server.db.users.count_documents({}))
+    # Used up: refused with why, and nothing is made - without the code the
+    # person still signs up while registration is open.
     again = _register(client, one["code"])
-    assert again.status_code == 200 and again.json()["invite_error"] == pilot.CODE_USED_UP
-    assert _run(server.db.pilot_members.find_one({"company_id": _company_of(again)})) is None
+    assert again.status_code == 400 and again.json()["detail"] == pilot.CODE_USED_UP
 
     stopped = _new_code(client, operator, "Бизнес група", 5)
     client.put(f"/api/operator/pilot/codes/{stopped['id']}", headers=operator["headers"], json={"active": False})
-    assert _register(client, stopped["code"]).json()["invite_error"] == pilot.CODE_USED_UP
+    halted = _register(client, stopped["code"])
+    assert halted.status_code == 400 and halted.json()["detail"] == pilot.CODE_USED_UP
 
     # One place in all, and it is taken: the code's use is not spent.
     assert client.put("/api/operator/pilot/settings", headers=operator["headers"],
                       json={"places": 1}).json()["places_left"] == 0
     spare = _new_code(client, operator, "Счетоводител Петрова", 3)
     full = _register(client, spare["code"])
-    assert full.status_code == 200 and full.json()["invite_error"] == pilot.PILOT_FULL
+    assert full.status_code == 400 and full.json()["detail"] == pilot.PILOT_FULL
     assert _run(server.db.pilot_codes.find_one({"id": spare["id"]}))["uses"] == 0
 
-    # An unknown code stays the team invitation's old answer.
-    assert _register(client, "PZZZZZZZ").json()["invite_error"] == "Невалиден или изтекъл код"
+    # An unknown code stays the team invitation's answer.
+    unknown = _register(client, "PZZZZZZZ")
+    assert unknown.status_code == 400 and unknown.json()["detail"] == "Невалиден или изтекъл код"
+    assert _run(server.db.users.count_documents({})) == users_before
+    assert _register(client).status_code == 200
 
 
 def test_registration_by_invitation_only(client, operator):
@@ -176,7 +181,7 @@ def test_registration_by_invitation_only(client, operator):
     refused = _register(client)
     assert refused.status_code == 403 and refused.json()["detail"] == pilot.INVITE_ONLY
     unknown = _register(client, "ABCDEF12")
-    assert unknown.status_code == 403 and unknown.json()["detail"] == "Невалиден или изтекъл код"
+    assert unknown.status_code == 400 and unknown.json()["detail"] == "Невалиден или изтекъл код"
     one = _new_code(client, operator, "Счетоводител Иванова", 1)
     assert _register(client, one["code"]).status_code == 200
     used_up = _register(client, one["code"])

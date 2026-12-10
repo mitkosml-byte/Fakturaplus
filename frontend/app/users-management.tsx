@@ -11,7 +11,6 @@ import {
   Modal,
   ImageBackground,
   RefreshControl,
-  Share,
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -26,6 +25,7 @@ import { formatMoney, parseAmount } from '../src/utils/money';
 import { useAuth } from '../src/contexts/AuthContext';
 import { useTranslation, useLanguageStore } from '../src/i18n';
 import * as Clipboard from 'expo-clipboard';
+import { shareOrCopy } from '../src/utils/share';
 import { getRoleName as sharedGetRoleName, getRoleColor } from '../src/utils/roles';
 import { ROLE_DEFAULT_PERMISSIONS, ConfigurableRole } from '../src/utils/permissions';
 
@@ -90,17 +90,21 @@ export default function UsersManagementScreen() {
   // Invitation code modal
   const [showCodeModal, setShowCodeModal] = useState(false);
   const [invitationCode, setInvitationCode] = useState('');
+  const [invitationLink, setInvitationLink] = useState('');
   const [companyName, setCompanyName] = useState('');
 
   const loadData = useCallback(async () => {
     try {
       // Access to the app is the owner's to see and change.
-      const [peopleData, usersData, invitationsData, ownerActionsData] = await Promise.all([
+      const [peopleData, usersData, invitationsData, ownerActionsData, company] = await Promise.all([
         api.getEmployees(true).catch(() => [] as Employee[]),
         isOwner ? api.getCompanyUsers() : Promise.resolve([] as User[]),
         isOwner ? api.getInvitations() : Promise.resolve([] as Invitation[]),
         isOwner ? api.getOwnerActions() : Promise.resolve([] as OwnerAction[]),
+        // Its name goes in the invitation's message.
+        isOwner ? api.getCompany().catch(() => null) : Promise.resolve(null),
       ]);
+      if (company?.name) setCompanyName(company.name);
       setPeople(peopleData);
       setUsers(usersData);
       setInvitations(invitationsData);
@@ -206,6 +210,7 @@ export default function UsersManagementScreen() {
           employee_id: addMode === 'accountant' ? undefined : personId,
         });
         setInvitationCode(result.invitation.code);
+        setInvitationLink(result.invitation.link);
         setCompanyName(result.invitation.company_name);
         setShowCodeModal(true);
       } else {
@@ -313,21 +318,20 @@ export default function UsersManagementScreen() {
     ]);
   };
 
-  const handleCopyCode = async () => {
-    await Clipboard.setStringAsync(invitationCode);
-    Alert.alert(t('users.copied'), t('users.codeCopiedToClipboard'));
+  // The invitation goes as a link: it opens the sign-up with the code in
+  // it (or the sign-in, for an email that has an account) - nothing to type.
+  const inviteMessage = (link: string, code: string) => t('users.shareInviteMessage')
+    .replace('{company}', companyName)
+    .replace('{link}', link)
+    .replace('{code}', code);
+
+  const sendInvitation = async (link: string, code: string) => {
+    if (await shareOrCopy(inviteMessage(link, code)) === 'copied') Toast.success(t('users.messageCopied'));
   };
 
-  const handleShareCode = async () => {
-    const message = t('users.shareInviteMessage')
-      .replace('{company}', companyName)
-      .replace('{code}', invitationCode);
-    
-    try {
-      await Share.share({ message });
-    } catch (error) {
-      console.error('Error sharing:', error);
-    }
+  const copyLink = async (link: string) => {
+    await Clipboard.setStringAsync(link);
+    Toast.success(t('users.linkCopied'));
   };
 
   const handleCancelInvitation = async (invitationId: string) => {
@@ -687,6 +691,15 @@ export default function UsersManagementScreen() {
                           {getRoleName(invitation.role)}
                         </Text>
                       </View>
+                      {invitation.link && (
+                        <TouchableOpacity
+                          style={styles.cancelButton}
+                          onPress={() => sendInvitation(invitation.link || '', invitation.code)}
+                          accessibilityLabel={t('users.sendLink')}
+                        >
+                          <Ionicons name="share-social" size={22} color={COLORS.primary} />
+                        </TouchableOpacity>
+                      )}
                       <TouchableOpacity
                         style={styles.cancelButton}
                         onPress={() => handleCancelInvitation(invitation.id)}
@@ -1062,7 +1075,24 @@ export default function UsersManagementScreen() {
                           })()}
                         </>
                       ) : openPerson.invited ? (
-                        <Text style={styles.personBlockText}>{t('team.invitedText')}</Text>
+                        <>
+                          <Text style={styles.personBlockText}>{t('team.invitedText')}</Text>
+                          {(() => {
+                            const waiting = invitations.find((i) => i.status === 'pending' && i.employee_id === openPerson.id && i.link);
+                            return waiting ? (
+                              <View style={styles.personActions}>
+                                <TouchableOpacity style={styles.personAction} onPress={() => sendInvitation(waiting.link || '', waiting.code)}>
+                                  <Ionicons name="share-social" size={16} color={COLORS.primary} />
+                                  <Text style={styles.personActionText}>{t('team.sendAgain')}</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity style={styles.personAction} onPress={() => copyLink(waiting.link || '')}>
+                                  <Ionicons name="link" size={16} color={COLORS.primary} />
+                                  <Text style={styles.personActionText}>{t('users.copyLink')}</Text>
+                                </TouchableOpacity>
+                              </View>
+                            ) : null;
+                          })()}
+                        </>
                       ) : (
                         <>
                           <Text style={styles.personBlockText}>{t('team.noAccessText')}</Text>
@@ -1138,20 +1168,21 @@ export default function UsersManagementScreen() {
                 </Text>
                 
                 <View style={styles.codeBox}>
-                  <Text style={styles.codeText}>{invitationCode}</Text>
+                  <Text style={styles.linkText} selectable numberOfLines={2}>{invitationLink}</Text>
+                  <Text style={styles.codeSmall}>{t('users.code')}: {invitationCode}</Text>
                 </View>
 
                 <View style={styles.codeActions}>
-                  <TouchableOpacity style={styles.codeActionButton} onPress={handleCopyCode}>
-                    <Ionicons name="copy" size={20} color={COLORS.primary} />
-                    <Text style={styles.codeActionText}>
-                      {t('users.copy')}
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={styles.codeActionButton} onPress={handleShareCode}>
+                  <TouchableOpacity style={styles.codeActionButton} onPress={() => sendInvitation(invitationLink, invitationCode)}>
                     <Ionicons name="share-social" size={20} color={COLORS.primary} />
                     <Text style={styles.codeActionText}>
-                      {t('users.share')}
+                      {t('users.sendLink')}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.codeActionButton} onPress={() => copyLink(invitationLink)}>
+                    <Ionicons name="link" size={20} color={COLORS.primary} />
+                    <Text style={styles.codeActionText}>
+                      {t('users.copyLink')}
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -1550,6 +1581,18 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 24,
   },
+  linkText: {
+    color: 'white',
+    fontSize: 14,
+    textAlign: 'center',
+  },
+  codeSmall: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+    marginTop: 8,
+    textAlign: 'center',
+    letterSpacing: 1,
+  },
   codeBox: {
     backgroundColor: COLORS.background,
     borderRadius: 12,
@@ -1564,14 +1607,16 @@ const styles = StyleSheet.create({
     color: COLORS.primary,
     letterSpacing: 4,
   },
+  // One under the other: the labels fit any phone.
   codeActions: {
-    flexDirection: 'row',
-    gap: 16,
+    alignSelf: 'stretch',
+    gap: 10,
     marginTop: 24,
   },
   codeActionButton: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 8,
     padding: 12,
     paddingHorizontal: 20,

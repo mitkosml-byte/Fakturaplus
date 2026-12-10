@@ -36,14 +36,6 @@ export const translations: Translations = {
     bg: 'Въведете име',
     en: 'Enter name',
   },
-  'login.codeDidntWork': {
-    bg: 'Кодът не проработи',
-    en: "Code didn't work",
-  },
-  'login.accountCreatedTryAgain': {
-    bg: 'Профилът е създаден. Можете да опитате отново от Профил > Фирма > "Присъедини се по покана".',
-    en: 'Your account was created. You can try again from Profile > Company > "Join by invitation".',
-  },
   'login.loginTab': {
     bg: 'Вход',
     en: 'Login',
@@ -5569,17 +5561,9 @@ export const translations: Translations = {
     bg: 'Въведете имейл или телефон',
     en: 'Enter email or phone',
   },
-  'users.copied': {
-    bg: 'Копирано!',
-    en: 'Copied!',
-  },
-  'users.codeCopiedToClipboard': {
-    bg: 'Кодът е копиран в клипборда',
-    en: 'Code copied to clipboard',
-  },
   'users.shareInviteMessage': {
-    bg: 'Поканен сте да се присъедините към {company}!\n\nКод за достъп: {code}\n\nОтворете приложението Фактура+ и въведете кода в Профил → Фирма → Присъединяване по покана.',
-    en: 'You are invited to join {company}!\n\nAccess code: {code}\n\nOpen the Fakturaplus app and enter the code in Profile → Company → Join by Invitation.',
+    bg: 'Здравейте! Поканени сте в екипа на {company} във Фактура+.\n\nОтворете линка и изберете парола:\n{link}\n\nАко ви попитат за код: {code}',
+    en: 'Hello! You are invited to the team of {company} on Fakturaplus.\n\nOpen the link and choose a password:\n{link}\n\nIf you are asked for a code: {code}',
   },
   'users.cancelInvitationTitle': {
     bg: 'Отмяна на покана',
@@ -5645,17 +5629,24 @@ export const translations: Translations = {
     bg: 'Поканата е създадена!',
     en: 'Invitation Created!',
   },
+  'users.sendLink': { bg: 'Изпрати линка', en: 'Send the link' },
+  'users.copyLink': { bg: 'Копирай линка', en: 'Copy the link' },
+  'users.linkCopied': { bg: 'Линкът е копиран', en: 'Link copied' },
+  'users.messageCopied': { bg: 'Поканата е копирана - поставете я в съобщение (Viber, имейл...)', en: 'The invitation is copied - paste it into a message (Viber, email...)' },
+  'team.sendAgain': { bg: 'Изпрати поканата отново', en: 'Send the invitation again' },
+  'invite.from': { bg: 'Покана от {company}', en: 'Invitation from {company}' },
+  'invite.role': { bg: 'Роля: {role}', en: 'Role: {role}' },
+  'invite.newAccountHint': { bg: 'Изберете парола и влизате направо във фирмата.', en: 'Choose a password and you go straight into the company.' },
+  'invite.hasAccountHint': { bg: 'Вече имате профил с {email}. Въведете паролата си и влизате направо във фирмата.', en: 'You already have an account with {email}. Enter your password and you go straight into the company.' },
+  'invite.problem': { bg: '{problem}. Помолете собственика да ви изпрати поканата отново.', en: '{problem}. Ask the owner to send you the invitation again.' },
+  'invite.joined': { bg: 'Вече сте в {company}', en: 'You are now in {company}' },
+  'invite.joinHint': { bg: 'Натиснете „Присъедини се“ и влизате във фирмата.', en: 'Press "Join" and you are in the company.' },
+  'invite.ownCompany': { bg: 'Това е покана за вашата фирма. Изпратете линка на човека, за когото е.', en: 'This is an invitation to your own company. Send the link to the person it is for.' },
+  'invite.otherEmail': { bg: 'Поканата е за {email}, а сте влезли като {current}. Излезте и отворете линка отново.', en: 'The invitation is for {email}, but you are signed in as {current}. Sign out and open the link again.' },
+  'invite.signOutToJoin': { bg: 'Излез и използвай поканата', en: 'Sign out and use the invitation' },
   'users.shareCodeHint': {
-    bg: 'Споделете кода с поканения потребител:',
-    en: 'Share this code with the invited user:',
-  },
-  'users.copy': {
-    bg: 'Копирай',
-    en: 'Copy',
-  },
-  'users.share': {
-    bg: 'Сподели',
-    en: 'Share',
+    bg: 'Изпратете линка на човека - отваря регистрацията с кода вътре. Нищо не се пише на ръка.',
+    en: 'Send the link to the person - it opens the sign-up with the code in it. Nothing to type.',
   },
   'users.done': {
     bg: 'Готово',

@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Stack, useRouter, useSegments } from 'expo-router';
+import { Stack, useGlobalSearchParams, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { AuthProvider, useAuth } from '../src/contexts/AuthContext';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -8,6 +8,7 @@ import { AppState, StyleSheet, View } from 'react-native';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '../src/queries/queryClient';
 import { OfflineBanner } from '../src/components/OfflineBanner';
+import { takeFreshSignIn } from '../src/utils/signInFlow';
 import { PriceAlertPopup } from '../src/components/PriceAlertPopup';
 import { WalletAlertPopup } from '../src/components/WalletAlertPopup';
 import { OnboardingTutorial } from '../src/components/OnboardingTutorial';
@@ -59,6 +60,7 @@ function useProtectedRoute() {
   const { isAuthenticated, isLoading, user } = useAuth();
   const segments = useSegments();
   const router = useRouter();
+  const { code: linkCode } = useGlobalSearchParams<{ code?: string }>();
 
   // Which screen an error came from, as its route.
   useEffect(() => {
@@ -74,11 +76,23 @@ function useProtectedRoute() {
       // screen that turns it on (the server refuses everything else).
       if (segments[0] !== 'account-security') router.replace('/account-security');
     } else if (isAuthenticated && onLoginScreen) {
-      router.replace('/(tabs)');
+      // An invitation's (or the pilot's) link opened by someone already
+      // signed in: on to join with its code. Signed in on the login screen
+      // just now, the code was used there - Home.
+      const code = typeof linkCode === 'string' ? linkCode : '';
+      if (code && !takeFreshSignIn()) {
+        router.replace({ pathname: '/join-company', params: { code } });
+      } else {
+        takeFreshSignIn();
+        router.replace('/(tabs)');
+      }
     } else if (!isAuthenticated && !onPublicScreen) {
-      router.replace('/login');
+      // Signed out on the way to join (join-company?code=...): the code
+      // goes with them to the login screen.
+      const code = typeof linkCode === 'string' ? linkCode : '';
+      router.replace(code ? { pathname: '/login', params: { code } } : '/login');
     }
-  }, [isAuthenticated, isLoading, segments, user?.two_factor_overdue]);
+  }, [isAuthenticated, isLoading, segments, user?.two_factor_overdue, linkCode]);
 }
 
 function AppShell() {

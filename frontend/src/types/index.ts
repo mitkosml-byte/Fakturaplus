@@ -492,9 +492,27 @@ export interface Invitation {
   role: 'owner' | 'manager' | 'staff' | 'accountant';
   permissions?: string[];
   code: string;
+  // The link it is shared with: it opens the sign-up with the code in it.
+  link?: string;
   status: 'pending' | 'accepted' | 'cancelled' | 'expired';
   expires_at: string;
   created_at: string;
+  // The person of the team it is for, when there is one.
+  employee_id?: string | null;
+}
+
+// What an invitation's link is for, before any account is made
+// (GET /invitations/lookup).
+export interface InvitationPreview {
+  code: string;
+  company_id: string;
+  company_name: string;
+  role: 'owner' | 'manager' | 'staff' | 'accountant';
+  email: string | null;
+  name: string | null;
+  // The email already has an account: it signs in and joins.
+  has_account: boolean;
+  expires_at: string;
 }
 
 // Multi-owner (ООД) protection: removing or demoting a co-owner is never
