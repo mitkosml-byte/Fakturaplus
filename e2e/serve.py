@@ -15,6 +15,7 @@ from fastapi.responses import FileResponse  # noqa: E402
 from mongomock_motor import AsyncMongoMockClient  # noqa: E402
 
 import server  # noqa: E402
+from services import day_card as day_card_service  # noqa: E402
 
 server.db = AsyncMongoMockClient()["browser_checks"]
 server.audit_service.db = server.db
@@ -25,6 +26,17 @@ server.scan_credit_service.db = server.db
 server.AI_FEATURES_ENABLED = False
 server.EMAIL_FEATURES_ENABLED = False
 server.limiter.enabled = False
+
+
+async def _not_looked_up(*_args, **_kwargs):
+    return None
+
+
+# Nor the map and the weather for the day card: a business with an address
+# is not looked up, and the card goes without its weather.
+day_card_service.geocode_city = _not_looked_up
+day_card_service.reverse_geocode = _not_looked_up
+day_card_service.fetch_forecast = _not_looked_up
 
 DIST = Path(sys.argv[1]).resolve()
 

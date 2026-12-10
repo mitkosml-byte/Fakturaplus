@@ -873,6 +873,7 @@ export default function BillingDocumentsScreen() {
                           style={[styles.input, customerEikError && styles.inputErrorBorder]}
                           value={formCustomerEik}
                           onChangeText={(value) => { setFormCustomerEik(value); setCustomerEikError(false); }}
+                          accessibilityLabel={t('billingDocuments.customerEik')}
                           keyboardType="number-pad"
                           maxLength={13}
                           placeholderTextColor={COLORS.textMuted}
@@ -885,6 +886,7 @@ export default function BillingDocumentsScreen() {
                           style={styles.input}
                           value={formCustomerVat}
                           onChangeText={(value) => setFormCustomerVat(value.toUpperCase().replace(/\s/g, ''))}
+                          accessibilityLabel={t('billingDocuments.customerVat')}
                           autoCapitalize="characters"
                           maxLength={20}
                           placeholder={formCustomerEik.trim() ? `BG${formCustomerEik.trim()}` : 'BG'}
@@ -897,6 +899,7 @@ export default function BillingDocumentsScreen() {
                       style={[styles.input, customerAddressError && styles.inputErrorBorder]}
                       value={formCustomerAddress}
                       onChangeText={(value) => { setFormCustomerAddress(value); setCustomerAddressError(false); }}
+                      accessibilityLabel={t('billingDocuments.customerAddress')}
                       placeholderTextColor={COLORS.textMuted}
                     />
                     <Expandable expanded={customerAddressError}>
