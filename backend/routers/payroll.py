@@ -128,6 +128,21 @@ PERSON_HAS_ACCOUNT_DELETE = (
 )
 
 
+HOURLY_RATE_NEEDED = "Посочете ставката на час"
+NO_HOURS = "Няма изработени часове за месеца - въведете ги или ги добавете в графика"
+# What the way a person is paid is made of.
+PAY_TERMS = ("agreement_type", "hourly_rate", "base_salary")
+
+
+def _hourly_terms(agreement: Any, rate: Optional[float]) -> bool:
+    """Whether these are pay by the hour - refused without a rate."""
+    if agreement != PayrollAgreementType.HOURLY.value:
+        return False
+    if not (rate or 0) > 0:
+        raise HTTPException(status_code=400, detail=HOURLY_RATE_NEEDED)
+    return True
+
+
 def _require_team_right(current_user: User) -> set:
     """A person of the team is added or changed by who manages access or
     payroll; their pay only by who has payroll."""
@@ -148,6 +163,11 @@ async def create_employee(employee: EmployeeCreate, current_user: User = Depends
     if "manage_payroll" not in granted:
         employee = EmployeeCreate(name=employee.name, position=employee.position)
     employee.location_id = await require_location(company_id, employee.location_id)
+    # By the hour: a rate, no monthly salary; monthly: no rate.
+    if _hourly_terms(employee.agreement_type, employee.hourly_rate):
+        employee.base_salary = 0
+    else:
+        employee.hourly_rate = None
 
     employee_obj = Employee(user_id=current_user.user_id, company_id=company_id, **employee.model_dump())
     await server.db.employees.insert_one(employee_obj.model_dump())
@@ -188,6 +208,7 @@ async def get_employees(active_only: bool = False, current_user: User = Depends(
             e["base_salary"] = 0
             e["food_vouchers"] = 0
             e["additional_insurance"] = 0
+            e["hourly_rate"] = None
     accounts = {m["user_id"]: m for m in await people.members(server.db, company_id)} if company_id else {}
     invited = set(await server.db.invitations.distinct(
         "employee_id", {"company_id": company_id, "status": "pending", "employee_id": {"$ne": None}},
@@ -242,6 +263,14 @@ async def update_employee(employee_id: str, update: EmployeeUpdate, current_user
     if "location_id" in update_data:
         # "" takes them off any location.
         update_data["location_id"] = await require_location(company_id, update_data["location_id"])
+    if set(PAY_TERMS) & set(update_data):
+        # By the hour: a rate, no monthly salary; monthly: no rate.
+        current = await server.db.employees.find_one({"id": employee_id, **scope}, {"_id": 0}) or {}
+        agreement = update_data.get("agreement_type", current.get("agreement_type") or PayrollAgreementType.GROSS.value)
+        if _hourly_terms(agreement, update_data.get("hourly_rate", current.get("hourly_rate"))):
+            update_data["base_salary"] = 0
+        elif "agreement_type" in update_data or "base_salary" in update_data:
+            update_data["hourly_rate"] = None
     result = await server.db.employees.update_one({"id": employee_id, **scope}, {"$set": update_data})
     if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="Служителят не е намерен")
@@ -324,17 +353,19 @@ async def preview_payroll(entry: PayrollEntryCreate, current_user: User = Depend
         raise HTTPException(status_code=404, detail="Служителят не е намерен")
 
     rates = await get_payroll_rates_dict(company_id, entry.period_year, entry.period_month)
-
-    base_amount = entry.net_target if employee["agreement_type"] == "net" and entry.net_target is not None else (entry.gross_amount if entry.gross_amount is not None else employee["base_salary"])
-
-    return calculate_payroll(
-        base_amount=base_amount,
-        agreement_type=employee["agreement_type"],
-        rates=rates,
-        bonus_amount=entry.bonus_amount,
-        food_vouchers=employee.get("food_vouchers", 0),
-        additional_insurance=employee.get("additional_insurance", 0),
+    # By the hour: the month's hours (the schedule's, unless given) at the rate.
+    return await payroll_breakdown_for(
+        company_id, employee, entry.period_year, entry.period_month, rates,
+        amount=_entry_amount(entry, employee), hours=entry.hours, bonus=entry.bonus_amount,
     )
+
+
+def _entry_amount(entry: PayrollEntryCreate, employee: dict) -> Optional[float]:
+    """The monthly amount given for this entry - the net when agreed in
+    hand - or None for the person's own salary."""
+    if employee.get("agreement_type") == "net" and entry.net_target is not None:
+        return entry.net_target
+    return entry.gross_amount
 
 @router.post("/payroll")
 async def create_payroll_entry(entry: PayrollEntryCreate, current_user: User = Depends(get_current_user)):
@@ -347,17 +378,12 @@ async def create_payroll_entry(entry: PayrollEntryCreate, current_user: User = D
         raise HTTPException(status_code=404, detail="Служителят не е намерен")
 
     rates = await get_payroll_rates_dict(company_id, entry.period_year, entry.period_month)
-
-    base_amount = entry.net_target if employee["agreement_type"] == "net" and entry.net_target is not None else (entry.gross_amount if entry.gross_amount is not None else employee["base_salary"])
-
-    breakdown = calculate_payroll(
-        base_amount=base_amount,
-        agreement_type=employee["agreement_type"],
-        rates=rates,
-        bonus_amount=entry.bonus_amount,
-        food_vouchers=employee.get("food_vouchers", 0),
-        additional_insurance=employee.get("additional_insurance", 0),
+    breakdown = await payroll_breakdown_for(
+        company_id, employee, entry.period_year, entry.period_month, rates,
+        amount=_entry_amount(entry, employee), hours=entry.hours, bonus=entry.bonus_amount,
     )
+    if employee.get("agreement_type") == PayrollAgreementType.HOURLY.value and not breakdown.get("hours"):
+        raise HTTPException(status_code=400, detail=NO_HOURS)
 
     existing = await server.db.payroll_entries.find_one({
         "employee_id": entry.employee_id,
@@ -387,6 +413,7 @@ async def create_payroll_entry(entry: PayrollEntryCreate, current_user: User = D
         "period_month": entry.period_month,
         "period_year": entry.period_year,
         "bonus_amount": round(entry.bonus_amount, 2),
+        "agreement_type": employee.get("agreement_type") or PayrollAgreementType.GROSS.value,
         "notes": entry.notes,
         "image_base64": entry.image_base64,
         "created_at": datetime.now(timezone.utc),

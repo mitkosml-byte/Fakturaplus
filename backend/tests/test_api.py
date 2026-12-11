@@ -2393,7 +2393,7 @@ def test_shift_adjustments(client):
 
     # Scheduled (unadjusted): 4 weeks * 8h * 10 € = 320 €.
     r = client.get(f"/api/schedule/summary?start=2026-11-01&end=2026-11-30&user_id={staff_id}", headers=owner)
-    assert r.json() == {"total_hours": 32, "estimated_pay": 320, "shift_count": 4, "leave_days_excluded": 0}
+    assert r.json() == {"total_hours": 32, "estimated_pay": 320, "shift_count": 4, "leave_days_excluded": 0, "on_payroll": False}
 
     # Staff can't correct their own hours - that's management's call.
     r = client.put(f"/api/schedule/shifts/{shift_id}/occurrences/2026-11-09/adjustment", headers=staff, json={
@@ -2420,7 +2420,7 @@ def test_shift_adjustments(client):
 
     # Summary reflects the correction: 3*8 + 6 = 30h, pay = 300 €.
     r = client.get(f"/api/schedule/summary?start=2026-11-01&end=2026-11-30&user_id={staff_id}", headers=owner)
-    assert r.json() == {"total_hours": 30, "estimated_pay": 300, "shift_count": 4, "leave_days_excluded": 0}
+    assert r.json() == {"total_hours": 30, "estimated_pay": 300, "shift_count": 4, "leave_days_excluded": 0, "on_payroll": False}
 
     # Staff sees the correction - and why - on their OWN schedule. No secret corrections.
     r = client.get("/api/schedule/shifts?start=2026-11-01&end=2026-11-30", headers=staff)

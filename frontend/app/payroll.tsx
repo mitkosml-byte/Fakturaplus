@@ -18,7 +18,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { Alert } from '../src/utils/alert';
 import { api } from '../src/services/api';
-import { Employee, PayrollAgreementType, PayrollRates, PayrollBreakdown, PayrollEntry } from '../src/types';
+import { Employee, HourlyBasis, PayrollAgreementType, PayrollRates, PayrollBreakdown, PayrollEntry } from '../src/types';
 import { format } from 'date-fns/format';
 import { useTranslation } from '../src/i18n';
 import { useAuth } from '../src/contexts/AuthContext';
@@ -27,12 +27,19 @@ import ExcelImportModal from '../src/components/ExcelImportModal';
 import PayrollPdfImportModal from '../src/components/PayrollPdfImportModal';
 import { COLORS, withAlpha } from '../src/theme/colors';
 import { formatAmount, formatMoney, parseAmount, readAmount } from '../src/utils/money';
+import { hasPay, payLine } from '../src/utils/pay';
+
+// Hours as typed: "32", "7,5".
+const hoursText = (hours: number) => String(Math.round(hours * 100) / 100).replace('.', ',');
 
 const emptyEmployeeForm = () => ({
   name: '',
   position: '',
   base_salary: '',
   agreement_type: 'gross' as PayrollAgreementType,
+  // By the hour: the rate on the card, gross or in hand.
+  hourly_rate: '',
+  hourly_basis: 'gross' as HourlyBasis,
   food_vouchers: '',
   additional_insurance: '',
   // Where they work (Н11): their payroll goes to that location.
@@ -63,6 +70,9 @@ export default function PayrollScreen() {
   const [payrollModalVisible, setPayrollModalVisible] = useState(false);
   const [payrollEmployee, setPayrollEmployee] = useState<Employee | null>(null);
   const [overrideAmount, setOverrideAmount] = useState('');
+  // By the hour: the month's hours - the schedule's until changed by hand.
+  const [overrideHours, setOverrideHours] = useState('');
+  const [hoursTouched, setHoursTouched] = useState(false);
   const [bonusAmount, setBonusAmount] = useState('0');
   const [payrollNotes, setPayrollNotes] = useState('');
   const [payrollImage, setPayrollImage] = useState<string | null>(null);
@@ -131,8 +141,10 @@ export default function PayrollScreen() {
     setEmployeeForm({
       name: emp.name,
       position: emp.position || '',
-      base_salary: String(emp.base_salary),
+      base_salary: emp.base_salary ? String(emp.base_salary) : '',
       agreement_type: emp.agreement_type,
+      hourly_rate: emp.hourly_rate ? String(emp.hourly_rate) : '',
+      hourly_basis: emp.hourly_basis || 'gross',
       food_vouchers: emp.food_vouchers ? String(emp.food_vouchers) : '',
       additional_insurance: emp.additional_insurance ? String(emp.additional_insurance) : '',
       location_id: emp.location_id || null,
@@ -150,21 +162,25 @@ export default function PayrollScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, params.person]);
 
-  // Payroll is the team's pay: who has a salary here, and who of the team
-  // has none yet - one tap gives them one. People are added in Екип only.
-  const salaried = employees.filter((e) => e.base_salary > 0);
-  const withoutSalary = employees.filter((e) => e.active && !(e.base_salary > 0));
+  // Payroll is the team's pay: who has a salary or a rate per hour here,
+  // and who of the team has none yet - one tap gives them one. People are
+  // added in Екип only.
+  const salaried = employees.filter((e) => hasPay(e));
+  const withoutSalary = employees.filter((e) => e.active && !hasPay(e));
 
   const saveEmployee = async () => {
-    if (!employeeForm.name.trim() || !employeeForm.base_salary) {
+    const hourly = employeeForm.agreement_type === 'hourly';
+    const amount = parseAmount(hourly ? employeeForm.hourly_rate : employeeForm.base_salary);
+    if (!employeeForm.name.trim() || !(amount > 0)) {
       Alert.alert(t('common.error'), t('msg.fillRequired'));
       return;
     }
     const payload = {
       name: employeeForm.name.trim(),
       position: employeeForm.position.trim() || undefined,
-      base_salary: parseAmount(employeeForm.base_salary),
       agreement_type: employeeForm.agreement_type,
+      // By the hour: the rate on the card (the server keeps no salary then).
+      ...(hourly ? { hourly_rate: amount, hourly_basis: employeeForm.hourly_basis } : { base_salary: amount }),
       food_vouchers: parseAmount(employeeForm.food_vouchers),
       additional_insurance: parseAmount(employeeForm.additional_insurance),
     };
@@ -195,7 +211,8 @@ export default function PayrollScreen() {
           style: 'destructive',
           onPress: async () => {
             try {
-              await api.updateEmployee(emp.id, { base_salary: 0, food_vouchers: 0, additional_insurance: 0 });
+              // Back to monthly with none: a rate per hour goes too.
+              await api.updateEmployee(emp.id, { base_salary: 0, agreement_type: 'gross', food_vouchers: 0, additional_insurance: 0 });
               setEmployeeModalVisible(false);
               await loadData();
             } catch (error: any) {
@@ -211,6 +228,8 @@ export default function PayrollScreen() {
   const openPayrollEntry = (emp: Employee) => {
     setPayrollEmployee(emp);
     setOverrideAmount(String(emp.base_salary));
+    setOverrideHours('');
+    setHoursTouched(false);
     setBonusAmount('0');
     setPayrollNotes('');
     setPayrollImage(null);
@@ -229,26 +248,31 @@ export default function PayrollScreen() {
         period_year: periodYear,
         bonus_amount: parseAmount(bonusAmount),
       };
-      if (payrollEmployee.agreement_type === 'net') {
+      const hourly = payrollEmployee.agreement_type === 'hourly';
+      if (hourly) {
+        // The schedule's hours until they are changed here.
+        if (hoursTouched && overrideHours.trim()) params.hours = parseAmount(overrideHours);
+      } else if (payrollEmployee.agreement_type === 'net') {
         params.net_target = amount;
       } else {
         params.gross_amount = amount;
       }
       const result = await api.previewPayroll(params);
       setPreview(result);
+      if (hourly && !hoursTouched && typeof result.hours === 'number') setOverrideHours(hoursText(result.hours));
     } catch (error: any) {
       console.error('Preview error:', error);
     } finally {
       setPreviewLoading(false);
     }
-  }, [payrollEmployee, overrideAmount, bonusAmount, periodMonth, periodYear]);
+  }, [payrollEmployee, overrideAmount, overrideHours, hoursTouched, bonusAmount, periodMonth, periodYear]);
 
   useEffect(() => {
     if (payrollModalVisible && payrollEmployee) {
       const timeout = setTimeout(runPreview, 400);
       return () => clearTimeout(timeout);
     }
-  }, [payrollModalVisible, payrollEmployee, overrideAmount, bonusAmount, runPreview]);
+  }, [payrollModalVisible, payrollEmployee, overrideAmount, overrideHours, bonusAmount, runPreview]);
 
   const pickPayrollImage = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -275,7 +299,9 @@ export default function PayrollScreen() {
         image_base64: payrollImage || undefined,
         confirm_double_pay: confirmDoublePay,
       };
-      if (payrollEmployee.agreement_type === 'net') {
+      if (payrollEmployee.agreement_type === 'hourly') {
+        if (hoursTouched && overrideHours.trim()) params.hours = parseAmount(overrideHours);
+      } else if (payrollEmployee.agreement_type === 'net') {
         params.net_target = amount;
       } else {
         params.gross_amount = amount;
@@ -470,8 +496,7 @@ export default function PayrollScreen() {
                     <View style={{ flex: 1 }}>
                       <Text style={styles.employeeName}>{emp.name}</Text>
                       <Text style={styles.employeePosition}>
-                        {emp.position || t('payroll.noPosition')} · {formatMoney(emp.base_salary)}
-                        {emp.agreement_type === 'net' ? ` ${t('payroll.netShort')}` : ` ${t('payroll.grossShort')}`}
+                        {emp.position || t('payroll.noPosition')} · {payLine(emp, t)}
                       </Text>
                     </View>
                   </TouchableOpacity>
@@ -578,19 +603,59 @@ export default function PayrollScreen() {
                     {t('payroll.netAgreement')}
                   </Text>
                 </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.agreementChip, employeeForm.agreement_type === 'hourly' && styles.agreementChipActive]}
+                  onPress={() => setEmployeeForm((p) => ({ ...p, agreement_type: 'hourly' }))}
+                >
+                  <Text style={[styles.agreementChipText, employeeForm.agreement_type === 'hourly' && styles.agreementChipTextActive]}>
+                    {t('payroll.hourlyAgreement')}
+                  </Text>
+                </TouchableOpacity>
               </View>
 
-              <Text style={styles.inputLabel}>
-                {employeeForm.agreement_type === 'net' ? t('payroll.netSalary') : t('payroll.grossSalary')} *
-              </Text>
-              <TextInput
-                style={styles.input}
-                value={employeeForm.base_salary}
-                onChangeText={(v) => setEmployeeForm((p) => ({ ...p, base_salary: v }))}
-                keyboardType="decimal-pad"
-                placeholder="0.00"
-                placeholderTextColor={COLORS.textMuted}
-              />
+              {employeeForm.agreement_type === 'hourly' ? (
+                <>
+                  <Text style={styles.inputLabel}>{t('payroll.hourlyRate')} *</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={employeeForm.hourly_rate}
+                    onChangeText={(v) => setEmployeeForm((p) => ({ ...p, hourly_rate: v }))}
+                    keyboardType="decimal-pad"
+                    placeholder="0.00"
+                    placeholderTextColor={COLORS.textMuted}
+                    accessibilityLabel={t('payroll.hourlyRate')}
+                  />
+                  <Text style={styles.inputLabel}>{t('payroll.rateIs')}</Text>
+                  <View style={styles.agreementRow}>
+                    {(['gross', 'net'] as HourlyBasis[]).map((basis) => (
+                      <TouchableOpacity
+                        key={basis}
+                        style={[styles.agreementChip, employeeForm.hourly_basis === basis && styles.agreementChipActive]}
+                        onPress={() => setEmployeeForm((p) => ({ ...p, hourly_basis: basis }))}
+                      >
+                        <Text style={[styles.agreementChipText, employeeForm.hourly_basis === basis && styles.agreementChipTextActive]}>
+                          {t(basis === 'gross' ? 'payroll.rateGross' : 'payroll.rateNet')}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                  <Text style={styles.hourlyHint}>{t('payroll.hourlyHint')}</Text>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.inputLabel}>
+                    {employeeForm.agreement_type === 'net' ? t('payroll.netSalary') : t('payroll.grossSalary')} *
+                  </Text>
+                  <TextInput
+                    style={styles.input}
+                    value={employeeForm.base_salary}
+                    onChangeText={(v) => setEmployeeForm((p) => ({ ...p, base_salary: v }))}
+                    keyboardType="decimal-pad"
+                    placeholder="0.00"
+                    placeholderTextColor={COLORS.textMuted}
+                  />
+                </>
+              )}
 
               <View style={styles.row2}>
                 <View style={{ flex: 1 }}>
@@ -633,7 +698,7 @@ export default function PayrollScreen() {
                 </TouchableOpacity>
               </View>
 
-              {editingEmployee && editingEmployee.base_salary > 0 && (
+              {editingEmployee && hasPay(editingEmployee) && (
                 <TouchableOpacity style={styles.deleteEmployeeButton} onPress={() => removeSalary(editingEmployee)}>
                   <Ionicons name="remove-circle-outline" size={16} color={COLORS.danger} />
                   <Text style={styles.deleteEmployeeText}>{t('payroll.removeSalary')}</Text>
@@ -652,16 +717,37 @@ export default function PayrollScreen() {
               <Text style={styles.modalTitle}>{payrollEmployee?.name}</Text>
               <Text style={styles.modalSubtitle}>{format(selectedMonth, 'LLLL yyyy', { locale: dateLocale })}</Text>
 
-              <Text style={styles.inputLabel}>
-                {payrollEmployee?.agreement_type === 'net' ? t('payroll.netSalary') : t('payroll.grossSalary')}
-              </Text>
-              <TextInput
-                style={styles.input}
-                value={overrideAmount}
-                onChangeText={setOverrideAmount}
-                keyboardType="decimal-pad"
-                placeholderTextColor={COLORS.textMuted}
-              />
+              {payrollEmployee?.agreement_type === 'hourly' ? (
+                <>
+                  {/* The month's hours: the schedule's, to be changed by hand. */}
+                  <Text style={styles.inputLabel}>{t('payroll.hoursWorked')}</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={overrideHours}
+                    onChangeText={(v) => { setOverrideHours(v); setHoursTouched(true); }}
+                    keyboardType="decimal-pad"
+                    placeholder="0"
+                    placeholderTextColor={COLORS.textMuted}
+                    accessibilityLabel={t('payroll.hoursWorked')}
+                  />
+                  <Text style={styles.hourlyHint}>
+                    {t(hoursTouched ? 'payroll.hoursByHand' : 'payroll.hoursFromSchedule').replace('{rate}', payLine(payrollEmployee, t))}
+                  </Text>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.inputLabel}>
+                    {payrollEmployee?.agreement_type === 'net' ? t('payroll.netSalary') : t('payroll.grossSalary')}
+                  </Text>
+                  <TextInput
+                    style={styles.input}
+                    value={overrideAmount}
+                    onChangeText={setOverrideAmount}
+                    keyboardType="decimal-pad"
+                    placeholderTextColor={COLORS.textMuted}
+                  />
+                </>
+              )}
 
               <Text style={styles.inputLabel}>{t('payroll.bonus')}</Text>
               <TextInput
@@ -946,6 +1032,7 @@ const styles = StyleSheet.create({
   },
   noSalaryChipText: { color: COLORS.primary, fontSize: 13, fontWeight: '600' },
   agreementChipTextActive: { color: 'white' },
+  hourlyHint: { fontSize: 12, color: COLORS.textMuted, marginTop: 6, lineHeight: 17 },
   attachButton: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14, alignSelf: 'flex-start' },
   attachButtonText: { fontSize: 13, color: COLORS.primary, fontWeight: '500' },
   previewCard: { backgroundColor: COLORS.background, borderRadius: 12, padding: 14, marginTop: 16, minHeight: 60 },

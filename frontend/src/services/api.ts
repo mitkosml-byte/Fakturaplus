@@ -1972,11 +1972,11 @@ class ApiService {
     return this.fetch(`/schedule/leave?start=${start}&end=${end}`);
   }
 
-  async previewPayroll(params: { employee_id: string; period_month: number; period_year: number; gross_amount?: number; net_target?: number; bonus_amount?: number }): Promise<PayrollBreakdown> {
+  async previewPayroll(params: { employee_id: string; period_month: number; period_year: number; gross_amount?: number; net_target?: number; hours?: number; bonus_amount?: number }): Promise<PayrollBreakdown> {
     return this.fetch('/payroll/preview', { method: 'POST', body: JSON.stringify(params) });
   }
 
-  async createPayrollEntry(params: { employee_id: string; period_month: number; period_year: number; gross_amount?: number; net_target?: number; bonus_amount?: number; notes?: string; image_base64?: string; confirm_double_pay?: boolean }): Promise<PayrollEntry> {
+  async createPayrollEntry(params: { employee_id: string; period_month: number; period_year: number; gross_amount?: number; net_target?: number; hours?: number; bonus_amount?: number; notes?: string; image_base64?: string; confirm_double_pay?: boolean }): Promise<PayrollEntry> {
     return this.fetch('/payroll', { method: 'POST', body: JSON.stringify(params) });
   }
 

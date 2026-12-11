@@ -338,6 +338,13 @@ export default function MyMoneyScreen() {
     }
     if (work.pay) {
       lines.push({ key: 'pay', icon: 'wallet-outline', text: fill(t('myMoney.work.pay'), { net: formatMoney(work.pay.net), gross: formatMoney(work.pay.gross) }) });
+      // By the hour: what the pay is made of - this month's hours at the rate.
+      if (work.pay.hourly_rate) {
+        lines.push({
+          key: 'hours', icon: 'time-outline',
+          text: fill(t('myMoney.work.payHours'), { hours: work.pay.hours ?? 0, rate: formatMoney(work.pay.hourly_rate) }),
+        });
+      }
       if (work.pay.vouchers > 0) {
         lines.push({ key: 'vouchers', icon: 'restaurant-outline', text: fill(t('myMoney.work.vouchers'), { amount: formatMoney(work.pay.vouchers) }) });
       }

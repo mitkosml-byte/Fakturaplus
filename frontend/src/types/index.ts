@@ -1844,7 +1844,9 @@ export interface RelatedItems {
 }
 
 // Payroll / Ведомост за заплати
-export type PayrollAgreementType = 'gross' | 'net';
+// 'hourly': the hours in the schedule at the rate on the person's card.
+export type PayrollAgreementType = 'gross' | 'net' | 'hourly';
+export type HourlyBasis = 'gross' | 'net';
 
 export interface Employee {
   id: string;
@@ -1855,6 +1857,10 @@ export interface Employee {
   hire_date?: string;
   base_salary: number;
   agreement_type: PayrollAgreementType;
+  // By the hour: the rate, gross or in hand ('net') - null for whoever
+  // does not keep the payroll.
+  hourly_rate?: number | null;
+  hourly_basis?: HourlyBasis;
   food_vouchers: number;
   additional_insurance: number;
   active: boolean;
@@ -1907,6 +1913,8 @@ export interface EmployeeCreate {
   // None for a person of the team without a salary here.
   base_salary?: number;
   agreement_type?: PayrollAgreementType;
+  hourly_rate?: number | null;
+  hourly_basis?: HourlyBasis;
   food_vouchers?: number;
   additional_insurance?: number;
   linked_user_id?: string | null;
@@ -1956,6 +1964,10 @@ export interface ShiftOccurrence {
   // duration, or the corrected one when `adjusted` is true.
   hours: number;
   hourly_rate?: number | null;
+  // The rate is the one on the person's card (they are paid by the hour
+  // on the payroll) - and their hours are paid through the payroll.
+  rate_from_card?: boolean;
+  on_payroll?: boolean;
   note?: string | null;
   repeat_pattern: ShiftRepeatPattern;
   repeat_until?: string | null;
@@ -1980,6 +1992,9 @@ export interface ScheduleSummary {
   shift_count: number;
   // Shifts on a day of the person's leave - not counted in hours or pay.
   leave_days_excluded?: number;
+  // Paid by the hour on the payroll: the pay is the payroll's, never marked
+  // paid here (its estimate only for whoever keeps the payroll).
+  on_payroll?: boolean;
 }
 
 export interface SchedulePaymentCreate {
@@ -2130,6 +2145,11 @@ export interface PayrollBreakdown {
   food_vouchers: number;
   additional_insurance: number;
   total_employer_cost: number;
+  // By the hour: the month's hours (the schedule's unless given), the rate
+  // and whether it is gross or in hand.
+  hours?: number;
+  hourly_rate?: number;
+  hourly_basis?: HourlyBasis;
 }
 
 export interface PayrollEntry extends PayrollBreakdown {
@@ -2863,7 +2883,8 @@ export interface MyMoneyWork {
   };
   leave?: { remaining: number; used: number; planned: number; entitlement: number; carried_over: number } | null;
   sick_days?: number;
-  pay?: { net: number; gross: number; vouchers: number; holiday_days: number } | null;
+  // By the hour: this month's hours in the schedule and the rate they are paid at.
+  pay?: { net: number; gross: number; vouchers: number; holiday_days: number; hours?: number | null; hourly_rate?: number | null } | null;
   pay_visible?: boolean;
 }
 export type MyMoneyLessonKey = 'start' | 'envelopes' | 'cushion' | 'payday' | 'yearly' | 'credit' | 'pace' | 'small_wins';

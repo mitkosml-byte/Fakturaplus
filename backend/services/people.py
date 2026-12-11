@@ -30,13 +30,32 @@ OUTSIDE_ROLES = ("accountant",)
 KEYED = ("work_shifts", "schedule_payments", "team_notes")
 # What names a person by their record.
 BY_RECORD = ("payroll_entries", "employee_leave", "employee_holiday_work")
-PAY_FIELDS = ("base_salary", "agreement_type", "food_vouchers", "additional_insurance")
+PAY_FIELDS = ("base_salary", "agreement_type", "food_vouchers", "additional_insurance", "hourly_rate", "hourly_basis")
+# Paid by the hour on the payroll: the rate on the person's card.
+HOURLY = "hourly"
 
 _locks: Dict[str, asyncio.Lock] = {}
 
 
 def person_key(person: Dict[str, Any]) -> str:
     return person.get("linked_user_id") or f"{PERSON_PREFIX}{person['id']}"
+
+
+def paid_by_the_hour(person: Optional[Dict[str, Any]]) -> bool:
+    """On the payroll by the hour: the hours in the schedule at the rate on
+    their card, paid through the payroll - not by the schedule."""
+    if not person:
+        return False
+    return person.get("agreement_type") == HOURLY and float(person.get("hourly_rate") or 0) > 0
+
+
+def has_pay(person: Optional[Dict[str, Any]]) -> bool:
+    """On the payroll at all: a monthly salary, or a rate per hour."""
+    if not person:
+        return False
+    if person.get("agreement_type") == HOURLY:
+        return paid_by_the_hour(person)
+    return float(person.get("base_salary") or 0) > 0
 
 
 def person_id_of(key: Optional[str]) -> Optional[str]:
@@ -76,7 +95,7 @@ def _new_person(company_id: str, account: Dict[str, Any]) -> Dict[str, Any]:
         "id": str(uuid.uuid4()), "user_id": account["user_id"], "company_id": company_id,
         "name": account.get("name") or "", "position": None, "hire_date": None,
         "base_salary": 0.0, "agreement_type": "gross", "food_vouchers": 0.0, "additional_insurance": 0.0,
-        "active": True, "linked_user_id": account["user_id"], "location_id": None,
+        "hourly_rate": None, "hourly_basis": "gross", "active": True, "linked_user_id": account["user_id"], "location_id": None,
         "annual_leave_days": 20.0, "leave_carryover": None,
         "created_at": datetime.now(timezone.utc), "from_account": True,
     }
@@ -151,8 +170,8 @@ async def join_account(db, company_id: str, card_id: str, user_id: str) -> bool:
             # A card someone tied to the account is a person already.
             if not own.get("from_account"):
                 raise JoinError("Този профил вече е свързан с друга карта в екипа.")
-            own_paid = (own.get("base_salary") or 0) > 0
-            if own_paid and (card.get("base_salary") or 0) > 0:
+            own_paid = has_pay(own)
+            if own_paid and has_pay(card):
                 raise JoinError("И двамата имат заплата - махнете едната във „Ведомост“ и опитайте пак.")
             moved: Dict[str, Any] = {field: own.get(field) for field in PAY_FIELDS} if own_paid else {}
             if not card.get("position") and own.get("position"):
@@ -245,6 +264,35 @@ async def key_in_company(db, company_id: Optional[str], key: Optional[str]) -> O
     if not user and await db.company_memberships.find_one({"user_id": key, "company_id": company_id}, {"_id": 1}):
         user = await db.users.find_one({"user_id": key}, {"_id": 0, "user_id": 1, "name": 1})
     return {"key": key, "name": user.get("name") or ""} if user else None
+
+
+async def hourly_cards(db, company_id: Optional[str], keys: Iterable[str]) -> Dict[str, Dict[str, Any]]:
+    """The people paid by the hour on the payroll among these keys, their
+    card by key: the shifts without a rate of their own take its rate, and
+    their hours are paid through the payroll."""
+    keys = set(k for k in keys if k)
+    if not company_id or not keys:
+        return {}
+    person_ids = {k: person_id_of(k) for k in keys}
+    accounts = [k for k, pid in person_ids.items() if not pid]
+    records = [pid for pid in person_ids.values() if pid]
+    found: Dict[str, Dict[str, Any]] = {}
+    clauses: List[Dict[str, Any]] = []
+    if accounts:
+        clauses.append({"linked_user_id": {"$in": accounts}})
+    if records:
+        clauses.append({"id": {"$in": records}})
+    for person in await db.employees.find(
+        {"company_id": company_id, "agreement_type": HOURLY, "$or": clauses}, {"_id": 0},
+    ).to_list(5000):
+        if not paid_by_the_hour(person):
+            continue
+        if person.get("linked_user_id") in keys:
+            found[person["linked_user_id"]] = person
+        own_key = f"{PERSON_PREFIX}{person['id']}"
+        if own_key in keys:
+            found[own_key] = person
+    return found
 
 
 async def names_for_keys(db, company_id: Optional[str], keys: Iterable[str]) -> Dict[str, str]:

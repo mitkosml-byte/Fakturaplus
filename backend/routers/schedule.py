@@ -128,10 +128,11 @@ def payable_totals(occurrences: List[dict]) -> tuple:
     """(hours, pay, leave days left out) - the one rule for what Work
     Schedule pays, shared by the summary, Mark as Paid, Pay-run, Home's
     signal and the chat digest. Before, every one of them also paid the
-    planned hours on days the person was on leave."""
+    planned hours on days the person was on leave. The hours of one paid by
+    the hour on the payroll count, their pay does not: the payroll pays it."""
     paid = [o for o in occurrences if o.get("payable", True)]
     hours = round(sum(o["hours"] for o in paid), 2)
-    pay = round(sum(o["hours"] * (o["hourly_rate"] or 0) for o in paid), 2)
+    pay = round(sum(o["hours"] * (o["hourly_rate"] or 0) for o in paid if not o.get("on_payroll")), 2)
     return hours, pay, len(occurrences) - len(paid)
 
 
@@ -139,6 +140,9 @@ async def _resolve_occurrences(shifts: List[dict], company_id: Optional[str], st
     # Every account tied to its person before their leave is looked up.
     await people.sync_company(server.db, company_id)
     name_by_id = await people.names_for_keys(server.db, company_id, {s["user_id"] for s in shifts})
+    # Who is paid by the hour on the payroll: a shift without its own rate
+    # takes their card's, and their hours are paid through the payroll.
+    hourly = await people.hourly_cards(server.db, company_id, {s["user_id"] for s in shifts})
 
     shift_ids = [s["id"] for s in shifts]
     adjustment_rows = await server.db.shift_adjustments.find(
@@ -161,6 +165,11 @@ async def _resolve_occurrences(shifts: List[dict], company_id: Optional[str], st
             effective_rate = shift.get("hourly_rate")
             if adjustment and adjustment.get("actual_hourly_rate") is not None:
                 effective_rate = adjustment["actual_hourly_rate"]
+            card = hourly.get(shift["user_id"])
+            rate_from_card = False
+            if effective_rate is None and card is not None:
+                effective_rate = float(card["hourly_rate"])
+                rate_from_card = True
             occurrences.append({
                 "shift_id": shift["id"],
                 "user_id": shift["user_id"],
@@ -171,6 +180,10 @@ async def _resolve_occurrences(shifts: List[dict], company_id: Optional[str], st
                 "scheduled_hours": scheduled_hours,
                 "hours": effective_hours,
                 "hourly_rate": effective_rate,
+                # The rate is the person's own, from their card (a payroll
+                # figure), and they are paid through the payroll.
+                "rate_from_card": rate_from_card,
+                "on_payroll": card is not None,
                 "note": shift.get("note"),
                 "repeat_pattern": shift.get("repeat_pattern", "none"),
                 "repeat_until": shift.get("repeat_until"),
@@ -213,6 +226,12 @@ async def list_shifts(
 
     shifts = await server.db.work_shifts.find(query, {"_id": 0}).to_list(5000)
     occurrences = await _resolve_occurrences(shifts, company_id, start, end)
+    # A rate from a person's card is a payroll figure: for whoever keeps
+    # the payroll.
+    if "manage_payroll" not in set(current_user.permissions or []):
+        for occurrence in occurrences:
+            if occurrence.get("rate_from_card"):
+                occurrence["hourly_rate"] = None
     return {"occurrences": occurrences}
 
 
@@ -278,7 +297,7 @@ async def get_schedule_summary(
     monthly salary, a different computation entirely)."""
     company_id, scope = await get_company_scope(current_user)
     if not company_id:
-        return {"total_hours": 0, "estimated_pay": 0, "shift_count": 0, "leave_days_excluded": 0}
+        return {"total_hours": 0, "estimated_pay": 0, "shift_count": 0, "leave_days_excluded": 0, "on_payroll": False}
 
     target_user_id = current_user.user_id
     if _can_manage_schedule(current_user) and user_id:
@@ -292,9 +311,17 @@ async def get_schedule_summary(
     occurrences = await _resolve_occurrences(shifts, company_id, start, end)
 
     total_hours, estimated_pay, leave_days = payable_totals(occurrences)
+    # One paid by the hour on the payroll: their pay is the payroll's - its
+    # estimate here only for whoever keeps the payroll (it shows the rate).
+    on_payroll = any(o.get("on_payroll") for o in occurrences)
+    if on_payroll and "manage_payroll" in set(current_user.permissions or []):
+        estimated_pay = round(estimated_pay + sum(
+            o["hours"] * (o["hourly_rate"] or 0) for o in occurrences if o.get("payable", True) and o.get("on_payroll")
+        ), 2)
     return {
         "total_hours": total_hours, "estimated_pay": estimated_pay,
         "shift_count": len(occurrences) - leave_days, "leave_days_excluded": leave_days,
+        "on_payroll": on_payroll,
     }
 
 
@@ -429,6 +456,9 @@ async def create_schedule_payment(payload: SchedulePaymentCreate, current_user: 
     member = await people.key_in_company(server.db, company_id, payload.user_id)
     if not member:
         raise HTTPException(status_code=404, detail="Потребителят не е намерен в тази фирма")
+    # One paid by the hour on the payroll is paid through it - once.
+    if people.paid_by_the_hour(await people.person_for_key(server.db, company_id, payload.user_id)):
+        raise HTTPException(status_code=409, detail="Този човек е на час във „Ведомост“ - часовете му се плащат от нея")
 
     # A period that overlaps an already-paid one is rejected outright -
     # the same days must never be paid (and expensed) twice.

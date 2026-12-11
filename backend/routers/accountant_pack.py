@@ -127,13 +127,16 @@ async def _pack_checks(company_id: Optional[str], scope: dict, period: Period, r
         })
     if modules["payroll"]:
         paid = {entry.get("employee_id") for entry in records["payroll"]}
-        # Who has a salary here (a person of the team without one expects none).
+        # Who is on the payroll here - a salary or a rate per hour (a person
+        # of the team without either expects none).
         employees = await server.db.employees.find(
-            {**scope, "active": True, "base_salary": {"$gt": 0}}, {"_id": 0, "id": 1, "name": 1, "hire_date": 1},
+            {**scope, "active": True},
+            {"_id": 0, "id": 1, "name": 1, "hire_date": 1, "base_salary": 1, "agreement_type": 1, "hourly_rate": 1},
         ).to_list(ALL_ROWS)
         without = [
             e for e in employees
-            if e["id"] not in paid and not (e.get("hire_date") and str(e["hire_date"]) > period.end_text)
+            if people.has_pay(e) and e["id"] not in paid
+            and not (e.get("hire_date") and str(e["hire_date"]) > period.end_text)
         ]
         if without:
             checks.append({

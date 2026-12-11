@@ -1,10 +1,11 @@
 // Pay, in a real browser on a phone-sized screen: a person added to the
 // team with a monthly pay, the month worked out on the payroll - gross, what
 // is held back, net, the employer's part - and kept as the month's staff
-// cost. The amounts follow the year's rates, so they are read, not fixed
-// here. Invented people only.
+// cost; and one paid by the hour, their month from the hours in the
+// schedule. The amounts follow the year's rates, so they are read, not
+// fixed here. Invented people only.
 const { test, expect } = require('@playwright/test');
-const { answerConnectionChecks, openAccount, signIn } = require('./helpers');
+const { answerConnectionChecks, openAccount, signIn, businessDay } = require('./helpers');
 
 test.beforeEach(async ({ context }) => {
   await answerConnectionChecks(context);
@@ -24,7 +25,7 @@ test("a person with a monthly pay is on the month's payroll", async ({ page, req
 
   await page.goto('/users-management?add=1');
   await page.getByPlaceholder('Име на служителя').fill('Иван Пробов');
-  await page.getByText('С месечна заплата', { exact: true }).click();
+  await page.getByText('Със заплата', { exact: true }).click();
   await page.getByPlaceholder('Брутна заплата').fill('1500');
   await page.getByText('Добави в екипа', { exact: true }).click();
   await expect(page.getByText('Иван Пробов е в екипа')).toBeVisible();
@@ -45,5 +46,46 @@ test("a person with a monthly pay is on the month's payroll", async ({ page, req
   // Kept: the month's staff cost is the employer's whole cost.
   await page.getByText('Запази', { exact: true }).last().click();
   await expect.poll(async () => amountAfter(await page.locator('body').innerText(), 'Общ разход за персонал този месец')).toBe(cost);
+  expect(errors).toEqual([]);
+});
+
+test('a person paid by the hour: the month from the hours in the schedule', async ({ page, request }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  const { email, headers } = await openAccount(request, 'nachas');
+  await signIn(page, email);
+
+  // Added by the hour, at 10,00 € gross.
+  await page.goto('/users-management?add=1');
+  await page.getByPlaceholder('Име на служителя').fill('Петя Почасова');
+  await page.getByText('Със заплата', { exact: true }).click();
+  await page.getByText('На час', { exact: true }).click();
+  await page.getByLabel('Ставка на час', { exact: true }).fill('10');
+  await page.getByText('Добави в екипа', { exact: true }).click();
+  await expect(page.getByText('Петя Почасова е в екипа')).toBeVisible();
+  await expect(page.getByText(/10,00\s€\/ч · бруто/).first()).toBeVisible();
+
+  // A shift of 8 hours today, with no rate of its own: it takes the card's.
+  const team = await (await request.get('/api/employees', { headers })).json();
+  const petya = team.find((p) => p.name === 'Петя Почасова');
+  const shift = await request.post('/api/schedule/shifts', {
+    headers, data: { user_id: petya.key, date: businessDay(0), start_time: '09:00', end_time: '17:00' },
+  });
+  expect(shift.ok()).toBeTruthy();
+
+  // The month: 8 hours from the schedule, 80,00 € gross, then kept.
+  await page.goto('/payroll');
+  await expect(page.getByText(/10,00\s€\/ч · бруто/).first()).toBeVisible();
+  await page.getByText('Начисли за месеца', { exact: true }).first().click();
+  await expect(page.getByLabel('Изработени часове', { exact: true })).toHaveValue('8');
+  await expect.poll(async () => amountAfter(await page.locator('body').innerText(), 'Брутно възнаграждение')).toBe(80);
+  const cost = amountAfter(await page.locator('body').innerText(), 'Общ разход за работодателя');
+  expect(cost).toBeGreaterThan(80);
+  await page.getByText('Запази', { exact: true }).last().click();
+  await expect.poll(async () => amountAfter(await page.locator('body').innerText(), 'Общ разход за персонал този месец')).toBe(cost);
+
+  // Paid through the payroll: the pay run has no schedule payment for her.
+  await page.goto('/pay-run');
+  await expect(page.getByText('Петя Почасова', { exact: true })).toHaveCount(0);
   expect(errors).toEqual([]);
 });

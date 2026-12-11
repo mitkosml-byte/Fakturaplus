@@ -21,8 +21,9 @@ import { Alert } from '../src/utils/alert';
 import { Toast } from '../src/utils/toast';
 import { Haptics } from '../src/utils/haptics';
 import { api } from '../src/services/api';
-import { User, Invitation, OwnerAction, Employee, PayrollAgreementType } from '../src/types';
-import { formatMoney, parseAmount } from '../src/utils/money';
+import { User, Invitation, OwnerAction, Employee, HourlyBasis, PayrollAgreementType } from '../src/types';
+import { parseAmount } from '../src/utils/money';
+import { hasPay, payLine } from '../src/utils/pay';
 import { useAuth } from '../src/contexts/AuthContext';
 import { useTranslation, useLanguageStore } from '../src/i18n';
 import * as Clipboard from 'expo-clipboard';
@@ -75,7 +76,9 @@ export default function UsersManagementScreen() {
   const [addWithAccess, setAddWithAccess] = useState(params.invite === '1' && isOwner);
   const [addWithPay, setAddWithPay] = useState(false);
   const [addAgreement, setAddAgreement] = useState<PayrollAgreementType>('gross');
+  // The monthly salary - or, by the hour, the rate.
   const [addSalary, setAddSalary] = useState('');
+  const [addHourlyBasis, setAddHourlyBasis] = useState<HourlyBasis>('gross');
   // A person opened: their name, position, birthday, access and pay.
   const [openPerson, setOpenPerson] = useState<Employee | null>(null);
   const [personName, setPersonName] = useState('');
@@ -155,6 +158,7 @@ export default function UsersManagementScreen() {
     setAddWithPay(false);
     setAddAgreement('gross');
     setAddSalary('');
+    setAddHourlyBasis('gross');
     setInviteEmail('');
     setInvitePhone('');
     handleSelectInviteRole(mode === 'accountant' ? 'accountant' : 'staff');
@@ -198,7 +202,11 @@ export default function UsersManagementScreen() {
         const person = await api.createEmployee({
           name: addName.trim(),
           position: addPosition.trim() || undefined,
-          ...(addWithPay ? { base_salary: parseAmount(addSalary), agreement_type: addAgreement } : {}),
+          ...(addWithPay
+            ? addAgreement === 'hourly'
+              ? { agreement_type: addAgreement, hourly_rate: parseAmount(addSalary), hourly_basis: addHourlyBasis }
+              : { base_salary: parseAmount(addSalary), agreement_type: addAgreement }
+            : {}),
         });
         personId = person.id;
       }
@@ -587,7 +595,7 @@ export default function UsersManagementScreen() {
                       </Text>
                       {canPay && (
                         <Text style={styles.personPay}>
-                          {person.base_salary > 0 ? formatMoney(person.base_salary) : t('team.noSalary')}
+                          {hasPay(person) ? payLine(person, t) : t('team.noSalary')}
                         </Text>
                       )}
                     </View>
@@ -848,14 +856,14 @@ export default function UsersManagementScreen() {
                     {canPay && addWithPay && (
                       <View style={styles.inputGroup}>
                         <View style={styles.agreementRow}>
-                          {(['gross', 'net'] as PayrollAgreementType[]).map((kind) => (
+                          {(['gross', 'net', 'hourly'] as PayrollAgreementType[]).map((kind) => (
                             <TouchableOpacity
                               key={kind}
                               style={[styles.agreementChip, addAgreement === kind && styles.agreementChipActive]}
                               onPress={() => setAddAgreement(kind)}
                             >
                               <Text style={[styles.agreementChipText, addAgreement === kind && styles.agreementChipTextActive]}>
-                                {t(kind === 'gross' ? 'payroll.grossAgreement' : 'payroll.netAgreement')}
+                                {t(kind === 'gross' ? 'payroll.grossAgreement' : kind === 'net' ? 'payroll.netAgreement' : 'payroll.hourlyAgreement')}
                               </Text>
                             </TouchableOpacity>
                           ))}
@@ -865,9 +873,25 @@ export default function UsersManagementScreen() {
                           value={addSalary}
                           onChangeText={setAddSalary}
                           keyboardType="decimal-pad"
-                          placeholder={t(addAgreement === 'net' ? 'payroll.netSalary' : 'payroll.grossSalary')}
+                          placeholder={t(addAgreement === 'hourly' ? 'payroll.hourlyRate' : addAgreement === 'net' ? 'payroll.netSalary' : 'payroll.grossSalary')}
                           placeholderTextColor={COLORS.textMuted}
+                          accessibilityLabel={t(addAgreement === 'hourly' ? 'payroll.hourlyRate' : addAgreement === 'net' ? 'payroll.netSalary' : 'payroll.grossSalary')}
                         />
+                        {addAgreement === 'hourly' && (
+                          <View style={[styles.agreementRow, { marginTop: 10 }]}>
+                            {(['gross', 'net'] as HourlyBasis[]).map((basis) => (
+                              <TouchableOpacity
+                                key={basis}
+                                style={[styles.agreementChip, addHourlyBasis === basis && styles.agreementChipActive]}
+                                onPress={() => setAddHourlyBasis(basis)}
+                              >
+                                <Text style={[styles.agreementChipText, addHourlyBasis === basis && styles.agreementChipTextActive]}>
+                                  {t(basis === 'gross' ? 'payroll.rateGross' : 'payroll.rateNet')}
+                                </Text>
+                              </TouchableOpacity>
+                            ))}
+                          </View>
+                        )}
                       </View>
                     )}
 
@@ -1207,16 +1231,14 @@ export default function UsersManagementScreen() {
                       <View style={styles.personBlock}>
                         <Text style={styles.personBlockTitle}>{t('team.pay')}</Text>
                         <Text style={styles.personBlockText}>
-                          {openPerson.base_salary > 0
-                            ? `${formatMoney(openPerson.base_salary)} ${openPerson.agreement_type === 'net' ? t('payroll.netShort') : t('payroll.grossShort')}`
-                            : t('team.noSalaryText')}
+                          {hasPay(openPerson) ? payLine(openPerson, t) : t('team.noSalaryText')}
                         </Text>
                         <TouchableOpacity
                           style={styles.personAction}
                           onPress={() => { const id = openPerson.id; setOpenPerson(null); router.push(`/payroll?person=${id}`); }}
                         >
                           <Ionicons name="wallet-outline" size={16} color={COLORS.primary} />
-                          <Text style={styles.personActionText}>{openPerson.base_salary > 0 ? t('team.payInPayroll') : t('team.setPay')}</Text>
+                          <Text style={styles.personActionText}>{hasPay(openPerson) ? t('team.payInPayroll') : t('team.setPay')}</Text>
                         </TouchableOpacity>
                       </View>
                     )}

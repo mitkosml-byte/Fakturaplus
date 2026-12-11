@@ -29,6 +29,7 @@ import { useAuth } from '../src/contexts/AuthContext';
 import { AccessDenied, ScreenEnter, BottomSheet, Avatar, TeamMemberProfileSheet, EdgeScrollRow } from '../src/components';
 import { COLORS, CHART_PALETTE, withAlpha } from '../src/theme/colors';
 import { formatAmount, formatMoney, readAmount } from '../src/utils/money';
+import { paidByTheHour } from '../src/utils/pay';
 
 const BACKGROUND_IMAGE = 'https://images.unsplash.com/photo-1571161535093-e7642c4bd0c8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjh8MHwxfHNlYXJjaHwzfHxjYWxtJTIwbmF0dXJlJTIwbGFuZHNjYXBlfGVufDB8fHxibHVlfDE3Njk3OTQ3ODF8MA&ixlib=rb-4.1.0&q=85';
 
@@ -164,6 +165,9 @@ export default function WorkScheduleScreen() {
   // leave belongs to that record, so only linked members can get one
   // logged from here.
   const [employeeIdByUserId, setEmployeeIdByUserId] = useState<Record<string, string>>({});
+  // Whoever is paid by the hour on the payroll: their card's rate, which a
+  // shift without its own takes (seen by whoever keeps the payroll).
+  const [cardRateByKey, setCardRateByKey] = useState<Record<string, number>>({});
   const [holidaysByYear, setHolidaysByYear] = useState<Record<number, PublicHoliday[]>>({});
 
   const [leaveModalVisible, setLeaveModalVisible] = useState(false);
@@ -198,6 +202,9 @@ export default function WorkScheduleScreen() {
       // key, which shifts, payments and leave all use.
       const team = employees.map((e) => ({ user_id: e.key || e.linked_user_id || `person:${e.id}`, name: e.name, picture: e.picture || null }));
       setDirectory(team);
+      setCardRateByKey(Object.fromEntries(employees
+        .filter((e) => paidByTheHour(e))
+        .map((e) => [e.key || e.linked_user_id || `person:${e.id}`, e.hourly_rate as number])));
       setLeaveEntries(leaveData.leave);
       const linkMap: Record<string, string> = {};
       employees.forEach((e) => { linkMap[e.key || e.linked_user_id || `person:${e.id}`] = e.id; });
@@ -268,7 +275,9 @@ export default function WorkScheduleScreen() {
     setEndTime(timeToDate(occ.end_time));
     setRepeatPattern(occ.repeat_pattern);
     setRepeatUntil(occ.repeat_until ? new Date(`${occ.repeat_until}T00:00:00`) : new Date(Date.now() + 30 * 86400000));
-    setHourlyRate(occ.hourly_rate != null ? String(occ.hourly_rate) : '');
+    // A rate from the person's card stays the card's - kept off the shift,
+    // so a new rate on the card reaches it too.
+    setHourlyRate(occ.hourly_rate != null && !occ.rate_from_card ? String(occ.hourly_rate) : '');
     setNote(occ.note || '');
     setModalVisible(true);
   };
@@ -329,7 +338,7 @@ export default function WorkScheduleScreen() {
   const openAdjustModal = (occ: ShiftOccurrence) => {
     setAdjustingOcc(occ);
     setAdjustHours(String(occ.hours));
-    setAdjustRate(occ.hourly_rate != null ? String(occ.hourly_rate) : '');
+    setAdjustRate(occ.hourly_rate != null && !occ.rate_from_card ? String(occ.hourly_rate) : '');
     setAdjustReason('');
     setAdjustModalVisible(true);
   };
@@ -494,7 +503,7 @@ export default function WorkScheduleScreen() {
           start_time: copySource.start_time,
           end_time: copySource.end_time,
           repeat_pattern: 'none',
-          hourly_rate: copySource.hourly_rate ?? undefined,
+          hourly_rate: copySource.rate_from_card ? undefined : copySource.hourly_rate ?? undefined,
           note: copySource.note ?? undefined,
         });
         ok++;
@@ -629,7 +638,7 @@ export default function WorkScheduleScreen() {
             </TouchableOpacity>
             <Text style={styles.title}>{t('schedule.title')}</Text>
             {canManage ? (
-              <TouchableOpacity onPress={openCreateModal} style={styles.backButton}>
+              <TouchableOpacity onPress={openCreateModal} style={styles.backButton} accessibilityRole="button" accessibilityLabel={t('schedule.newShift')}>
                 <Ionicons name="add" size={24} color="white" />
               </TouchableOpacity>
             ) : (
@@ -691,8 +700,10 @@ export default function WorkScheduleScreen() {
                     <Text style={styles.summaryLabel}>{t('schedule.hoursThisMonth')}</Text>
                   </View>
                   <View style={styles.summaryItem}>
-                    <Text style={styles.summaryValue}>{formatMoney(summary.estimated_pay)}</Text>
-                    <Text style={styles.summaryLabel}>{t('schedule.estimatedPay')}</Text>
+                    <Text style={styles.summaryValue}>
+                      {summary.on_payroll && !(summary.estimated_pay > 0) ? '—' : formatMoney(summary.estimated_pay)}
+                    </Text>
+                    <Text style={styles.summaryLabel}>{t(summary.on_payroll ? 'schedule.payInPayroll' : 'schedule.estimatedPay')}</Text>
                   </View>
                   <View style={styles.summaryItem}>
                     <Text style={styles.summaryValue}>{summary.shift_count}</Text>
@@ -706,7 +717,7 @@ export default function WorkScheduleScreen() {
                 </Text>
               )}
 
-              {canManage && canPay && selectedUserId && summary && summary.estimated_pay > 0 && (
+              {canManage && canPay && selectedUserId && summary && summary.estimated_pay > 0 && !summary.on_payroll && (
                 schedulePayment ? (
                   <View style={styles.paidCard}>
                     <Ionicons name="checkmark-circle" size={18} color={COLORS.success} />
@@ -1022,6 +1033,11 @@ export default function WorkScheduleScreen() {
                   placeholderTextColor={COLORS.textMuted}
                   keyboardType="decimal-pad"
                 />
+                {cardRateByKey[formUserId] !== undefined && (
+                  <Text style={styles.hint}>
+                    {t('schedule.rateFromCard').replace('{rate}', t('payroll.perHour').replace('{amount}', formatMoney(cardRateByKey[formUserId])))}
+                  </Text>
+                )}
 
                 <Text style={styles.inputLabel}>{t('schedule.note')}</Text>
                 <TextInput
@@ -1316,7 +1332,8 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     justifyContent: 'space-around',
   },
-  summaryItem: { alignItems: 'center' },
+  // Equal thirds: a long label wraps instead of running into the next.
+  summaryItem: { alignItems: 'center', flex: 1, paddingHorizontal: 4 },
   summaryValue: { fontSize: 18, fontWeight: 'bold', color: 'white' },
   summaryLabel: { fontSize: 12, color: COLORS.textMuted, marginTop: 2, textAlign: 'center' },
   markPaidButton: {

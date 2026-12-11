@@ -4138,22 +4138,18 @@ async def month_payroll(company_id: Optional[str], scope: dict, year: int, month
         have = {e.get("employee_id") for e in entries}
         month_key = f"{year}-{month:02d}"
         employees = await db.employees.find({**scope, "active": True}, {"_id": 0}).to_list(ALL_ROWS)
-        # Only who has a salary here: a person of the team without one (the
-        # owner, someone paid by the hour - services/people) expects none.
+        # Only who is on the payroll here - a monthly salary, or by the hour
+        # (their hours in the schedule); a person of the team without either
+        # (the owner, one paid by the schedule) expects none.
         pending = [
             e for e in employees
-            if e.get("id") not in have and float(e.get("base_salary") or 0) > 0
+            if e.get("id") not in have and people_service.has_pay(e)
             and not (e.get("hire_date") and str(e["hire_date"])[:7] > month_key)
         ]
         if pending:
             rates = await get_payroll_rates_dict(company_id, year, month)
-            expected = sum(
-                calculate_payroll(
-                    float(e.get("base_salary") or 0), e.get("agreement_type") or "gross", rates, 0,
-                    float(e.get("food_vouchers") or 0), float(e.get("additional_insurance") or 0),
-                )["total_employer_cost"]
-                for e in pending
-            )
+            for e in pending:
+                expected += (await payroll_breakdown_for(company_id, e, year, month, rates))["total_employer_cost"]
     return {"recorded": round(recorded, 2), "expected": round(expected, 2)}
 
 
@@ -5893,6 +5889,9 @@ async def compute_budget_status(company_id: str, month: str, visibility: Optiona
 class PayrollAgreementType(str, Enum):
     GROSS = "gross"  # договорено е брутното - служителят носи стандартната си част
     NET = "net"      # договорено е нетното "на ръка" - работодателят поема разликата
+    # На час: ставка на час (бруто или "на ръка" - hourly_basis) по часовете
+    # от графика за месеца; осигуровките и данъкът - както при заплатата.
+    HOURLY = "hourly"
 
 class Employee(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
@@ -5903,6 +5902,10 @@ class Employee(BaseModel):
     hire_date: Optional[str] = None
     base_salary: float  # тълкува се според agreement_type
     agreement_type: PayrollAgreementType = PayrollAgreementType.GROSS
+    # Paid by the hour (agreement_type "hourly"): the rate, and whether it is
+    # gross or what they get in hand ("net").
+    hourly_rate: Optional[float] = None
+    hourly_basis: Literal["gross", "net"] = "gross"
     food_vouchers: float = 0  # ваучери за храна, месечно
     additional_insurance: float = 0  # ДДЗО, месечно
     active: bool = True
@@ -5947,6 +5950,8 @@ class EmployeeCreate(BaseModel):
     # the hour from the schedule) has none: 0.
     base_salary: float = Field(default=0, ge=0)
     agreement_type: PayrollAgreementType = PayrollAgreementType.GROSS
+    hourly_rate: Optional[float] = Field(default=None, ge=0, le=1000)
+    hourly_basis: Literal["gross", "net"] = "gross"
     food_vouchers: float = 0
     additional_insurance: float = 0
     linked_user_id: Optional[str] = None
@@ -5960,6 +5965,8 @@ class EmployeeUpdate(BaseModel):
     hire_date: Optional[str] = None
     base_salary: Optional[float] = None
     agreement_type: Optional[PayrollAgreementType] = None
+    hourly_rate: Optional[float] = Field(default=None, ge=0, le=1000)
+    hourly_basis: Optional[Literal["gross", "net"]] = None
     food_vouchers: Optional[float] = None
     additional_insurance: Optional[float] = None
     active: Optional[bool] = None
@@ -5990,6 +5997,9 @@ class PayrollEntryCreate(BaseModel):
     period_year: int
     gross_amount: Optional[float] = Field(default=None, gt=0)  # подадено ако agreement_type=gross (или ръчна корекция)
     net_target: Optional[float] = Field(default=None, gt=0)    # подадено ако agreement_type=net
+    # Paid by the hour: the hours worked in the month - left out, the
+    # schedule's (with the hours corrected to what was worked).
+    hours: Optional[float] = Field(default=None, ge=0, le=744)
     bonus_amount: float = Field(default=0, ge=0)
     notes: Optional[str] = None
     image_base64: Optional[str] = None
@@ -6004,8 +6014,13 @@ def calculate_payroll(
     bonus_amount: float = 0,
     food_vouchers: float = 0,
     additional_insurance: float = 0,
+    min_income_share: float = 1.0,
 ) -> dict:
     """Изчислява разбивка на трудово възнаграждение.
+
+    min_income_share: the part of a full-time month worked - the minimum
+    insurance income is in proportion to it (one paid by the hour for a
+    few hours is insured on what they earn, not on a whole month).
 
     Опростен модел: осигуровки върху ограничен (мин/макс) осигурителен доход,
     данък общ доход върху (бруто - осигуровки на осигурения). Не отчита данъчни
@@ -6016,7 +6031,7 @@ def calculate_payroll(
     employee_rate = rates["employee_rate_percent"] / 100
     employer_rate = rates["employer_rate_percent"] / 100
     tax_rate = rates["income_tax_percent"] / 100
-    min_income = rates["min_insurance_income"]
+    min_income = rates["min_insurance_income"] * max(0.0, min(1.0, min_income_share))
     max_income = rates["max_insurance_income"]
 
     if agreement_type == PayrollAgreementType.NET or agreement_type == "net":
@@ -6062,6 +6077,70 @@ def calculate_payroll(
         "additional_insurance": round(additional_insurance, 2),
         "total_employer_cost": round(total_employer_cost, 2),
     }
+
+# A full-time working day, in hours (чл. 136 КТ).
+FULL_TIME_DAY_HOURS = 8
+
+
+def full_time_hours(year: int, month: int) -> float:
+    """A full-time month's hours: its working days (Monday to Friday, not a
+    public holiday) at 8 hours."""
+    first = date(year, month, 1)
+    last = date(year + month // 12, month % 12 + 1, 1) - timedelta(days=1)
+    holidays = {h["date"] for h in get_bulgarian_public_holidays(year)}
+    working = sum(
+        1 for n in range((last - first).days + 1)
+        if (first + timedelta(days=n)).weekday() < 5 and (first + timedelta(days=n)).isoformat() not in holidays
+    )
+    return float(working * FULL_TIME_DAY_HOURS)
+
+
+async def month_schedule_hours(company_id: Optional[str], employee: dict, year: int, month: int) -> Tuple[float, float]:
+    """(hours, earned) of one paid by the hour in a month, from the schedule:
+    the hours of their shifts - corrected to what was worked, a day of
+    their leave left out - each at its shift's own rate or their card's."""
+    if not company_id:
+        return 0.0, 0.0
+    # Deferred: routers/schedule.py itself does `from server import *`.
+    from routers.schedule import _resolve_occurrences
+    first = date(year, month, 1)
+    last = date(year + month // 12, month % 12 + 1, 1) - timedelta(days=1)
+    shifts = await db.work_shifts.find(
+        {"company_id": company_id, "user_id": people_service.person_key(employee)}, {"_id": 0},
+    ).to_list(5000)
+    occurrences = await _resolve_occurrences(shifts, company_id, first.isoformat(), last.isoformat()) if shifts else []
+    paid = [o for o in occurrences if o.get("payable", True)]
+    card_rate = float(employee.get("hourly_rate") or 0)
+    hours = sum(float(o["hours"]) for o in paid)
+    earned = sum(float(o["hours"]) * float(o.get("hourly_rate") or card_rate) for o in paid)
+    return round(hours, 2), round(earned, 2)
+
+
+async def payroll_breakdown_for(
+    company_id: Optional[str], employee: dict, year: int, month: int, rates: dict,
+    amount: Optional[float] = None, hours: Optional[float] = None, bonus: float = 0,
+) -> dict:
+    """One person's pay for a month, worked out: a monthly salary as agreed
+    (or the amount given); by the hour, the month's hours - the schedule's,
+    or the ones given - at their rate, gross or in hand, with the minimum
+    insurance income in proportion to a full-time month."""
+    vouchers = float(employee.get("food_vouchers") or 0)
+    insurance = float(employee.get("additional_insurance") or 0)
+    if employee.get("agreement_type") == PayrollAgreementType.HOURLY.value:
+        rate = float(employee.get("hourly_rate") or 0)
+        basis = employee.get("hourly_basis") or "gross"
+        if hours is None:
+            worked, earned = await month_schedule_hours(company_id, employee, year, month)
+        else:
+            worked, earned = round(float(hours), 2), round(float(hours) * rate, 2)
+        full = full_time_hours(year, month)
+        breakdown = calculate_payroll(
+            earned, basis, rates, bonus, vouchers, insurance, min_income_share=(worked / full) if full else 1.0,
+        )
+        return {**breakdown, "hours": worked, "hourly_rate": rate, "hourly_basis": basis}
+    base = amount if amount is not None else float(employee.get("base_salary") or 0)
+    return calculate_payroll(base, employee.get("agreement_type") or "gross", rates, bonus, vouchers, insurance)
+
 
 # The rates before any version was dated: they count from the start.
 RATES_FROM_THE_START = "2000-01"

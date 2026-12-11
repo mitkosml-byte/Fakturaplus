@@ -16,12 +16,13 @@ import { format } from 'date-fns/format';
 import { Alert } from '../src/utils/alert';
 import { Haptics } from '../src/utils/haptics';
 import { api } from '../src/services/api';
-import { BatchPayResultItem } from '../src/types';
+import { BatchPayResultItem, HourlyBasis } from '../src/types';
 import { useTranslation } from '../src/i18n';
 import { useAuth } from '../src/contexts/AuthContext';
 import { AccessDenied, ScreenEnter, Avatar } from '../src/components';
 import { COLORS, withAlpha } from '../src/theme/colors';
 import { formatAmount, formatMoney } from '../src/utils/money';
+import { hasPay, paidByTheHour } from '../src/utils/pay';
 
 const BACKGROUND_IMAGE = 'https://images.unsplash.com/photo-1571161535093-e7642c4bd0c8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjh8MHwxfHNlYXJjaHwzfHxjYWxtJTIwbmF0dXJlJTIwbGFuZHNjYXBlfGVufDB8fHxibHVlfDE3Njk3OTQ3ODF8MA&ixlib=rb-4.1.0&q=85';
 
@@ -32,7 +33,8 @@ function toDateStr(d: Date): string {
 // One row for each person of the team (server: services/people): their
 // salary not yet paid for the month and their hours from the schedule not
 // yet paid - one tick pays both. Before, the same person could stand twice,
-// once on each list.
+// once on each list. One paid by the hour on the payroll is paid through
+// it: their hours make the month's salary, never a schedule payment too.
 type PayRow = {
   key: string;
   name: string;
@@ -40,6 +42,10 @@ type PayRow = {
   employeeId: string | null;
   salary: number | null;
   agreement: string | null;
+  // By the hour on the payroll: the month's hours, and whether their rate
+  // is gross or in hand.
+  payrollHours: number;
+  basis: HourlyBasis | null;
   hours: number;
   hourlyPay: number;
 };
@@ -77,29 +83,37 @@ export default function PayRunScreen() {
 
       const paidEmployeeIds = new Set(entries.map((e) => e.employee_id));
       const totalsByKey: Record<string, { hours: number; pay: number; name: string }> = {};
+      // The hours of whoever is paid by the hour on the payroll: their salary.
+      const payrollTotals: Record<string, { hours: number; pay: number; name: string }> = {};
       // The same rule the server pays by: a day of the person's leave is
       // not paid unless a manager recorded the hours actually worked.
       occData.occurrences.filter((o) => o.payable !== false).forEach((o) => {
-        const cur = totalsByKey[o.user_id] || { hours: 0, pay: 0, name: o.user_name };
+        const totals = o.on_payroll ? payrollTotals : totalsByKey;
+        const cur = totals[o.user_id] || { hours: 0, pay: 0, name: o.user_name };
         cur.hours += o.hours;
         cur.pay += o.hours * (o.hourly_rate || 0);
-        totalsByKey[o.user_id] = cur;
+        totals[o.user_id] = cur;
       });
       const paidKeys = new Set(paymentsData.payments.map((p) => p.user_id));
 
       const byKey = new Map<string, PayRow>();
       employees.forEach((e) => {
         const key = e.key || e.linked_user_id || `person:${e.id}`;
+        const hourly = paidByTheHour(e);
+        const month = payrollTotals[key] || { hours: 0, pay: 0 };
+        const salary = hourly ? (month.pay > 0 ? Math.round(month.pay * 100) / 100 : null) : e.base_salary;
         byKey.set(key, {
           key, name: e.name, picture: e.picture || null, employeeId: e.id,
-          salary: e.base_salary > 0 && !paidEmployeeIds.has(e.id) ? e.base_salary : null,
-          agreement: e.agreement_type, hours: 0, hourlyPay: 0,
+          salary: hasPay(e) && !paidEmployeeIds.has(e.id) ? salary : null,
+          agreement: e.agreement_type, payrollHours: hourly ? Math.round(month.hours * 100) / 100 : 0,
+          basis: hourly ? e.hourly_basis || 'gross' : null, hours: 0, hourlyPay: 0,
         });
       });
       Object.entries(totalsByKey).forEach(([key, totals]) => {
         if (totals.pay <= 0 || paidKeys.has(key)) return;
         const row = byKey.get(key) || {
-          key, name: totals.name || '?', picture: null, employeeId: null, salary: null, agreement: null, hours: 0, hourlyPay: 0,
+          key, name: totals.name || '?', picture: null, employeeId: null, salary: null, agreement: null,
+          payrollHours: 0, basis: null, hours: 0, hourlyPay: 0,
         };
         row.hours = Math.round(totals.hours * 100) / 100;
         row.hourlyPay = Math.round(totals.pay * 100) / 100;
@@ -107,7 +121,7 @@ export default function PayRunScreen() {
       });
       setRows(Array.from(byKey.values()).filter((r) => r.salary !== null || r.hourlyPay > 0));
       setAnyoneToPay(
-        employees.some((e) => e.base_salary > 0) || Object.values(totalsByKey).some((totals) => totals.pay > 0),
+        employees.some((e) => hasPay(e)) || Object.values(totalsByKey).some((totals) => totals.pay > 0),
       );
 
       // Selections from a previous period aren't meaningful once the
@@ -282,7 +296,9 @@ export default function PayRunScreen() {
                         <Text style={styles.rowName}>{r.name}</Text>
                         {r.salary !== null && (
                           <Text style={styles.rowMeta}>
-                            {t('payRun.salaryPart')}: {formatMoney(r.salary)} {r.agreement === 'net' ? t('payroll.netShort') : t('payroll.grossShort')}
+                            {r.agreement === 'hourly'
+                              ? `${t('payRun.hourlyPart').replace('{hours}', String(r.payrollHours))} · ${formatMoney(r.salary)} ${r.basis === 'net' ? t('payroll.inHandShort') : t('payroll.grossShort')}`
+                              : `${t('payRun.salaryPart')}: ${formatMoney(r.salary)} ${r.agreement === 'net' ? t('payroll.netShort') : t('payroll.grossShort')}`}
                           </Text>
                         )}
                         {r.hourlyPay > 0 && (

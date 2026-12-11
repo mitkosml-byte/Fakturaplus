@@ -188,16 +188,16 @@ async def _work(user: User, today: date) -> dict:
 
     visible = bool(company.get("my_money_pay_visible"))
     pay_out = None
-    if visible and card and (card.get("base_salary") or 0) > 0:
+    # Their pay as the payroll works it out - by the hour, from this month's
+    # hours in the schedule at their rate.
+    if visible and card and people_service.has_pay(card):
         rates = await get_payroll_rates_dict(company_id, today.year, today.month)
-        figure = calculate_payroll(
-            float(card["base_salary"]), card.get("agreement_type") or "gross", rates, 0,
-            float(card.get("food_vouchers") or 0), float(card.get("additional_insurance") or 0),
-        )
+        figure = await payroll_breakdown_for(company_id, card, today.year, today.month, rates)
         holiday_days = await server.db.employee_holiday_work.count_documents(
             {"company_id": company_id, "employee_id": card["id"], "date": {"$gte": first.isoformat(), "$lte": last.isoformat()}})
         pay_out = {"net": figure["net_amount"], "gross": figure["gross_amount"],
-                   "vouchers": figure["food_vouchers"], "holiday_days": holiday_days}
+                   "vouchers": figure["food_vouchers"], "holiday_days": holiday_days,
+                   "hours": figure.get("hours"), "hourly_rate": figure.get("hourly_rate")}
     return {
         "company": True, "pay_day": await _company_pay_day(company, scope), "shifts": work_shifts,
         "leave": leave, "sick_days": sick_days, "pay": pay_out, "pay_visible": visible,
