@@ -1,3 +1,6 @@
+import { ACTIVE_THEME } from './activeTheme';
+import { PALETTES } from './palettes';
+
 /**
  * Shared color palette for Фактура+.
  *
@@ -5,20 +8,32 @@
  * own StyleSheet.create({...}) - #8B5CF6 alone appeared 47 times in just
  * stats.tsx. That made a rebrand or a light/dark toggle mean touching
  * dozens of files instead of one. Import COLORS and reference the named
- * constant instead of a raw hex literal.
+ * constant instead of a raw hex literal - and withAlpha(COLORS.x, a) for
+ * a see-through tint of one, never an 'rgba(...)' of its numbers.
+ *
+ * The accent and the surfaces are the person's own colour style
+ * (theme/palettes), chosen once as the app starts; the text and the
+ * status colours are the same in every style.
  */
+const palette = PALETTES[ACTIVE_THEME];
+
 export const COLORS = {
   // Brand accent - primary buttons, active tabs/chips, links.
-  primary: '#8B5CF6',
+  primary: palette.primary,
   // Lighter tint of the brand accent - headings/labels on a dark card
   // that still need to read as "on-brand" without full button contrast.
-  primaryLight: '#C4B5FD',
+  primaryLight: palette.primaryLight,
+  // The two ends of an accent gradient (the scan button, Home's tiles).
+  primaryDark: palette.primaryDark,
+  primarySoft: palette.primarySoft,
 
   // Surfaces, darkest to lightest.
-  background: '#0F172A',
-  surface: '#1E293B',
-  border: '#334155',
-  borderLight: '#475569',
+  background: palette.background,
+  // The deeper veil over a screen's photo.
+  backgroundDeep: palette.backgroundDeep,
+  surface: palette.surface,
+  border: palette.border,
+  borderLight: palette.borderLight,
 
   // Text, darkest/most muted to lightest.
   textMuted: '#64748B',
@@ -58,3 +73,13 @@ export const CHART_PALETTE: string[] = [
   COLORS.indigo,
   COLORS.lime,
 ];
+
+/** A colour of the palette, see-through: 'rgba(r, g, b, alpha)' of a
+ * '#RRGGBB' colour. */
+export function withAlpha(color: string, alpha: number): string {
+  const hex = color.replace('#', '');
+  const r = parseInt(hex.slice(0, 2), 16);
+  const g = parseInt(hex.slice(2, 4), 16);
+  const b = parseInt(hex.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}

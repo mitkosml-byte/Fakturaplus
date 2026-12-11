@@ -3,15 +3,22 @@ import {
   View, Text, StyleSheet, ActivityIndicator, TouchableOpacity, Platform,
   ImageBackground, Image, TextInput, KeyboardAvoidingView, ScrollView
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { format } from 'date-fns/format';
 import { useAuth } from '../src/contexts/AuthContext';
 import { Ionicons } from '@expo/vector-icons';
 import { Alert } from '../src/utils/alert';
 import { LinearGradient } from 'expo-linear-gradient';
+import { AmbientGlow } from '../src/components/AmbientGlow';
 import { useLanguageStore, useTranslation } from '../src/i18n';
 import { api } from '../src/services/api';
-import { setStoredToken } from '../src/utils/tokenStorage';
-import { COLORS } from '../src/theme/colors';
+import { setStoredToken, cookieOnlySession, keepTokenSession } from '../src/utils/tokenStorage';
+import { COLORS, withAlpha } from '../src/theme/colors';
+import type { InvitationPreview, LoginChallenge, LoginSession, User } from '../src/types';
+import { codeFrom, isInvitationCode, isPilotCode } from '../src/utils/codes';
+import { markFreshSignIn } from '../src/utils/signInFlow';
+import { Toast } from '../src/utils/toast';
+import { InvitationCard } from '../src/components/InvitationCard';
 
 const BACKGROUND_IMAGE = 'https://images.unsplash.com/photo-1571161535093-e7642c4bd0c8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjh8MHwxfHNlYXJjaHwzfHxjYWxtJTIwbmF0dXJlJTIwbGFuZHNjYXBlfGVufDB8fHxibHVlfDE3Njk3OTQ3ODF8MA&ixlib=rb-4.1.0&q=85';
 
@@ -20,8 +27,10 @@ export default function LoginScreen() {
   const router = useRouter();
   const [isProcessing, setIsProcessing] = useState(false);
   const { language, setLanguage, loadLanguage } = useLanguageStore();
-  const { t } = useTranslation();
-  
+  const { t, dateLocale } = useTranslation();
+  // A code from a shared link (/login?code=...) opens the sign-up with it.
+  const params = useLocalSearchParams<{ code?: string }>();
+
   // Email/Password form state
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
@@ -35,10 +44,67 @@ export default function LoginScreen() {
   // се по покана").
   const [showInviteCode, setShowInviteCode] = useState(false);
   const [inviteCode, setInviteCode] = useState('');
+  // A team's invitation in the link (or typed): whose it is, said before
+  // anything is made - and for an email that has an account, sign in and
+  // join instead of a second account.
+  const [invite, setInvite] = useState<InvitationPreview | null>(null);
+  const [inviteProblem, setInviteProblem] = useState<string | null>(null);
+  // While the pilot is closed, a new account needs a code: said before
+  // anything is typed, with the code's field open.
+  const [inviteOnly, setInviteOnly] = useState(false);
+  // The second step at login, for an account that turned it on: the
+  // password was right and the login now waits for the code.
+  const [challenge, setChallenge] = useState<LoginChallenge | null>(null);
+  const [code, setCode] = useState('');
+  const [useRecoveryCode, setUseRecoveryCode] = useState(false);
 
   useEffect(() => {
     loadLanguage();
+    api.getSignUpMode().then((mode) => setInviteOnly(mode.invite_only)).catch(() => undefined);
   }, []);
+
+  useEffect(() => {
+    const fromLink = typeof params.code === 'string' ? codeFrom(params.code) : '';
+    if (!fromLink) return;
+    setAuthMode('register');
+    setShowInviteCode(true);
+    setInviteCode(fromLink);
+  }, [params.code]);
+
+  useEffect(() => {
+    setInvite(null);
+    setInviteProblem(null);
+    if (!isInvitationCode(inviteCode)) return;
+    let current = true;
+    api.lookupInvitation(inviteCode)
+      .then((found) => {
+        if (!current) return;
+        setInvite(found);
+        if (found.email) setEmail(found.email);
+        if (found.name) setName((typed) => typed || found.name || '');
+        setAuthMode(found.has_account ? 'login' : 'register');
+      })
+      .catch((error: any) => {
+        if (current) setInviteProblem(error.message);
+      });
+    return () => {
+      current = false;
+    };
+  }, [inviteCode]);
+
+  // Signed in from an invitation's link: it is taken up right away - the
+  // person came to join, not to look for the screen where that is done.
+  const joinAfterSignIn = async (signedIn: User): Promise<User> => {
+    if (!invite) return signedIn;
+    try {
+      const joined = await api.acceptInvitation(invite.code);
+      Toast.success(joined.message);
+      return await api.getMe();
+    } catch (error: any) {
+      Alert.alert(t('common.error'), error.message);
+      return signedIn;
+    }
+  };
 
   const handleEmailAuth = async () => {
     if (!email.trim()) {
@@ -56,29 +122,36 @@ export default function LoginScreen() {
 
     setIsProcessing(true);
     try {
-      let result;
       if (authMode === 'register') {
-        result = await api.register(email.trim(), password, name.trim(), inviteCode.trim() || undefined);
+        // A code that does not work makes nothing (the server says why):
+        // the person corrects it or signs up without it.
+        const result = await api.register(email.trim(), password, name.trim(), inviteCode.trim() || undefined);
+        await keepSession(result);
+        // A good invitation waiting for the email's code (P1-7): the root
+        // layout opens the screen for it (app/confirm-email), which says all.
+        if (result.pilot_until) {
+          Alert.alert(
+            t('login.pilotWelcomeTitle'),
+            t('login.pilotWelcomeBody').replace('{date}', format(new Date(result.pilot_until), 'd MMMM yyyy', { locale: dateLocale })),
+          );
+        } else if (invite && !result.user.invite_pending) {
+          Toast.success(t('invite.joined').replace('{company}', invite.company_name));
+        }
+        markFreshSignIn();
+        setUser(result.user);
       } else {
-        result = await api.login(email.trim(), password);
+        const result = await api.login(email.trim(), password);
+        if ('two_factor_required' in result) {
+          setChallenge(result);
+          setCode('');
+          setUseRecoveryCode(result.method === 'email' && result.code_sent === false);
+          return;
+        }
+        await keepSession(result);
+        const signedIn = await joinAfterSignIn(result.user);
+        markFreshSignIn();
+        setUser(signedIn);
       }
-
-      api.setToken(result.session_token);
-      // Persist the token so the session survives a reload/app restart -
-      // checkAuth() on the next app boot reads it back to restore login.
-      await setStoredToken(result.session_token);
-
-      // The account already exists and is logged in at this point - an
-      // invalid/expired code (invite_error) doesn't undo that, it just
-      // means they landed in their own new company instead of the
-      // inviter's. Say so, but don't block sign-up over it.
-      if (authMode === 'register' && inviteCode.trim() && 'invite_error' in result && result.invite_error) {
-        Alert.alert(
-          t('login.codeDidntWork'),
-          result.invite_error + '\n\n' + t('login.accountCreatedTryAgain')
-        );
-      }
-      setUser(result.user);
       // The root layout's auth guard navigates to /(tabs) once
       // isAuthenticated flips true - no manual navigation needed here.
     } catch (error: any) {
@@ -86,6 +159,51 @@ export default function LoginScreen() {
     } finally {
       setIsProcessing(false);
     }
+  };
+
+  const keepSession = async (session: LoginSession) => {
+    if (cookieOnlySession()) {
+      // The session should now be in the server's cookie; where it is not
+      // (something in between dropped the cookie), the token is used.
+      try {
+        await api.getMe();
+        return;
+      } catch {
+        keepTokenSession();
+      }
+    }
+    api.setToken(session.session_token);
+    // Persist the token so the session survives a reload/app restart -
+    // checkAuth() on the next app boot reads it back to restore login.
+    await setStoredToken(session.session_token);
+  };
+
+  const handleSecondStep = async () => {
+    if (!challenge) return;
+    if (!code.trim()) {
+      Alert.alert(t('common.error'), t('login.enterCode'));
+      return;
+    }
+    setIsProcessing(true);
+    try {
+      const session = await api.loginSecondStep(challenge.challenge_token, code.trim());
+      await keepSession(session);
+      setChallenge(null);
+      const signedIn = await joinAfterSignIn(session.user);
+      markFreshSignIn();
+      setUser(signedIn);
+    } catch (error: any) {
+      setCode('');
+      Alert.alert(t('common.error'), error.message);
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const backToLogin = () => {
+    setChallenge(null);
+    setCode('');
+    setUseRecoveryCode(false);
   };
 
   if (isLoading || isProcessing) {
@@ -104,9 +222,10 @@ export default function LoginScreen() {
       resizeMode="cover"
     >
       <LinearGradient
-        colors={['rgba(15, 23, 42, 0.85)', 'rgba(30, 41, 59, 0.75)', 'rgba(15, 23, 42, 0.9)']}
+        colors={[withAlpha(COLORS.background, 0.85), withAlpha(COLORS.surface, 0.75), withAlpha(COLORS.background, 0.9)]}
         style={styles.gradient}
       >
+        <AmbientGlow />
         <KeyboardAvoidingView 
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={{ flex: 1 }}
@@ -138,6 +257,66 @@ export default function LoginScreen() {
                 <Text style={styles.title}>Фактура+</Text>
                 <Text style={styles.subtitle}>{t('login.title')}</Text>
               </View>
+
+              {challenge ? (
+                <View style={styles.formContainer}>
+                  <View style={styles.secondStepHeader}>
+                    <Ionicons name="shield-checkmark-outline" size={26} color={COLORS.primary} />
+                    <Text style={styles.secondStepTitle}>{t('login.twoFactorTitle')}</Text>
+                  </View>
+                  <Text style={styles.secondStepText}>
+                    {challenge.method === 'totp'
+                      ? t('login.twoFactorApp')
+                      : challenge.code_sent === false
+                        ? t('login.twoFactorEmailFailed')
+                        : t('login.twoFactorEmail')}
+                  </Text>
+                  <View style={styles.inputContainer}>
+                    <Ionicons name={useRecoveryCode ? 'key-outline' : 'keypad-outline'} size={20} color={COLORS.textMuted} style={styles.inputIcon} />
+                    <TextInput
+                      key={useRecoveryCode ? 'recovery' : 'code'}
+                      style={[styles.input, !!code && styles.codeInput]}
+                      placeholder={useRecoveryCode ? 'XXXX-XXXX' : t('login.twoFactorPlaceholder')}
+                      placeholderTextColor={COLORS.textMuted}
+                      value={code}
+                      onChangeText={(v) => setCode(useRecoveryCode ? v.toUpperCase() : v.replace(/\D/g, ''))}
+                      keyboardType={useRecoveryCode ? 'default' : 'number-pad'}
+                      autoCapitalize="characters"
+                      autoCorrect={false}
+                      textContentType="oneTimeCode"
+                      autoComplete="one-time-code"
+                      maxLength={useRecoveryCode ? 9 : 6}
+                      autoFocus
+                      onSubmitEditing={handleSecondStep}
+                    />
+                  </View>
+                  {!useRecoveryCode && (
+                    <TouchableOpacity onPress={() => { setUseRecoveryCode(true); setCode(''); }} style={styles.inviteCodeToggle}>
+                      <Ionicons name="key-outline" size={16} color={COLORS.primary} />
+                      <Text style={styles.inviteCodeToggleText}>{t('login.twoFactorRecoveryHint')}</Text>
+                    </TouchableOpacity>
+                  )}
+                  <TouchableOpacity style={styles.emailButton} onPress={handleSecondStep}>
+                    <Text style={styles.emailButtonText}>{t('login.confirmCode')}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={backToLogin} style={styles.backToLogin}>
+                    <Text style={styles.forgotPasswordText}>{t('login.backToLogin')}</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (<>
+              {invite ? (
+                <InvitationCard
+                  invitation={invite}
+                  hint={invite.has_account
+                    ? t('invite.hasAccountHint').replace('{email}', invite.email || '')
+                    : t('invite.newAccountHint')}
+                />
+              ) : inviteProblem ? (
+                <View style={styles.inviteProblem} testID="invitation-problem">
+                  <Ionicons name="alert-circle-outline" size={20} color={COLORS.warning} />
+                  <Text style={styles.inviteProblemText}>{t('invite.problem').replace('{problem}', inviteProblem)}</Text>
+                </View>
+              ) : null}
 
               {/* Auth Mode Toggle */}
               <View style={styles.authToggle}>
@@ -189,7 +368,10 @@ export default function LoginScreen() {
                     autoCapitalize="none"
                     textContentType="username"
                     autoComplete="email"
+                    // The invitation is for this email: nothing to mistype.
+                    editable={!invite?.email}
                   />
+                  {invite?.email ? <Ionicons name="lock-closed" size={16} color={COLORS.textMuted} /> : null}
                 </View>
 
                 <View style={styles.inputContainer}>
@@ -226,7 +408,11 @@ export default function LoginScreen() {
                   </TouchableOpacity>
                 )}
 
-                {authMode === 'register' && !showInviteCode && (
+                {authMode === 'register' && inviteOnly && (
+                  <Text style={styles.inviteOnlyHint}>{t('login.inviteOnlyHint')}</Text>
+                )}
+
+                {authMode === 'register' && !showInviteCode && !inviteOnly && (
                   <TouchableOpacity onPress={() => setShowInviteCode(true)} style={styles.inviteCodeToggle}>
                     <Ionicons name="key-outline" size={16} color={COLORS.primary} />
                     <Text style={styles.inviteCodeToggleText}>
@@ -235,18 +421,19 @@ export default function LoginScreen() {
                   </TouchableOpacity>
                 )}
 
-                {authMode === 'register' && showInviteCode && (
+                {authMode === 'register' && (showInviteCode || inviteOnly) && (
                   <View style={styles.inputContainer}>
                     <Ionicons name="key-outline" size={20} color={COLORS.textMuted} style={styles.inputIcon} />
                     <TextInput
                       style={styles.input}
-                      placeholder={t('login.inviteCodePlaceholder')}
+                      placeholder={inviteOnly ? t('login.inviteCodeRequiredPlaceholder') : t('login.inviteCodePlaceholder')}
                       placeholderTextColor={COLORS.textMuted}
                       value={inviteCode}
-                      onChangeText={(v) => setInviteCode(v.toUpperCase())}
+                      // Typed on a Bulgarian keyboard, with a space, or the
+                      // whole message pasted: the code in it (utils/codes).
+                      onChangeText={(v) => setInviteCode(codeFrom(v))}
                       autoCapitalize="characters"
                       autoCorrect={false}
-                      maxLength={8}
                     />
                   </View>
                 )}
@@ -256,7 +443,25 @@ export default function LoginScreen() {
                     {authMode === 'login' ? t('login.loginTab') : t('login.registerTab')}
                   </Text>
                 </TouchableOpacity>
+
+                {/* What signing up accepts - with a pilot code, the pilot agreement too. */}
+                {authMode === 'register' && (
+                  <Text style={styles.acceptText}>
+                    {t('login.acceptPrefix')}
+                    <Text style={styles.acceptLink} onPress={() => router.push('/terms-of-service')}>{t('login.acceptTerms')}</Text>
+                    {t('login.acceptAnd')}
+                    <Text style={styles.acceptLink} onPress={() => router.push('/privacy-policy')}>{t('login.acceptPrivacy')}</Text>
+                    {isPilotCode(inviteCode) ? (
+                      <>
+                        {t('login.acceptPilotPrefix')}
+                        <Text style={styles.acceptLink} onPress={() => router.push('/pilot-agreement')}>{t('login.acceptPilot')}</Text>
+                      </>
+                    ) : null}
+                    .
+                  </Text>
+                )}
               </View>
+              </>)}
 
               {/* Legal Links */}
               <View style={styles.legalLinks}>
@@ -308,7 +513,7 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-end',
     marginRight: 20,
     marginBottom: 20,
-    backgroundColor: 'rgba(30, 41, 59, 0.9)',
+    backgroundColor: withAlpha(COLORS.surface, 0.9),
     borderRadius: 12,
     padding: 4,
   },
@@ -367,7 +572,7 @@ const styles = StyleSheet.create({
   },
   authToggle: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(30, 41, 59, 0.8)',
+    backgroundColor: withAlpha(COLORS.surface, 0.8),
     borderRadius: 12,
     padding: 4,
     marginBottom: 20,
@@ -399,7 +604,7 @@ const styles = StyleSheet.create({
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(30, 41, 59, 0.8)',
+    backgroundColor: withAlpha(COLORS.surface, 0.8),
     borderRadius: 12,
     paddingHorizontal: 16,
     marginBottom: 12,
@@ -432,6 +637,18 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     textAlign: 'center',
   },
+  inviteProblem: {
+    flexDirection: 'row',
+    gap: 10,
+    alignItems: 'flex-start',
+    padding: 12,
+    marginBottom: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: withAlpha(COLORS.warning, 0.4),
+    backgroundColor: withAlpha(COLORS.warning, 0.12),
+  },
+  inviteProblemText: { flex: 1, color: COLORS.textLight, fontSize: 13, lineHeight: 19 },
   inviteCodeToggle: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -443,6 +660,12 @@ const styles = StyleSheet.create({
     color: COLORS.primary,
     fontSize: 13,
     fontWeight: '500',
+  },
+  inviteOnlyHint: {
+    color: COLORS.textSecondary,
+    fontSize: 13,
+    lineHeight: 19,
+    marginBottom: 10,
   },
   input: {
     flex: 1,
@@ -462,6 +685,34 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
   },
+  secondStepHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginBottom: 8,
+  },
+  secondStepTitle: {
+    color: 'white',
+    fontSize: 20,
+    fontWeight: '700',
+  },
+  secondStepText: {
+    color: COLORS.textSecondary,
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
+    marginBottom: 16,
+  },
+  codeInput: {
+    letterSpacing: 4,
+    fontWeight: '600',
+  },
+  backToLogin: {
+    alignItems: 'center',
+    marginTop: 16,
+    padding: 8,
+  },
   featuresContainer: {
     width: '100%',
     maxWidth: 300,
@@ -476,7 +727,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    backgroundColor: withAlpha(COLORS.primary, 0.15),
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 16,
@@ -489,6 +740,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     marginTop: 24,
+  },
+  acceptText: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+    lineHeight: 18,
+    textAlign: 'center',
+    marginTop: 12,
+  },
+  acceptLink: {
+    color: COLORS.primary,
+    textDecorationLine: 'underline',
   },
   legalLink: {
     color: COLORS.textMuted,

@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useRef } from 'react';
+import { AmbientGlow } from '../src/components/AmbientGlow';
 import {
   View,
   Text,
@@ -12,15 +13,15 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
-import { formatDistanceToNow } from 'date-fns';
+import { formatDistanceToNow } from 'date-fns/formatDistanceToNow';
 import { Alert } from '../src/utils/alert';
 import { api } from '../src/services/api';
 import { ConversationSummary, CollabMember } from '../src/types';
 import { useTranslation } from '../src/i18n';
 import { useAuth } from '../src/contexts/AuthContext';
-import { AccessDenied, ScreenEnter } from '../src/components';
+import { AccessDenied, ScreenEnter, Avatar } from '../src/components';
 import { getPushStatus } from '../src/utils/pushNotifications';
-import { COLORS } from '../src/theme/colors';
+import { COLORS, withAlpha } from '../src/theme/colors';
 
 const BACKGROUND_IMAGE = 'https://images.unsplash.com/photo-1571161535093-e7642c4bd0c8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjh8MHwxfHNlYXJjaHwzfHxjYWxtJTIwbmF0dXJlJTIwbGFuZHNjYXBlfGVufDB8fHxibHVlfDE3Njk3OTQ3ODF8MA&ixlib=rb-4.1.0&q=85';
 
@@ -101,6 +102,7 @@ export default function MessagesScreen() {
     <ScreenEnter>
     <ImageBackground source={{ uri: BACKGROUND_IMAGE }} style={styles.backgroundImage}>
       <View style={styles.overlay}>
+        <AmbientGlow />
         <SafeAreaView style={styles.container} edges={['top']}>
           <View style={styles.header}>
             <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
@@ -131,9 +133,13 @@ export default function MessagesScreen() {
               contentContainerStyle={{ padding: 16 }}
               renderItem={({ item }) => (
                 <TouchableOpacity style={styles.conversationRow} onPress={() => openThread(item)}>
-                  <View style={styles.avatar}>
-                    <Ionicons name={item.conversation_id.startsWith('team:') ? 'people' : 'person'} size={22} color={COLORS.primary} />
-                  </View>
+                  {item.conversation_id.startsWith('team:') ? (
+                    <View style={styles.avatar}>
+                      <Ionicons name="people" size={22} color={COLORS.primary} />
+                    </View>
+                  ) : (
+                    <Avatar uri={item.picture} name={item.name} size={44} />
+                  )}
                   <View style={styles.conversationInfo}>
                     <View style={styles.conversationTopRow}>
                       <Text style={styles.conversationName} numberOfLines={1}>{item.name}</Text>
@@ -176,13 +182,26 @@ export default function MessagesScreen() {
                     style={{ maxHeight: 320 }}
                     renderItem={({ item }) => (
                       <TouchableOpacity style={styles.memberRow} onPress={() => startDm(item)}>
-                        <View style={styles.avatar}>
-                          <Ionicons name="person" size={18} color={COLORS.primary} />
-                        </View>
+                        <Avatar uri={item.picture} name={item.name} size={36} />
                         <Text style={styles.memberName}>{item.name}</Text>
                       </TouchableOpacity>
                     )}
-                    ListEmptyComponent={<Text style={styles.emptyText}>{t('messages.noMembers')}</Text>}
+                    ListEmptyComponent={
+                      <View>
+                        <Text style={styles.emptyText}>{t('messages.noMembers')}</Text>
+                        {/* No one to write to yet: who can invite is taken there. */}
+                        {user?.role === 'owner' && (
+                          <TouchableOpacity
+                            style={styles.inviteButton}
+                            accessibilityRole="button"
+                            onPress={() => { setPickerVisible(false); router.push('/users-management?invite=1'); }}
+                          >
+                            <Ionicons name="person-add" size={16} color="white" />
+                            <Text style={styles.inviteButtonText}>{t('team.inviteColleague')}</Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    }
                   />
                 )}
                 <TouchableOpacity style={styles.cancelButton} onPress={() => setPickerVisible(false)}>
@@ -200,7 +219,7 @@ export default function MessagesScreen() {
 
 const styles = StyleSheet.create({
   backgroundImage: { flex: 1 },
-  overlay: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.85)' },
+  overlay: { flex: 1, backgroundColor: withAlpha(COLORS.background, 0.85) },
   container: { flex: 1 },
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   header: {
@@ -224,7 +243,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: 'rgba(139, 92, 246, 0.12)',
+    backgroundColor: withAlpha(COLORS.primary, 0.12),
     marginHorizontal: 16,
     marginTop: 12,
     borderRadius: 12,
@@ -234,6 +253,11 @@ const styles = StyleSheet.create({
   pushBannerText: { flex: 1, fontSize: 13, color: COLORS.primaryLight, fontWeight: '500' },
   emptyContainer: { alignItems: 'center', paddingVertical: 60 },
   emptyText: { fontSize: 16, color: COLORS.textMuted, marginTop: 16 },
+  inviteButton: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 14,
+    backgroundColor: COLORS.primary, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 11,
+  },
+  inviteButtonText: { color: 'white', fontSize: 14, fontWeight: '700' },
   conversationRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -247,14 +271,14 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    backgroundColor: withAlpha(COLORS.primary, 0.15),
     justifyContent: 'center',
     alignItems: 'center',
   },
   conversationInfo: { flex: 1 },
   conversationTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   conversationName: { fontSize: 15, fontWeight: '600', color: 'white', flex: 1, marginRight: 8 },
-  conversationTime: { fontSize: 11, color: COLORS.textMuted },
+  conversationTime: { fontSize: 12, color: COLORS.textMuted },
   conversationPreview: { fontSize: 13, color: COLORS.textSecondary, marginTop: 2 },
   unreadBadge: {
     minWidth: 22,
