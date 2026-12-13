@@ -3,7 +3,7 @@
 // picked by taps (24 hours or AM/PM, as the person reads the clock). Before,
 // the form listed the whole team as chips, which read as if the shift were
 // for all of them.
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, TextInput, ScrollView, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { format } from 'date-fns/format';
@@ -85,6 +85,20 @@ export function ShiftEditor({
   const [rate, setRate] = useState('');
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
+  // The picker brought into view when it opens and when an hour is picked -
+  // on a small phone its minutes were below the fold.
+  const scrollRef = useRef<ScrollView>(null);
+  const viewHeight = useRef(0);
+  const scrollY = useRef(0);
+  const pickerBox = useRef<{ y: number; height: number } | null>(null);
+  const showPicker = () => {
+    const box = pickerBox.current;
+    if (!box || !viewHeight.current) return;
+    const bottom = box.y + box.height;
+    if (bottom > scrollY.current + viewHeight.current) {
+      scrollRef.current?.scrollTo({ y: bottom - viewHeight.current + 12, animated: true });
+    }
+  };
 
   // Each time it opens: the shift's own values, or a new one's.
   useEffect(() => {
@@ -219,7 +233,14 @@ export function ShiftEditor({
     <>
       <BottomSheet visible={visible} onClose={onClose}>
         <View style={s.content}>
-          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <ScrollView
+            ref={scrollRef}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            onLayout={(e) => { viewHeight.current = e.nativeEvent.layout.height; }}
+            onScroll={(e) => { scrollY.current = e.nativeEvent.contentOffset.y; }}
+            scrollEventThrottle={16}
+          >
             <Text style={s.title}>{editing ? t('schedule.editShift') : t('schedule.newShift')}</Text>
 
             {/* Whose shift: the one person, by name. */}
@@ -284,12 +305,22 @@ export function ShiftEditor({
               {overnight ? ` · ${t('schedule.overnight')}` : ''}
             </Text>
             {openClock && (
-              <ClockPicker
-                value={openClock === 'start' ? start : end}
-                format={clockFormat}
-                onChange={openClock === 'start' ? setStart : setEnd}
-                onFormatChange={onClockFormat}
-              />
+              <View
+                onLayout={(e) => {
+                  pickerBox.current = { y: e.nativeEvent.layout.y, height: e.nativeEvent.layout.height };
+                  showPicker();
+                }}
+              >
+                <ClockPicker
+                  key={openClock}
+                  value={openClock === 'start' ? start : end}
+                  format={clockFormat}
+                  onChange={openClock === 'start' ? setStart : setEnd}
+                  onFormatChange={onClockFormat}
+                  onHourPicked={showPicker}
+                  label={t(openClock === 'start' ? 'schedule.startTime' : 'schedule.endTime')}
+                />
+              </View>
             )}
 
             {/* The days: one or several of the week at once. */}

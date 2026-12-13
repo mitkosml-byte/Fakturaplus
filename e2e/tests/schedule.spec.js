@@ -32,6 +32,13 @@ test('a week of one person filled in, copied, changed and removed', async ({ pag
   await page.getByLabel(/^Начало /).click();
   await page.getByLabel('Час 07', { exact: true }).click();
   await page.getByLabel('Минути 30', { exact: true }).click();
+  // Another hour starts at :00 - a round hour needs nothing more.
+  await page.getByLabel('Час 09', { exact: true }).click();
+  await expect(page.getByLabel('Начало 09:00', { exact: true })).toBeVisible();
+  await page.getByLabel('Час 07', { exact: true }).click();
+  await expect(page.getByLabel('Начало 07:00', { exact: true })).toBeVisible();
+  await page.getByLabel('Минути 30', { exact: true }).click();
+  await expect(page.getByLabel('Начало 07:30', { exact: true })).toBeVisible();
   await page.getByLabel(/^Край /).click();
   await page.getByLabel('Час 15', { exact: true }).click();
   await page.getByLabel('Минути 30', { exact: true }).click();

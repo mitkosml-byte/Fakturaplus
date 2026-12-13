@@ -5923,6 +5923,7 @@ export const translations: Translations = {
   'schedule.payInPayroll': { bg: 'Заплата по ведомостта', en: 'Pay through the payroll' },
   'schedule.clockHour': { bg: 'Час', en: 'Hour' },
   'schedule.clockMinutes': { bg: 'Минути', en: 'Minutes' },
+  'schedule.clockMinutesNext': { bg: 'Минути - само ако не е кръгъл час (:00 е избрано)', en: 'Minutes - only if not on the hour (:00 is set)' },
   'schedule.clock24': { bg: '24 ч', en: '24 h' },
   'schedule.clock12': { bg: '12 ч (AM/PM)', en: '12 h (AM/PM)' },
   'schedule.clockAm': { bg: 'AM - преди обед', en: 'AM' },
