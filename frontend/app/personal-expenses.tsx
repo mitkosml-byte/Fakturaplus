@@ -11,6 +11,8 @@ import {
   ActivityIndicator,
   ImageBackground,
 } from 'react-native';
+import { RefreshControl } from '../src/components/RefreshControl';
+import { usePullRefresh } from '../src/hooks/usePullRefresh';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -196,6 +198,8 @@ export default function PersonalExpensesHistoryScreen() {
       setWalletLoading(false);
     }
   }, [canViewWallet, t]);
+  // Pulled down: the expenses and the wallet again.
+  const pull = usePullRefresh(useCallback(() => Promise.all([loadExpenses(), loadWallet()]), [loadExpenses, loadWallet]));
 
   useFocusEffect(
     useCallback(() => {
@@ -539,7 +543,7 @@ export default function PersonalExpensesHistoryScreen() {
               <ActivityIndicator size="large" color={COLORS.primary} />
             </View>
           ) : (
-            <ScrollView style={styles.content} contentContainerStyle={{ paddingBottom: 32 }}>
+            <ScrollView style={styles.content} contentContainerStyle={{ paddingBottom: 32 }} refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
               {grouped.length === 0 && (
                 <View style={styles.emptyContainer}>
                   <AnimatedEmptyIcon name="wallet-outline" size={64} color={COLORS.border} />
@@ -600,7 +604,7 @@ export default function PersonalExpensesHistoryScreen() {
           )}
           </>
           ) : (
-          <ScrollView style={styles.content} contentContainerStyle={{ paddingBottom: 32, paddingTop: 12 }}>
+          <ScrollView style={styles.content} contentContainerStyle={{ paddingBottom: 32, paddingTop: 12 }} refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
             {walletLoading ? (
               <>
                 <SkeletonRow />

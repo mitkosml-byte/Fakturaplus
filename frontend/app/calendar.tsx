@@ -9,8 +9,8 @@ import {
   TextInput,
   ActivityIndicator,
   ImageBackground,
-  RefreshControl,
 } from 'react-native';
+import { RefreshControl } from '../src/components/RefreshControl';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';

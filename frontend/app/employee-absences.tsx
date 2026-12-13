@@ -13,6 +13,8 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
+import { RefreshControl } from '../src/components/RefreshControl';
+import { usePullRefresh } from '../src/hooks/usePullRefresh';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -80,6 +82,8 @@ export default function EmployeeAbsencesScreen() {
       setLoading(false);
     }
   }, [year, t]);
+  // Pulled down: the absences again.
+  const pull = usePullRefresh(load);
 
   useFocusEffect(
     useCallback(() => {
@@ -404,7 +408,7 @@ export default function EmployeeAbsencesScreen() {
               <ActivityIndicator size="large" color={COLORS.primary} />
             </View>
           ) : (
-            <ScrollView style={styles.content} contentContainerStyle={{ paddingBottom: 100 }}>
+            <ScrollView style={styles.content} contentContainerStyle={{ paddingBottom: 100 }} refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
               {viewMode === 'holiday' ? (
                 holidayWork.length === 0 ? (
                   <View style={styles.emptyContainer}>

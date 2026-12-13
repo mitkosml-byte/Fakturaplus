@@ -10,6 +10,8 @@ import {
   ActivityIndicator,
   ImageBackground,
 } from 'react-native';
+import { RefreshControl } from '../src/components/RefreshControl';
+import { usePullRefresh } from '../src/hooks/usePullRefresh';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -67,6 +69,8 @@ export default function AccountantPackScreen() {
       setLoading(false);
     }
   }, [month, t]);
+  // Pulled down: the month's pack again.
+  const pull = usePullRefresh(load);
 
   useEffect(() => { load(); }, [load]);
 
@@ -125,7 +129,7 @@ export default function AccountantPackScreen() {
             <View style={{ width: 40 }} />
           </View>
 
-          <ScrollView style={styles.content} keyboardShouldPersistTaps="handled">
+          <ScrollView style={styles.content} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
             <View style={styles.monthRow}>
               <TouchableOpacity onPress={() => setMonth(shiftMonth(month, -1))} style={styles.monthArrow}>
                 <Ionicons name="chevron-back" size={22} color={COLORS.primary} />

@@ -22,6 +22,8 @@ import {
   ImageBackground,
   useWindowDimensions,
 } from 'react-native';
+import { RefreshControl } from '../src/components/RefreshControl';
+import { usePullRefresh } from '../src/hooks/usePullRefresh';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -211,6 +213,8 @@ export default function WorkScheduleScreen() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canManage, selectedUserId, weekDays, monthStart, monthEnd]);
+  // Pulled down: the week again.
+  const pull = usePullRefresh(loadData);
 
   useFocusEffect(useCallback(() => {
     loadData();
@@ -801,7 +805,7 @@ export default function WorkScheduleScreen() {
               <ActivityIndicator size="large" color={COLORS.primary} />
             </View>
           ) : (
-            <ScrollView style={styles.content} contentContainerStyle={{ paddingBottom: 40 }}>
+            <ScrollView style={styles.content} contentContainerStyle={{ paddingBottom: 40 }} refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
               {/* The week: back, forward, back to this one. */}
               <View style={styles.weekBar}>
                 <TouchableOpacity

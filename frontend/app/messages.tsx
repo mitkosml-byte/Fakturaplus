@@ -10,6 +10,8 @@ import {
   ActivityIndicator,
   ImageBackground,
 } from 'react-native';
+import { RefreshControl } from '../src/components/RefreshControl';
+import { usePullRefresh } from '../src/hooks/usePullRefresh';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
@@ -52,6 +54,8 @@ export default function MessagesScreen() {
       setLoading(false);
     }
   }, []);
+  // Pulled down: the conversations again.
+  const pull = usePullRefresh(loadConversations);
 
   useFocusEffect(
     useCallback(() => {
@@ -130,6 +134,7 @@ export default function MessagesScreen() {
             <FlatList
               data={conversations}
               keyExtractor={(item) => item.conversation_id}
+              refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
               contentContainerStyle={{ padding: 16 }}
               renderItem={({ item }) => (
                 <TouchableOpacity style={styles.conversationRow} onPress={() => openThread(item)}>

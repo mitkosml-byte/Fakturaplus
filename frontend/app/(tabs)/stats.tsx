@@ -7,7 +7,6 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  RefreshControl,
   ImageBackground,
   ActivityIndicator,
   Modal,
@@ -16,6 +15,7 @@ import {
   useWindowDimensions,
   Platform,
 } from 'react-native';
+import { RefreshControl } from '../../src/components/RefreshControl';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';

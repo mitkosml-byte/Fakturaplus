@@ -12,6 +12,8 @@ import {
   Linking,
   Platform,
 } from 'react-native';
+import { RefreshControl } from '../src/components/RefreshControl';
+import { usePullRefresh } from '../src/hooks/usePullRefresh';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, Redirect } from 'expo-router';
@@ -113,6 +115,8 @@ export default function ScanCreditsScreen() {
       setLoading(false);
     }
   }, [t]);
+  // Pulled down: the credits again.
+  const pull = usePullRefresh(loadData);
 
   useEffect(() => {
     if (canViewScanCredits) loadData();
@@ -246,7 +250,7 @@ export default function ScanCreditsScreen() {
             <View style={{ width: 40 }} />
           </View>
 
-          <ScrollView contentContainerStyle={styles.scrollContent}>
+          <ScrollView contentContainerStyle={styles.scrollContent} refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
             {/* Balance card */}
             <View style={styles.card}>
               <View style={styles.balanceRow}>

@@ -135,3 +135,40 @@ test('a week of one person filled in, copied, changed and removed', async ({ pag
   expect(new Set(all.occurrences.map((o) => o.user_id))).toEqual(new Set([maria]));
   expect(all.occurrences).toHaveLength(9);
 });
+
+// Pulled down at its top, the schedule shows what was added meanwhile - on
+// a phone's screen, with a finger.
+test.describe('pull down to refresh', () => {
+  test.use({ hasTouch: true });
+
+  test('a shift added meanwhile shows after a pull', async ({ page, request, context }) => {
+    await answerConnectionChecks(context);
+    const { email, headers } = await openAccount(request, 'opresni');
+    const person = await (await request.post('/api/employees', { headers, data: { name: 'Мария Примерова' } })).json();
+    await signIn(page, email);
+    await page.goto('/work-schedule');
+    await expect(page.getByLabel(/^Мария Примерова, понеделник/)).toBeVisible();
+
+    // Someone else adds a shift for today while the schedule is open.
+    const added = await request.post('/api/schedule/shifts', {
+      headers, data: { user_id: `person:${person.id}`, date: businessDay(0), start_time: '09:00', end_time: '17:00' },
+    });
+    expect(added.ok()).toBeTruthy();
+    await expect(page.getByLabel(/^Мария Примерова, .*09:00–17:00$/)).toHaveCount(0);
+
+    // A short pull does nothing; a long one brings it.
+    const cdp = await context.newCDPSession(page);
+    const pull = async (from, to) => {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 195, y: from }] });
+      for (let i = 1; i <= 12; i += 1) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 195, y: from + ((to - from) * i) / 12 }] });
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    await pull(300, 330);
+    await page.waitForTimeout(800);
+    await expect(page.getByLabel(/^Мария Примерова, .*09:00–17:00$/)).toHaveCount(0);
+    await pull(300, 580);
+    await expect(page.getByLabel(/^Мария Примерова, .*09:00–17:00$/)).toHaveCount(1);
+  });
+});

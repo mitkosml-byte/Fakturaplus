@@ -11,6 +11,8 @@ import {
   TextInput,
   Switch,
 } from 'react-native';
+import { RefreshControl } from '../src/components/RefreshControl';
+import { usePullRefresh } from '../src/hooks/usePullRefresh';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -87,6 +89,8 @@ export default function MyMoneyPlanScreen() {
       setLoading(false);
     }
   }, [router, t]);
+  // Pulled down: the plan again.
+  const pull = usePullRefresh(load);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
@@ -138,7 +142,7 @@ export default function MyMoneyPlanScreen() {
           {loading || !view ? (
             <ActivityIndicator size="large" color={COLORS.primary} style={{ marginTop: 40 }} />
           ) : (
-            <ScrollView style={styles.content} contentContainerStyle={{ paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
+            <ScrollView style={styles.content} contentContainerStyle={{ paddingBottom: 48 }} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
               <View style={styles.card}>
                 <Text style={styles.label}>{t('myMoney.planIncome')}</Text>
                 <TextInput
