@@ -22,6 +22,8 @@ type Props = {
   clockFormat: ClockFormat;
   // "бруто" / "на ръка" when the pay is shown to this viewer; null: no money.
   moneyLabel?: string | null;
+  // A shift's pay as the schedule's cell adds it up (utils/pay shiftPayShares).
+  payOf?: (occ: ShiftOccurrence) => number | null;
   onEdit: (occ: ShiftOccurrence) => void;
   onAdjust: (occ: ShiftOccurrence) => void;
   onCopy: (occ: ShiftOccurrence) => void;
@@ -31,7 +33,7 @@ type Props = {
 };
 
 export function ShiftDaySheet({
-  visible, onClose, personName, day, occurrences, clockFormat, moneyLabel,
+  visible, onClose, personName, day, occurrences, clockFormat, moneyLabel, payOf,
   onEdit, onAdjust, onCopy, onDelete, onRevert, onAddAnother,
 }: Props) {
   const { t, dateLocale } = useTranslation();
@@ -62,7 +64,7 @@ export function ShiftDaySheet({
                 {moneyLabel && occ.hourly_rate != null ? ` · ${t('payroll.perHour').replace('{amount}', formatMoney(occ.hourly_rate))}` : ''}
               </Text>
               {moneyLabel && occ.hourly_rate != null && occ.payable !== false && (
-                <Text style={styles.pay}>{formatMoney(occ.hours * occ.hourly_rate)} {moneyLabel}</Text>
+                <Text style={styles.pay}>{formatMoney(payOf?.(occ) ?? occ.hours * occ.hourly_rate)} {moneyLabel}</Text>
               )}
               {occ.repeat_pattern !== 'none' && (
                 <View style={styles.badgeRow}>

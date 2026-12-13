@@ -172,3 +172,39 @@ test.describe('pull down to refresh', () => {
     await expect(page.getByLabel(/^Мария Примерова, .*09:00–17:00$/)).toHaveCount(1);
   });
 });
+
+// Money to the cent: 08:50-14:00 is 5 h 10 min, 20,666... € at 4 € an hour.
+// Three such days are 15 h 30 min, 62,00 € - so the days read 20,67, 20,66
+// and 20,67, in the cells and in the message alike, adding up to the total
+// (each rounded on its own, they were 62,01 €).
+test('the days of a week add up to its pay, to the cent', async ({ page, request, context }) => {
+  await answerConnectionChecks(context);
+  const { email, headers } = await openAccount(request, 'stotinki');
+  const person = await (await request.post('/api/employees', { headers, data: { name: 'Мила Примерова' } })).json();
+  for (const n of [0, 1, 2]) {
+    const added = await request.post('/api/schedule/shifts', {
+      headers,
+      data: { user_id: `person:${person.id}`, date: plusDays(mondayBefore(0), n), start_time: '08:50', end_time: '14:00', hourly_rate: 4 },
+    });
+    expect(added.ok()).toBeTruthy();
+  }
+
+  await signIn(page, email);
+  await page.goto('/work-schedule');
+  for (const [day, amount] of [['понеделник', '20,67'], ['вторник', '20,66'], ['сряда', '20,67']]) {
+    await expect(page.getByLabel(new RegExp(`^Мила Примерова, ${day}`))).toContainText(amount);
+  }
+  await expect(page.getByText(/^15,5 ч · 62,00\s€$/)).toHaveCount(1);
+
+  // Sent from her card: the same days, and the total with its working out.
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByLabel('Картата на Мила Примерова', { exact: true }).click();
+  await page.getByLabel('Сподели графика', { exact: true }).click();
+  await page.getByLabel('Изпрати', { exact: true }).click();
+  await expect(page.getByText('Графикът е копиран - поставете го в съобщение', { exact: true })).toBeVisible();
+  const message = await page.evaluate(() => navigator.clipboard.readText());
+  expect(message).toMatch(/Пн \d+\.\d+ +08:50–14:00 +20,67\s€/);
+  expect(message).toMatch(/Вт \d+\.\d+ +08:50–14:00 +20,66\s€/);
+  expect(message).toMatch(/Ср \d+\.\d+ +08:50–14:00 +20,67\s€/);
+  expect(message).toMatch(/Бруто: 62,00\s€ \(15,5 ч × 4,00\s€\)/);
+});

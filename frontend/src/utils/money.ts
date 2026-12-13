@@ -28,6 +28,25 @@ export function roundCents(value: number): number {
   return roundTo(value, 2);
 }
 
+// Parts to the cent that add up exactly to their total, rounded once: each
+// part is what the running total grows by - the rounded sum so far less the
+// rounded sum before it - so none is a cent further from its own exact
+// amount than it must be. Rounded each on its own, three shifts of 5 h 10
+// min at 4 € were 20,67 € each, 62,01 € added up, against the 62,00 € of
+// their 15 h 30 min; now they are 20,67 + 20,66 + 20,67. The server splits
+// a payment into days the same way (backend services/money.py).
+export function centsThatAddUp(parts: number[]): number[] {
+  let sum = 0;
+  let before = 0;
+  return parts.map((part) => {
+    sum += part;
+    const upTo = roundCents(sum);
+    const share = roundCents(upTo - before);
+    before = upTo;
+    return share;
+  });
+}
+
 export function formatAmount(value: number | null | undefined, decimals: 0 | 2 | 3 = 2): string {
   const n = typeof value === 'number' && Number.isFinite(value) ? value : 0;
   const english = useLanguageStore.getState().language === 'en';

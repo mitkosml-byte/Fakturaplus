@@ -40,7 +40,7 @@ from typing import Iterable
 
 from routers.payroll import list_leave
 from services import people
-from services.money import cents
+from services.money import cents, cents_that_add_up
 
 router = APIRouter(prefix="/api")
 
@@ -812,19 +812,24 @@ async def create_schedule_payment(payload: SchedulePaymentCreate, current_user: 
         if occ.get("payable", True):
             pay_by_day[occ["date"]] = pay_by_day.get(occ["date"], 0.0) + occ["hours"] * (occ["hourly_rate"] or 0)
     payment_id = str(uuid.uuid4())
+    # Each day what the running total grows by that day: the days add up to
+    # the total paid exactly, none more than a cent from its own exact pay -
+    # the same days, to the cent, as the schedule's cells and the message
+    # from the person's card show them for the period.
+    days = sorted(pay_by_day.items())
     expenses = [
         NonInvoiceExpense(
             user_id=current_user.user_id,
             company_id=company_id,
             description=f"Заплата по график - {member['name']}",
-            amount=cents(day_amount),
+            amount=share,
             date=day,
             kind=SCHEDULE_WAGES,
             schedule_payment_id=payment_id,
         )
-        for day, day_amount in sorted(pay_by_day.items()) if cents(day_amount) > 0
+        for (day, _), share in zip(days, cents_that_add_up(amount for _, amount in days)) if share > 0
     ]
-    # Rounding per day never changes the total paid.
+    # Never needed now: the days add up by how they are split.
     drift = cents(amount - sum(e.amount for e in expenses))
     if expenses and drift:
         expenses[-1].amount = cents(expenses[-1].amount + drift)

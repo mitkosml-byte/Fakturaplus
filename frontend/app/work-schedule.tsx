@@ -48,8 +48,8 @@ import { ShiftEditor, EditableShift, SchedulePerson } from '../src/components/sc
 import { ShiftDaySheet } from '../src/components/schedule/ShiftDaySheet';
 import { sheetStyles as s } from '../src/components/schedule/sheetStyles';
 import { COLORS, CHART_PALETTE, withAlpha } from '../src/theme/colors';
-import { formatAmount, formatMoney, readAmount } from '../src/utils/money';
-import { paidByTheHour } from '../src/utils/pay';
+import { formatAmount, formatMoney, readAmount, roundCents } from '../src/utils/money';
+import { paidByTheHour, shiftPayKey, shiftPayShares } from '../src/utils/pay';
 import { clockOf, clockShort, hoursNumber, rangeText, readHours } from '../src/utils/clock';
 import { readRecentTimes } from '../src/utils/recentShiftTimes';
 
@@ -279,20 +279,26 @@ export default function WorkScheduleScreen() {
   // Pay: each day's hours at their rate - for whoever keeps the payroll, or
   // a person looking at their own schedule (at the rates they are shown).
   const showMoney = canPay || !canManage;
-  const payOf = (o: ShiftOccurrence) => (o.payable !== false && o.hourly_rate != null ? o.hours * o.hourly_rate : null);
+  // Each shift's pay to the cent, split so that a person's days add up
+  // exactly to their week - its hours at their rates, rounded once - and the
+  // team's week is the sum of everyone's (utils/pay shiftPayShares; the
+  // message from a person's card splits it the same way).
+  const payShares = useMemo(() => shiftPayShares(occurrences), [occurrences]);
+  const payOf = (o: ShiftOccurrence) => payShares.get(shiftPayKey(o)) ?? null;
   const payByPersonDay = useMemo(() => {
     const out: Record<string, Record<string, number>> = {};
     occurrences.forEach((o) => {
-      if (o.payable === false || o.hourly_rate == null) return;
+      const share = payShares.get(shiftPayKey(o));
+      if (share == null) return;
       const days = (out[o.user_id] = out[o.user_id] || {});
-      days[o.date] = (days[o.date] || 0) + o.hours * o.hourly_rate;
+      days[o.date] = roundCents((days[o.date] || 0) + share);
     });
     return out;
-  }, [occurrences]);
+  }, [occurrences, payShares]);
   const payByPerson = useMemo(() => Object.fromEntries(
-    Object.entries(payByPersonDay).map(([key, days]) => [key, Object.values(days).reduce((a, b) => a + b, 0)]),
+    Object.entries(payByPersonDay).map(([key, days]) => [key, roundCents(Object.values(days).reduce((a, b) => a + b, 0))]),
   ) as Record<string, number>, [payByPersonDay]);
-  const weekPay = Object.values(payByPerson).reduce((a, b) => a + b, 0);
+  const weekPay = roundCents(Object.values(payByPerson).reduce((a, b) => a + b, 0));
   // Gross, unless the person's card rate is agreed in hand.
   const basisLabel = (key: string | null | undefined) => t(key && basisByKey[key] === 'net' ? 'schedule.inHand' : 'schedule.gross');
   // To the cent in a day's cell too - "55,54", never a rounded "56 €" - and
@@ -1100,6 +1106,7 @@ export default function WorkScheduleScreen() {
             occurrences={daySheetOccs}
             clockFormat={clockFormat}
             moneyLabel={showMoney && daySheet ? basisLabel(daySheet.person) : null}
+            payOf={payOf}
             onEdit={openEdit}
             onAdjust={openAdjust}
             onCopy={openCopy}

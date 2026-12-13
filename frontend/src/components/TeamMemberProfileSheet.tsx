@@ -24,6 +24,7 @@ import { COLORS } from '../theme/colors';
 import { BottomSheet } from './BottomSheet';
 import { Avatar } from './Avatar';
 import { formatMoney } from '../utils/money';
+import { shiftPayKey, shiftPayShares } from '../utils/pay';
 
 type Props = {
   visible: boolean;
@@ -159,6 +160,9 @@ export function TeamMemberProfileSheet({ visible, userId, onClose, weekStart, pa
       let allPayKnown = true;
       const rates = new Set<number>();
       const includePay = canPay && withPay;
+      // Each day's sum split so that the days add up exactly to the total -
+      // as the schedule's cells show them (utils/pay shiftPayShares).
+      const shares = shiftPayShares(occData.occurrences);
       for (let d = start; d <= end; d = addDays(d, 1)) {
         const key = isoDay(d);
         const label = firstUpper(format(d, 'EEEEEE d.MM', { locale: dateLocale }));
@@ -173,7 +177,7 @@ export function TeamMemberProfileSheet({ visible, userId, onClose, weekStart, pa
             hours += o.hours;
             if (o.hourly_rate == null) dayPayKnown = false;
             else {
-              dayPay += o.hours * o.hourly_rate;
+              dayPay += shares.get(shiftPayKey(o)) ?? 0;
               rates.add(o.hourly_rate);
             }
           });

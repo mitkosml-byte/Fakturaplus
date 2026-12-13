@@ -9,7 +9,7 @@ import random
 import pytest
 
 import server
-from services.money import cents
+from services.money import cents, cents_that_add_up
 from services.money_text import fmt_eur
 from tests.test_whole_program_fixes import _company
 
@@ -82,6 +82,32 @@ def test_a_shift_is_paid_for_its_exact_minutes(client):
         {"schedule_payment_id": paid.json()["id"]}, {"_id": 0, "amount": 1, "date": 1}).to_list(10))
     assert len(days) == 2 and round(sum(d["amount"] for d in days), 2) == 50.26
     assert all(abs(d["amount"] * 100 - round(d["amount"] * 100)) < 1e-6 for d in days)
+
+
+def test_the_days_add_up_to_the_total_paid(client):
+    # Each day what the running total grows by: rounded each on its own,
+    # three days of 20,666... € were 62,01 €, a cent over their total.
+    assert cents_that_add_up([310 / 60 * 4] * 3) == [20.67, 20.66, 20.67]
+    assert cents_that_add_up([310 / 60 * 4] * 5) == [20.67, 20.66, 20.67, 20.67, 20.66]
+    assert cents_that_add_up([20.925, 0, 20.925]) == [20.93, 0.0, 20.92]
+    assert cents_that_add_up([]) == []
+
+    _, _, owner = _company()
+    person = client.post("/api/employees", headers=owner, json={"name": "Мила Примерова"})
+    assert person.status_code == 200, person.text
+    key = f"person:{person.json()['id']}"
+    for day in ("2026-11-09", "2026-11-10", "2026-11-11"):
+        _shift(client, owner, key, day, "08:50", "14:00", rate=4)
+    # 15 h 30 min at 4 €: 62,00 €.
+    assert _summary(client, owner, key, "2026-11-09", "2026-11-11")["estimated_pay"] == 62.0
+    paid = client.post("/api/schedule/payments", headers=owner, json={
+        "user_id": key, "period_start": "2026-11-09", "period_end": "2026-11-11"})
+    assert paid.status_code == 200, paid.text
+    assert paid.json()["amount"] == 62.0
+    days = asyncio.run(server.db.expenses.find(
+        {"schedule_payment_id": paid.json()["id"]}, {"_id": 0, "amount": 1, "date": 1}).to_list(10))
+    # The same days, to the cent, as the schedule and the message show them.
+    assert [d["amount"] for d in sorted(days, key=lambda d: d["date"])] == [20.67, 20.66, 20.67]
 
 
 def test_by_the_hour_in_hand_is_the_exact_pay_of_the_minutes(client):
