@@ -4,7 +4,15 @@
 // with the account; last week copied into an empty one; one day changed,
 // one removed. Invented people only.
 const { test, expect } = require('@playwright/test');
-const { answerConnectionChecks, openAccount, signIn } = require('./helpers');
+const { answerConnectionChecks, openAccount, signIn, businessDay } = require('./helpers');
+
+// The Monday so many weeks before this one, "YYYY-MM-DD" (the business's day).
+function mondayBefore(weeks) {
+  const today = new Date(`${businessDay(0)}T12:00:00Z`);
+  const back = ((today.getUTCDay() + 6) % 7) + weeks * 7;
+  return new Date(today.getTime() - back * 86400000).toISOString().slice(0, 10);
+}
+const plusDays = (day, n) => new Date(new Date(`${day}T12:00:00Z`).getTime() + n * 86400000).toISOString().slice(0, 10);
 
 test('a week of one person filled in, copied, changed and removed', async ({ page, request, context }) => {
   await answerConnectionChecks(context);
@@ -85,7 +93,9 @@ test('a week of one person filled in, copied, changed and removed', async ({ pag
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.getByLabel('Картата на Мария Примерова', { exact: true }).click();
   await page.getByLabel('Сподели графика', { exact: true }).click();
-  await page.getByText(/^Седмицата /).click();
+  // The week the schedule shows is chosen first: sent as it is.
+  await expect(page.getByLabel('Показаната седмица', { exact: true })).toBeVisible();
+  await page.getByLabel('Изпрати', { exact: true }).click();
   await expect(page.getByText('Графикът е копиран - поставете го в съобщение', { exact: true })).toBeVisible();
   const message = await page.evaluate(() => navigator.clipboard.readText());
   expect(message).toContain('Работен график - Мария Примерова');
@@ -93,6 +103,17 @@ test('a week of one person filled in, copied, changed and removed', async ({ pag
   expect(message).toMatch(/Ср \d+\.\d+ +почивен ден/);
   expect(message).toContain('Общо: 34,5 ч, смени: 4');
   expect(message).not.toContain('Мила');
+
+  // A period of one's own: both weeks, from - to.
+  await page.getByLabel('Друг период', { exact: true }).click();
+  await page.getByLabel(/^От /).click();
+  await page.locator('input[type="date"]').fill(mondayBefore(2));
+  await page.getByText('Избери', { exact: true }).click();
+  await page.getByLabel(/^До /).click();
+  await page.locator('input[type="date"]').fill(plusDays(mondayBefore(1), 6));
+  await page.getByText('Избери', { exact: true }).click();
+  await page.getByLabel('Изпрати', { exact: true }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('Общо: 74,5 ч, смени: 9');
 
   // On the server: hers only, the week shown.
   const shown = await page.getByText(/^\d+ \S+ – \d+ \S+ \d{4}$/).first().innerText();

@@ -3,7 +3,13 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Activi
 import { Ionicons } from '@expo/vector-icons';
 import { format } from 'date-fns/format';
 import { addDays } from 'date-fns/addDays';
+import { addWeeks } from 'date-fns/addWeeks';
+import { addMonths } from 'date-fns/addMonths';
 import { startOfWeek } from 'date-fns/startOfWeek';
+import { startOfMonth } from 'date-fns/startOfMonth';
+import { endOfMonth } from 'date-fns/endOfMonth';
+import { differenceInCalendarDays } from 'date-fns/differenceInCalendarDays';
+import DateTimePickerModal from './AppDateTimePicker';
 import { Alert } from '../utils/alert';
 import { Haptics } from '../utils/haptics';
 import { Toast } from '../utils/toast';
@@ -28,6 +34,11 @@ type Props = {
   weekStart?: string | null;
 };
 
+type SharePeriod = { key: string; label: string; start: Date; end: Date };
+
+// A schedule shared for up to three months at a time.
+const SHARE_MAX_DAYS = 93;
+
 const isoDay = (d: Date) => format(d, 'yyyy-MM-dd');
 const firstUpper = (text: string) => text.replace(/^./, (c) => c.toUpperCase());
 
@@ -46,20 +57,75 @@ export function TeamMemberProfileSheet({ visible, userId, onClose, weekStart }: 
   const [noteTextError, setNoteTextError] = useState(false);
   const [savingNote, setSavingNote] = useState(false);
   const [sharing, setSharing] = useState(false);
+  // Sharing this person's schedule: open, the period chosen, and a period
+  // of one's own (from - to).
+  const [shareOpen, setShareOpen] = useState(false);
+  const [periodKey, setPeriodKey] = useState('');
+  const [customFrom, setCustomFrom] = useState(new Date());
+  const [customTo, setCustomTo] = useState(new Date());
+  const [fromPicker, setFromPicker] = useState(false);
+  const [toPicker, setToPicker] = useState(false);
 
-  // The week shown in the schedule, and the month it belongs to (the one
-  // its Thursday is in).
-  const monday = weekStart ? new Date(`${weekStart}T00:00:00`) : startOfWeek(new Date(), { weekStartsOn: 1 });
-  const monthAnchor = addDays(monday, 3);
+  // The periods offered: the week the schedule shows (when it is neither
+  // this week nor the next), this and next week, this and next month.
+  const today = new Date();
+  const thisMonday = startOfWeek(today, { weekStartsOn: 1 });
+  const shownMonday = weekStart ? new Date(`${weekStart}T00:00:00`) : thisMonday;
+  const periods: SharePeriod[] = [];
+  if (![isoDay(thisMonday), isoDay(addWeeks(thisMonday, 1))].includes(isoDay(shownMonday))) {
+    periods.push({ key: 'shown', label: t('teamProfile.periodShownWeek'), start: shownMonday, end: addDays(shownMonday, 6) });
+  }
+  periods.push(
+    { key: 'thisWeek', label: t('teamProfile.periodThisWeek'), start: thisMonday, end: addDays(thisMonday, 6) },
+    { key: 'nextWeek', label: t('teamProfile.periodNextWeek'), start: addWeeks(thisMonday, 1), end: addDays(addWeeks(thisMonday, 1), 6) },
+    { key: 'thisMonth', label: t('teamProfile.periodThisMonth'), start: startOfMonth(today), end: endOfMonth(today) },
+    { key: 'nextMonth', label: t('teamProfile.periodNextMonth'), start: startOfMonth(addMonths(today, 1)), end: endOfMonth(addMonths(today, 1)) },
+  );
+  const chosen = periodKey === 'custom'
+    ? { start: customFrom, end: customTo }
+    : periods.find((p) => p.key === periodKey) || periods[0];
+
+  const rangeLabel = (from: Date, to: Date) => {
+    if (from.getFullYear() !== to.getFullYear()) {
+      return `${format(from, 'd MMM yyyy', { locale: dateLocale })} – ${format(to, 'd MMM yyyy', { locale: dateLocale })}`;
+    }
+    if (from.getMonth() === to.getMonth()) {
+      return `${format(from, 'd', { locale: dateLocale })}–${format(to, 'd MMM', { locale: dateLocale })}`;
+    }
+    return `${format(from, 'd MMM', { locale: dateLocale })} – ${format(to, 'd MMM', { locale: dateLocale })}`;
+  };
+
+  const openShare = () => {
+    if (shareOpen) {
+      setShareOpen(false);
+      return;
+    }
+    // The week the schedule shows, chosen first.
+    const first = periods.find((p) => isoDay(p.start) === isoDay(shownMonday) && differenceInCalendarDays(p.end, p.start) === 6) || periods[0];
+    setPeriodKey(first.key);
+    setCustomFrom(first.start);
+    setCustomTo(first.end);
+    setShareOpen(true);
+  };
 
   // One person's schedule as a message to them: their shifts day by day -
-  // a week with its days off, or a month's working days - and the hours.
-  // No pay in it: it is the schedule, for the person and whoever they
-  // pass it to.
-  const shareSchedule = async (period: 'week' | 'month') => {
+  // up to two weeks with the days off too, longer only the working days -
+  // and the hours. No pay in it: it is the schedule, for the person and
+  // whoever they pass it to.
+  const shareSchedule = async () => {
     if (!profile || !userId) return;
-    const start = period === 'week' ? monday : new Date(monthAnchor.getFullYear(), monthAnchor.getMonth(), 1);
-    const end = period === 'week' ? addDays(monday, 6) : new Date(monthAnchor.getFullYear(), monthAnchor.getMonth() + 1, 0);
+    const { start, end } = chosen;
+    const days = differenceInCalendarDays(end, start) + 1;
+    if (days < 1) {
+      Alert.alert(t('common.error'), t('schedule.repeatUntilError'));
+      return;
+    }
+    if (days > SHARE_MAX_DAYS) {
+      Alert.alert(t('common.error'), t('teamProfile.periodTooLong'));
+      return;
+    }
+    const everyDay = days <= 14;
+    const wholeMonth = isoDay(start) === isoDay(startOfMonth(start)) && isoDay(end) === isoDay(endOfMonth(start));
     setSharing(true);
     try {
       const [occData, leaveData] = await Promise.all([
@@ -70,9 +136,11 @@ export function TeamMemberProfileSheet({ visible, userId, onClose, weekStart }: 
       const clock = clockOf(currentUser?.time_format);
       const lines = [
         t('teamProfile.shareHeading').replace('{name}', profile.member.name),
-        period === 'week'
-          ? `${format(start, 'd MMM', { locale: dateLocale })} – ${format(end, 'd MMM yyyy', { locale: dateLocale })}`
-          : firstUpper(format(start, 'LLLL yyyy', { locale: dateLocale })),
+        wholeMonth
+          ? firstUpper(format(start, 'LLLL yyyy', { locale: dateLocale }))
+          : start.getFullYear() === end.getFullYear()
+            ? `${format(start, 'd MMM', { locale: dateLocale })} – ${format(end, 'd MMM yyyy', { locale: dateLocale })}`
+            : `${format(start, 'd MMM yyyy', { locale: dateLocale })} – ${format(end, 'd MMM yyyy', { locale: dateLocale })}`,
         '',
       ];
       let hours = 0;
@@ -90,7 +158,7 @@ export function TeamMemberProfileSheet({ visible, userId, onClose, weekStart }: 
           lines.push(`${label}   ${dayShifts.map((o) => rangeText(o.start_time, o.end_time, clock) + (o.note ? ` (${o.note})` : '')).join(', ')}`);
         } else if (leave) {
           lines.push(`${label}   ${t(`teamProfile.shareLeave_${leave.leave_type}`)}`);
-        } else if (period === 'week') {
+        } else if (everyDay) {
           lines.push(`${label}   ${t('teamProfile.shareDayOff')}`);
         }
       }
@@ -107,20 +175,12 @@ export function TeamMemberProfileSheet({ visible, userId, onClose, weekStart }: 
     }
   };
 
-  const askShare = () => {
-    const weekLabel = `${format(monday, 'd MMM', { locale: dateLocale })} – ${format(addDays(monday, 6), 'd MMM', { locale: dateLocale })}`;
-    Alert.alert(t('teamProfile.shareTitle'), t('teamProfile.shareWhich'), [
-      { text: t('teamProfile.shareWeek').replace('{week}', weekLabel), onPress: () => { shareSchedule('week'); } },
-      { text: t('teamProfile.shareMonth').replace('{month}', format(monthAnchor, 'LLLL', { locale: dateLocale })), onPress: () => { shareSchedule('month'); } },
-      { text: t('common.cancel'), style: 'cancel' },
-    ]);
-  };
-
   useEffect(() => {
     if (!visible || !userId) {
       setProfile(null);
       setAddingType(null);
       setNoteText('');
+      setShareOpen(false);
       return;
     }
     setLoading(true);
@@ -181,6 +241,7 @@ export function TeamMemberProfileSheet({ visible, userId, onClose, weekStart }: 
   };
 
   return (
+    <>
     <BottomSheet visible={visible} onClose={onClose}>
       <View style={styles.sheet}>
         {loading || !profile ? (
@@ -214,21 +275,86 @@ export function TeamMemberProfileSheet({ visible, userId, onClose, weekStart }: 
               {t('teamProfile.memberSince').replace('{date}', format(new Date(profile.member.created_at), 'd MMM yyyy', { locale: dateLocale }))}
             </Text>
 
-            {/* This person's schedule, as a message to send them. */}
+            {/* This person's schedule, as a message to send them - for the
+                period chosen. */}
             <TouchableOpacity
-              style={[styles.shareButton, sharing && { opacity: 0.6 }]}
-              onPress={askShare}
-              disabled={sharing}
+              style={[styles.shareButton, shareOpen && styles.shareButtonOpen]}
+              onPress={openShare}
               accessibilityRole="button"
               accessibilityLabel={t('teamProfile.shareTitle')}
             >
-              {sharing ? <ActivityIndicator color={COLORS.primaryLight} size="small" /> : (
-                <>
-                  <Ionicons name="share-social-outline" size={18} color={COLORS.primaryLight} />
-                  <Text style={styles.shareButtonText}>{t('teamProfile.shareTitle')}</Text>
-                </>
-              )}
+              <Ionicons name="share-social-outline" size={18} color={COLORS.primaryLight} />
+              <Text style={styles.shareButtonText}>{t('teamProfile.shareTitle')}</Text>
+              <Ionicons name={shareOpen ? 'chevron-up' : 'chevron-down'} size={16} color={COLORS.primaryLight} />
             </TouchableOpacity>
+            {shareOpen && (
+              <View style={styles.sharePanel}>
+                <Text style={styles.shareLabel}>{t('teamProfile.sharePeriod')}</Text>
+                <View style={styles.periodGrid}>
+                  {[...periods, { key: 'custom', label: t('teamProfile.periodCustom'), start: customFrom, end: customTo }].map((p) => {
+                    const active = periodKey === p.key;
+                    return (
+                      <TouchableOpacity
+                        key={p.key}
+                        style={[styles.periodChip, active && styles.periodChipActive]}
+                        onPress={() => {
+                          if (p.key === 'custom' && periodKey !== 'custom') {
+                            // From the period chosen so far, to change.
+                            setCustomFrom(chosen.start);
+                            setCustomTo(chosen.end);
+                          }
+                          setPeriodKey(p.key);
+                        }}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
+                        accessibilityLabel={p.label}
+                      >
+                        <Text style={[styles.periodTitle, active && styles.periodTitleActive]}>{p.label}</Text>
+                        <Text style={[styles.periodRange, active && styles.periodRangeActive]}>
+                          {p.key === 'custom' && !active ? t('teamProfile.periodFromTo') : rangeLabel(p.start, p.end)}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+                {periodKey === 'custom' && (
+                  <View style={styles.customRow}>
+                    <TouchableOpacity
+                      style={styles.dateButton}
+                      onPress={() => setFromPicker(true)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${t('teamProfile.periodFrom')} ${format(customFrom, 'd MMM yyyy', { locale: dateLocale })}`}
+                    >
+                      <Text style={styles.dateLabel}>{t('teamProfile.periodFrom')}</Text>
+                      <Text style={styles.dateValue}>{format(customFrom, 'd MMM yyyy', { locale: dateLocale })}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.dateButton}
+                      onPress={() => setToPicker(true)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${t('teamProfile.periodTo')} ${format(customTo, 'd MMM yyyy', { locale: dateLocale })}`}
+                    >
+                      <Text style={styles.dateLabel}>{t('teamProfile.periodTo')}</Text>
+                      <Text style={styles.dateValue}>{format(customTo, 'd MMM yyyy', { locale: dateLocale })}</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+                <TouchableOpacity
+                  style={[styles.sendButton, sharing && { opacity: 0.6 }]}
+                  onPress={shareSchedule}
+                  disabled={sharing}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('teamProfile.shareSend')}
+                >
+                  {sharing ? <ActivityIndicator color="white" size="small" /> : (
+                    <>
+                      <Ionicons name="paper-plane-outline" size={17} color="white" />
+                      <Text style={styles.sendButtonText}>{t('teamProfile.shareSend')}</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              </View>
+            )}
 
             <View style={styles.card}>
               {profile.employee ? (
@@ -366,6 +492,25 @@ export function TeamMemberProfileSheet({ visible, userId, onClose, weekStart }: 
         )}
       </View>
     </BottomSheet>
+    <DateTimePickerModal
+      isVisible={fromPicker}
+      mode="date"
+      date={customFrom}
+      onConfirm={(d) => {
+        setCustomFrom(d);
+        if (d > customTo) setCustomTo(d);
+        setFromPicker(false);
+      }}
+      onCancel={() => setFromPicker(false)}
+    />
+    <DateTimePickerModal
+      isVisible={toPicker}
+      mode="date"
+      date={customTo}
+      onConfirm={(d) => { setCustomTo(d); setToPicker(false); }}
+      onCancel={() => setToPicker(false)}
+    />
+    </>
   );
 }
 
@@ -388,7 +533,35 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
     borderWidth: 1, borderColor: COLORS.primary, borderRadius: 12, paddingVertical: 11, marginTop: 14,
   },
+  shareButtonOpen: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
   shareButtonText: { color: COLORS.primaryLight, fontSize: 15, fontWeight: '700' },
+  sharePanel: {
+    borderWidth: 1, borderTopWidth: 0, borderColor: COLORS.primary,
+    borderBottomLeftRadius: 12, borderBottomRightRadius: 12, padding: 12, backgroundColor: COLORS.background,
+  },
+  shareLabel: { fontSize: 12, color: COLORS.textSecondary, fontWeight: '600', marginBottom: 8 },
+  periodGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  periodChip: {
+    flexBasis: '47%', flexGrow: 1, borderRadius: 10, borderWidth: 1, borderColor: COLORS.border,
+    backgroundColor: COLORS.surface, paddingVertical: 8, paddingHorizontal: 10,
+  },
+  periodChipActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
+  periodTitle: { color: 'white', fontSize: 13, fontWeight: '700' },
+  periodTitleActive: { color: 'white' },
+  periodRange: { color: COLORS.textMuted, fontSize: 12, marginTop: 2 },
+  periodRangeActive: { color: 'white' },
+  customRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  dateButton: {
+    flex: 1, borderRadius: 10, borderWidth: 1, borderColor: COLORS.primary,
+    backgroundColor: COLORS.surface, paddingVertical: 8, paddingHorizontal: 10,
+  },
+  dateLabel: { color: COLORS.textMuted, fontSize: 12 },
+  dateValue: { color: 'white', fontSize: 15, fontWeight: '700', marginTop: 2 },
+  sendButton: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    backgroundColor: COLORS.primary, borderRadius: 10, paddingVertical: 11, marginTop: 12,
+  },
+  sendButtonText: { color: 'white', fontSize: 15, fontWeight: '700' },
   card: { backgroundColor: COLORS.background, borderRadius: 12, padding: 12, marginTop: 14 },
   infoRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 },
   infoLabel: { fontSize: 13, color: COLORS.textSecondary },
