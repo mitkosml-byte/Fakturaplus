@@ -30,12 +30,16 @@ import { AccessDenied, ScreenEnter, BottomSheet, Expandable, AnimatedEmptyIcon, 
 import { useLocationChoice, useLocationsStore } from '../src/stores/locationsStore';
 import { COLORS, withAlpha } from '../src/theme/colors';
 import { useModules } from '../src/stores/modulesStore';
-import { formatAmount, formatMoney, parseAmount, readAmount } from '../src/utils/money';
+import { formatAmount, formatMoney, parseAmount, readAmount, roundCents } from '../src/utils/money';
 
 const BACKGROUND_IMAGE = 'https://images.unsplash.com/photo-1571161535093-e7642c4bd0c8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjh8MHwxfHNlYXJjaHwzfHxjYWxtJTIwbmF0dXJlJTIwbGFuZHNjYXBlfGVufDB8fHxibHVlfDE3Njk3OTQ3ODF8MA&ixlib=rb-4.1.0&q=85';
 
 type FormItem = { name: string; quantity: string; unit: string; unit_price: string; vat_rate: string };
 const emptyFormItem = (): FormItem => ({ name: '', quantity: '1', unit: 'бр.', unit_price: '', vat_rate: '20' });
+// A line's VAT rate as the preview counts it and the invoice is saved
+// with: an empty field is the usual 20% - before, the preview counted it at
+// 20% and the invoice was saved at 0%.
+const lineVatRate = (it: FormItem) => (it.vat_rate.trim() === '' ? 20 : Math.min(100, Math.max(0, parseAmount(it.vat_rate))));
 // An invoice paid by bank: due in so many days unless another date is picked.
 const INVOICE_TERM_DAYS = 14;
 const TERM_DAYS = [7, 14, 30];
@@ -351,14 +355,20 @@ export default function BillingDocumentsScreen() {
 
   // The first invoice issued here may continue the business's own numbering.
   const hasIssuedInvoices = documents.some((doc) => doc.doc_type === 'invoice');
-  const formNet = formItems.reduce((sum, it) => {
-    const qty = parseAmount(it.quantity);
-    const price = parseAmount(it.unit_price);
-    return sum + qty * price;
-  }, 0);
   // Without VAT: an invoice of a business not registered for it, or a credit
   // note to an invoice issued without VAT.
   const vatExempt = isCreditNote ? !!creditFor?.vat_exempt_basis : isInvoice && !vatRegistered;
+  // The sums the server puts on the document, to the same cent: an
+  // invoice's base of each VAT rate rounded on its own (as it prints them),
+  // any other document's lines together; without VAT, all at 0%.
+  const formBaseByRate = formItems.reduce<Record<string, number>>((acc, it) => {
+    const rate = String(vatExempt ? 0 : lineVatRate(it));
+    acc[rate] = (acc[rate] || 0) + parseAmount(it.quantity) * parseAmount(it.unit_price);
+    return acc;
+  }, {});
+  const formNet = isInvoice
+    ? Object.values(formBaseByRate).reduce((sum, base) => sum + roundCents(base), 0)
+    : roundCents(Object.values(formBaseByRate).reduce((sum, base) => sum + base, 0));
   // Paid when issued: by card, and in cash unless it is given a term.
   const paidNow = formPaymentMethod === 'card' || (formPaymentMethod === 'cash' && formTerm === 'now');
   const dueDay: Date | null = paidNow ? null
@@ -375,12 +385,7 @@ export default function BillingDocumentsScreen() {
   };
   // VAT on each rate's whole base, as the invoice prints it.
   const formVat = isInvoice && !vatExempt
-    ? Object.entries(formItems.reduce<Record<string, number>>((acc, it) => {
-        const base = parseAmount(it.quantity) * parseAmount(it.unit_price);
-        const rate = it.vat_rate.trim() === '' ? '20' : it.vat_rate.trim();
-        acc[rate] = (acc[rate] || 0) + base;
-        return acc;
-      }, {})).reduce((sum, [rate, base]) => sum + Math.round(base * parseAmount(rate)) / 100, 0)
+    ? Object.entries(formBaseByRate).reduce((sum, [rate, base]) => sum + roundCents((base * parseAmount(rate)) / 100), 0)
     : 0;
   const formTotal = formNet + formVat;
 
@@ -390,7 +395,7 @@ export default function BillingDocumentsScreen() {
       .filter((it) => it.name.trim() && readAmount(it.unit_price) >= 0 && readAmount(it.quantity) > 0)
       .map((it) => ({
         name: it.name.trim(), quantity: readAmount(it.quantity), unit: it.unit || 'бр.', unit_price: readAmount(it.unit_price),
-        ...(isInvoice ? { vat_rate: vatExempt ? 0 : Math.min(100, Math.max(0, parseAmount(it.vat_rate))) } : {}),
+        ...(isInvoice ? { vat_rate: vatExempt ? 0 : lineVatRate(it) } : {}),
       }));
     const forInvoice = isInvoice && !isCreditNote;
     const missingEik = forInvoice && !formIndividual && !formCustomerEik.trim();

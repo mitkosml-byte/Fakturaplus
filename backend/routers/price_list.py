@@ -18,6 +18,7 @@ import re
 from fastapi import APIRouter
 from server import *
 import server
+from services.money import cents
 
 router = APIRouter(prefix="/api")
 
@@ -139,7 +140,7 @@ def margin(price: float, cost: Optional[float]) -> Optional[float]:
 
 def gross(price: float, vat_rate: float, vat_registered: bool) -> float:
     """What the customer pays: the VAT on top for a business that charges it."""
-    return round(price * (1 + vat_rate / 100) if vat_registered else price, 2)
+    return cents(price * (1 + vat_rate / 100) if vat_registered else price)
 
 
 def entry_view(entry: dict, prices: Dict[Tuple[str, str], dict], vat_registered: bool, sees_costs: bool) -> dict:

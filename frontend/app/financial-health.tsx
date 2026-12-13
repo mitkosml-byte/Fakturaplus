@@ -398,7 +398,7 @@ export default function FinancialHealthScreen() {
         return (
           <View style={styles.facts}>
             <Text style={styles.fact}>
-              {t('health.byPeriod').replace('{values}', item.recent.slice().reverse().map((v) => (v == null ? '—' : formatMoney(v, 0))).join(' → '))}
+              {t('health.byPeriod').replace('{values}', item.recent.slice().reverse().map((v) => (v == null ? '—' : formatMoney(v))).join(' → '))}
             </Text>
           </View>
         );

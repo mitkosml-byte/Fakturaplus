@@ -40,6 +40,7 @@ from typing import Iterable
 
 from routers.payroll import list_leave
 from services import people
+from services.money import cents
 
 router = APIRouter(prefix="/api")
 
@@ -169,8 +170,10 @@ def payable_totals(occurrences: List[dict]) -> tuple:
     planned hours on days the person was on leave. The hours of one paid by
     the hour on the payroll count, their pay does not: the payroll pays it."""
     paid = [o for o in occurrences if o.get("payable", True)]
-    hours = round(sum(o["hours"] for o in paid), 2)
-    pay = round(sum(o["hours"] * (o["hourly_rate"] or 0) for o in paid if not o.get("on_payroll")), 2)
+    # The hours as they are - 5 h 10 min stays 5.1666... h, so the app shows
+    # it as 5:10 - and the pay from them rounded once, to the cent.
+    hours = round(sum(o["hours"] for o in paid), 9)
+    pay = cents(sum(o["hours"] * (o["hourly_rate"] or 0) for o in paid if not o.get("on_payroll")))
     return hours, pay, len(occurrences) - len(paid)
 
 
@@ -628,9 +631,9 @@ async def get_schedule_summary(
     # estimate here only for whoever keeps the payroll (it shows the rate).
     on_payroll = any(o.get("on_payroll") for o in occurrences)
     if on_payroll and "manage_payroll" in set(current_user.permissions or []):
-        estimated_pay = round(estimated_pay + sum(
-            o["hours"] * (o["hourly_rate"] or 0) for o in occurrences if o.get("payable", True) and o.get("on_payroll")
-        ), 2)
+        # Every paid hour at its rate, rounded once - not two sums each
+        # rounded and then added.
+        estimated_pay = cents(sum(o["hours"] * (o["hourly_rate"] or 0) for o in occurrences if o.get("payable", True)))
     return {
         "total_hours": total_hours, "estimated_pay": estimated_pay,
         "shift_count": len(occurrences) - leave_days, "leave_days_excluded": leave_days,
@@ -814,17 +817,17 @@ async def create_schedule_payment(payload: SchedulePaymentCreate, current_user: 
             user_id=current_user.user_id,
             company_id=company_id,
             description=f"Заплата по график - {member['name']}",
-            amount=round(day_amount, 2),
+            amount=cents(day_amount),
             date=day,
             kind=SCHEDULE_WAGES,
             schedule_payment_id=payment_id,
         )
-        for day, day_amount in sorted(pay_by_day.items()) if round(day_amount, 2) > 0
+        for day, day_amount in sorted(pay_by_day.items()) if cents(day_amount) > 0
     ]
     # Rounding per day never changes the total paid.
-    drift = round(amount - sum(e.amount for e in expenses), 2)
+    drift = cents(amount - sum(e.amount for e in expenses))
     if expenses and drift:
-        expenses[-1].amount = round(expenses[-1].amount + drift, 2)
+        expenses[-1].amount = cents(expenses[-1].amount + drift)
     if expenses:
         await server.db.expenses.insert_many([e.model_dump() for e in expenses])
 

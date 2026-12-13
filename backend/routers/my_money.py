@@ -160,7 +160,7 @@ async def _work(user: User, today: date) -> dict:
     upcoming = sorted((o for o in paid if o["date"] > today.isoformat()), key=lambda o: (o["date"], o["start_time"]))
     work_shifts = {
         "count": len(paid), "hours": hours,
-        "done_hours": round(sum(o["hours"] for o in paid if o["date"] <= today.isoformat()), 2),
+        "done_hours": round(sum(o["hours"] for o in paid if o["date"] <= today.isoformat()), 9),
         "estimated_pay": pay or None,
         "next": ({"date": upcoming[0]["date"], "start_time": upcoming[0]["start_time"], "end_time": upcoming[0]["end_time"]}
                  if upcoming else None),

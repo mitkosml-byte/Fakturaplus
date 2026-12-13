@@ -57,8 +57,8 @@ test('a week of one person filled in, copied, changed and removed', async ({ pag
   // Five shifts in her row, on the week shown, and none in anyone else's.
   await expect(page.getByLabel(/^Мария Примерова, .*07:30–15:30$/)).toHaveCount(5);
   await expect(page.getByLabel(/^Мила Примерова, .*\d\d:\d\d–/)).toHaveCount(0);
-  // Each day's pay in its cell, the week's by her name.
-  await expect(page.getByText(/^80\s€$/)).toHaveCount(5);
+  // Each day's pay in its cell, to the cent; the week's by her name.
+  await expect(page.getByText(/^80,00$/)).toHaveCount(5);
   await expect(page.getByText(/^40 ч · 400,00\s€$/)).toHaveCount(1);
   const monday = await page.getByLabel(/^Мария Примерова, понеделник/).getAttribute('aria-label');
   expect(monday).toContain('07:30–15:30');
@@ -106,9 +106,9 @@ test('a week of one person filled in, copied, changed and removed', async ({ pag
   expect(message).toMatch(/Вт \d+\.\d+ +07:30–18:00/);
   expect(message).toMatch(/Ср \d+\.\d+ +почивен ден/);
   expect(message).toContain('Общо: 34,5 ч, смени: 4');
-  // Each day's sum and the period's, gross.
+  // Each day's sum and the period's, gross - with its working out.
   expect(message).toMatch(/Вт \d+\.\d+ +07:30–18:00 +105,00\s€/);
-  expect(message).toMatch(/Бруто: 345,00\s€/);
+  expect(message).toMatch(/Бруто: 345,00\s€ \(34,5 ч × 10,00\s€\)/);
   expect(message).not.toContain('Мила');
 
   // A period of one's own: both weeks, from - to.

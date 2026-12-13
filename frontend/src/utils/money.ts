@@ -10,10 +10,28 @@ import { useLanguageStore } from '../i18n';
 // The spaces are non-breaking, so "18 844,00 €" never splits over lines.
 const NBSP = '\u00A0';
 
+// A number to so many decimals, half up - as worked out on paper. toFixed
+// and Math.round read the number as binary: (1.005).toFixed(2) is "1.00",
+// and hours times a rate that comes to 20,925 € can come out 20,92 €. The
+// number is first read to nine decimals - far below a cent, far above the
+// binary noise of a sum of products - then rounded once, in decimal: the
+// rule the server rounds by too (backend services/money.py).
+export function roundTo(value: number, decimals: number): number {
+  if (!Number.isFinite(value)) return 0;
+  const sign = value < 0 ? -1 : 1;
+  const nine = Math.abs(value).toFixed(9);
+  return sign * Number(`${Math.round(Number(`${nine}e${decimals}`))}e-${decimals}`);
+}
+
+/** An amount to the cent, half a cent up. */
+export function roundCents(value: number): number {
+  return roundTo(value, 2);
+}
+
 export function formatAmount(value: number | null | undefined, decimals: 0 | 2 | 3 = 2): string {
   const n = typeof value === 'number' && Number.isFinite(value) ? value : 0;
   const english = useLanguageStore.getState().language === 'en';
-  const fixed = Math.abs(n).toFixed(decimals);
+  const fixed = roundTo(Math.abs(n), decimals).toFixed(decimals);
   const [whole, fraction] = fixed.split('.');
   const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, english ? ',' : NBSP);
   // No "-0,00": a minus only on what is still below zero once rounded.

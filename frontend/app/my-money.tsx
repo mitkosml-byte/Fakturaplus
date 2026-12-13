@@ -24,6 +24,7 @@ import type { MyMoneyEntry, MyMoneyEntryKind, MyMoneyGoal, MyMoneyReview, MyMone
 import { useTranslation } from '../src/i18n';
 import { COLORS, withAlpha } from '../src/theme/colors';
 import { formatAmount, formatMoney, readAmount } from '../src/utils/money';
+import { hoursNumber } from '../src/utils/clock';
 import { myMoneyPin } from '../src/utils/myMoneyPin';
 import { saveJsonFile } from '../src/utils/saveJsonFile';
 import { Alert } from '../src/utils/alert';
@@ -318,7 +319,7 @@ export default function MyMoneyScreen() {
     if (work.shifts && work.shifts.count > 0) {
       lines.push({
         key: 'shifts', icon: 'time-outline',
-        text: fill(t('myMoney.work.shifts'), { count: work.shifts.count, hours: days(work.shifts.hours), done: days(work.shifts.done_hours) }),
+        text: fill(t('myMoney.work.shifts'), { count: work.shifts.count, hours: hoursNumber(work.shifts.hours), done: hoursNumber(work.shifts.done_hours) }),
       });
       if (work.shifts.estimated_pay) {
         lines.push({ key: 'estimated', icon: 'cash-outline', text: fill(t('myMoney.work.estimated'), { amount: formatMoney(work.shifts.estimated_pay) }) });
@@ -342,7 +343,7 @@ export default function MyMoneyScreen() {
       if (work.pay.hourly_rate) {
         lines.push({
           key: 'hours', icon: 'time-outline',
-          text: fill(t('myMoney.work.payHours'), { hours: work.pay.hours ?? 0, rate: formatMoney(work.pay.hourly_rate) }),
+          text: fill(t('myMoney.work.payHours'), { hours: hoursNumber(work.pay.hours ?? 0), rate: formatMoney(work.pay.hourly_rate) }),
         });
       }
       if (work.pay.vouchers > 0) {
@@ -439,7 +440,7 @@ export default function MyMoneyScreen() {
             {goal.monthly > 0 && <Text style={styles.lineMuted}>{fill(t('myMoney.goalMonthly'), { amount: formatMoney(goal.monthly) })}</Text>}
             {goal.kind === 'cushion' && view.cushion_steps[0] > 0 && (
               <Text style={styles.lineMuted}>
-                {fill(t('myMoney.cushionSteps'), { one: formatMoney(view.cushion_steps[0], 0), three: formatMoney(view.cushion_steps[1], 0) })}
+                {fill(t('myMoney.cushionSteps'), { one: formatMoney(view.cushion_steps[0]), three: formatMoney(view.cushion_steps[1]) })}
               </Text>
             )}
           </View>
@@ -475,7 +476,7 @@ export default function MyMoneyScreen() {
             {yearly.items.map((item) => (
               <View key={item.key} style={styles.yearRow}>
                 <Text style={styles.yearName}>{named(item.key, item.name)}</Text>
-                <Text style={styles.lineMuted}>{formatMoney(item.amount, 0)}{item.month ? ` · ${String(item.month).padStart(2, '0')}` : ''}</Text>
+                <Text style={styles.lineMuted}>{formatMoney(item.amount)}{item.month ? ` · ${String(item.month).padStart(2, '0')}` : ''}</Text>
               </View>
             ))}
           </>

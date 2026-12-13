@@ -31,6 +31,7 @@ from server import (
     _team_channel_id,
 )
 import server
+from services.money import cents
 from routers.locations import require_location
 import uuid
 from pymongo.errors import DuplicateKeyError
@@ -612,7 +613,7 @@ async def create_billing_document(payload: BillingDocumentCreate, current_user: 
     quote = await _quote_to_convert(scope, payload.from_quote_id) if payload.doc_type == BillingDocumentType.BILL else None
     payload.location_id = await require_location(company_id, payload.location_id or (quote or {}).get("location_id"))
     payload.customer_id = await _customer_for(company_id, scope, current_user.user_id, payload)
-    total_amount = round(sum(item.quantity * item.unit_price for item in payload.items), 2)
+    total_amount = cents(sum(item.quantity * item.unit_price for item in payload.items))
     issue_date = payload.issue_date or today_local().isoformat()
     issued = business_day(issue_date) or today_local()
     due_date = None

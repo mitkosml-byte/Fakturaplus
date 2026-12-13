@@ -51,7 +51,7 @@ import { SupplierDetailModal } from '../../src/components/stats/SupplierDetailMo
 import { COLORS, withAlpha } from '../../src/theme/colors';
 import { restrictedDataNote } from '../../src/utils/visibilityNote';
 import Animated, { useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, interpolate, Extrapolation } from 'react-native-reanimated';
-import { formatAmount, formatMoney } from '../../src/utils/money';
+import { formatAmount, formatMoney, roundCents } from '../../src/utils/money';
 
 const BACKGROUND_IMAGE = 'https://images.unsplash.com/photo-1571161535093-e7642c4bd0c8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjh8MHwxfHNlYXJjaHwzfHxjYWxtJTIwbmF0dXJlJTIwbGFuZHNjYXBlfGVufDB8fHxibHVlfDE3Njk3OTQ3ODF8MA&ixlib=rb-4.1.0&q=85';
 
@@ -654,7 +654,7 @@ export default function StatsScreen() {
   // depreciation are a cost of the month, told in a line under the chart
   // (a month's bar holds them - they are that month's).
   const barExpense = (item: ChartDataPoint) =>
-    item.bucket === 'day' ? Math.round((item.expense - (item.monthly_costs ?? 0)) * 100) / 100 : item.expense;
+    item.bucket === 'day' ? roundCents(item.expense - (item.monthly_costs ?? 0)) : item.expense;
   const expenseBarData = chartData.map((item) => ({
     value: barExpense(item),
     label: barLabel(item),
@@ -685,7 +685,7 @@ export default function StatsScreen() {
 
   // Salaries and depreciation of the period, by name: apart from the day
   // bars, or the part of the month bars they are.
-  const monthlyCostsTotal = Math.round(chartData.reduce((sum, item) => sum + (item.monthly_costs ?? 0), 0) * 100) / 100;
+  const monthlyCostsTotal = roundCents(chartData.reduce((sum, item) => sum + (item.monthly_costs ?? 0), 0));
   const monthlyCostsNote = (() => {
     if (monthlyCostsTotal < 0.01) return null;
     const depreciation = summary?.total_depreciation_expense;
@@ -693,7 +693,7 @@ export default function StatsScreen() {
     if (depreciation === null || depreciation === undefined) {
       parts.push(t('stats.monthlyCostsBoth').replace('{amount}', `${formatMoney(monthlyCostsTotal)}`));
     } else {
-      const payroll = Math.round((monthlyCostsTotal - depreciation) * 100) / 100;
+      const payroll = roundCents(monthlyCostsTotal - depreciation);
       if (payroll >= 0.01) parts.push(t('stats.monthlyPayroll').replace('{amount}', `${formatMoney(payroll)}`));
       if (depreciation >= 0.01) parts.push(t('stats.monthlyDepreciation').replace('{amount}', `${formatMoney(depreciation)}`));
     }

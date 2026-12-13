@@ -23,7 +23,8 @@ import { useTranslation } from '../src/i18n';
 import { useAuth } from '../src/contexts/AuthContext';
 import { AccessDenied, ScreenEnter, Avatar } from '../src/components';
 import { COLORS, withAlpha } from '../src/theme/colors';
-import { formatAmount, formatMoney } from '../src/utils/money';
+import { formatAmount, formatMoney, roundCents } from '../src/utils/money';
+import { hoursNumber } from '../src/utils/clock';
 import { hasPay, paidByTheHour } from '../src/utils/pay';
 
 const BACKGROUND_IMAGE = 'https://images.unsplash.com/photo-1571161535093-e7642c4bd0c8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjh8MHwxfHNlYXJjaHwzfHxjYWxtJTIwbmF0dXJlJTIwbGFuZHNjYXBlfGVufDB8fHxibHVlfDE3Njk3OTQ3ODF8MA&ixlib=rb-4.1.0&q=85';
@@ -103,11 +104,11 @@ export default function PayRunScreen() {
         const key = e.key || e.linked_user_id || `person:${e.id}`;
         const hourly = paidByTheHour(e);
         const month = payrollTotals[key] || { hours: 0, pay: 0 };
-        const salary = hourly ? (month.pay > 0 ? Math.round(month.pay * 100) / 100 : null) : e.base_salary;
+        const salary = hourly ? (month.pay > 0 ? roundCents(month.pay) : null) : e.base_salary;
         byKey.set(key, {
           key, name: e.name, picture: e.picture || null, employeeId: e.id,
           salary: hasPay(e) && !paidEmployeeIds.has(e.id) ? salary : null,
-          agreement: e.agreement_type, payrollHours: hourly ? Math.round(month.hours * 100) / 100 : 0,
+          agreement: e.agreement_type, payrollHours: hourly ? month.hours : 0,
           basis: hourly ? e.hourly_basis || 'gross' : null, hours: 0, hourlyPay: 0,
         });
       });
@@ -117,8 +118,8 @@ export default function PayRunScreen() {
           key, name: totals.name || '?', picture: null, employeeId: null, salary: null, agreement: null,
           payrollHours: 0, basis: null, hours: 0, hourlyPay: 0,
         };
-        row.hours = Math.round(totals.hours * 100) / 100;
-        row.hourlyPay = Math.round(totals.pay * 100) / 100;
+        row.hours = totals.hours;
+        row.hourlyPay = roundCents(totals.pay);
         byKey.set(key, row);
       });
       setRows(Array.from(byKey.values()).filter((r) => r.salary !== null || r.hourlyPay > 0));
@@ -301,13 +302,13 @@ export default function PayRunScreen() {
                         {r.salary !== null && (
                           <Text style={styles.rowMeta}>
                             {r.agreement === 'hourly'
-                              ? `${t('payRun.hourlyPart').replace('{hours}', String(r.payrollHours))} · ${formatMoney(r.salary)} ${r.basis === 'net' ? t('payroll.inHandShort') : t('payroll.grossShort')}`
+                              ? `${t('payRun.hourlyPart').replace('{hours}', hoursNumber(r.payrollHours))} · ${formatMoney(r.salary)} ${r.basis === 'net' ? t('payroll.inHandShort') : t('payroll.grossShort')}`
                               : `${t('payRun.salaryPart')}: ${formatMoney(r.salary)} ${r.agreement === 'net' ? t('payroll.netShort') : t('payroll.grossShort')}`}
                           </Text>
                         )}
                         {r.hourlyPay > 0 && (
                           <Text style={styles.rowMeta}>
-                            {t('payRun.hoursPart').replace('{hours}', String(r.hours))} · {formatMoney(r.hourlyPay)}
+                            {t('payRun.hoursPart').replace('{hours}', hoursNumber(r.hours))} · {formatMoney(r.hourlyPay)}
                           </Text>
                         )}
                       </View>

@@ -24,6 +24,8 @@ from typing import Optional, List, Dict, Any
 import uuid
 from pymongo.errors import DuplicateKeyError
 
+from services.money import cents
+
 # Fixed catalogue - bonus scans instead of a percentage discount (reads as
 # "pay for 44, get 50", no %-off arithmetic needed), with the largest pack
 # carrying the best per-scan rate. Prices are in EUR.
@@ -93,7 +95,7 @@ def custom_price_eur(quantity: int) -> float:
         (pkg["price_eur"] for pkg_id, pkg in SCAN_PACKAGES.items() if package_total_scans(pkg_id) <= quantity),
         default=0.0,
     )
-    return round(max(quantity * rate, floor), 2)
+    return cents(max(quantity * rate, floor))
 
 
 def monthly_free(balance: Dict[str, Any]) -> int:

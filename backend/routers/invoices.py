@@ -36,6 +36,7 @@ from server import (
 )
 import server
 from services import photo_store
+from services.money import cents
 from routers.locations import require_location
 from routers.price_tracking import (
     detect_pack_multiple,
@@ -769,8 +770,8 @@ async def update_invoice(invoice_id: str, invoice_update: InvoiceUpdate, current
                 merged["unit_price"] = upd["unit_price"]
             # Same total_price/vat_amount formula create_invoice uses - an
             # edited line shouldn't leave its own total stale.
-            merged["total_price"] = round(merged["quantity"] * merged["unit_price"], 2)
-            merged["vat_amount"] = round(merged["total_price"] * 0.2, 2)
+            merged["total_price"] = cents(merged["quantity"] * merged["unit_price"])
+            merged["vat_amount"] = cents(merged["total_price"] * 0.2)
             merged_items[i] = merged
 
             # Re-derive this line's price history and its alert from the

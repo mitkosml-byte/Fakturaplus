@@ -8,6 +8,7 @@ from xml.sax.saxutils import escape as _xml_escape
 
 from services.revenue_vat import vat_parts
 from services.money_text import fmt_amount, fmt_eur
+from services.money import cents
 
 try:
     import openpyxl
@@ -825,7 +826,7 @@ class ExportService:
             # the whole day at its one rate).
             base_20 = vat_20 = base_9 = vat_9 = base_0 = 0.0
             for rate, amount in vat_parts(rev):
-                base = round(amount * 100 / (100 + rate), 2)
+                base = cents(amount * 100 / (100 + rate))
                 if rate and abs(rate - 20.0) < 0.01:
                     base_20, vat_20 = base_20 + base, vat_20 + round(amount - base, 2)
                 elif rate and abs(rate - 9.0) < 0.01:

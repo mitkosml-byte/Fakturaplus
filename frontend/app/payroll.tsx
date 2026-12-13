@@ -28,9 +28,11 @@ import PayrollPdfImportModal from '../src/components/PayrollPdfImportModal';
 import { COLORS, withAlpha } from '../src/theme/colors';
 import { formatAmount, formatMoney, parseAmount, readAmount } from '../src/utils/money';
 import { hasPay, payLine } from '../src/utils/pay';
+import { hoursNumber, readHours } from '../src/utils/clock';
 
 // Hours as typed: "32", "7,5".
-const hoursText = (hours: number) => String(Math.round(hours * 100) / 100).replace('.', ',');
+// Exactly: 5 h 10 min is "5:10", not a rounded 5,17.
+const hoursText = hoursNumber;
 
 const emptyEmployeeForm = () => ({
   name: '',
@@ -250,8 +252,8 @@ export default function PayrollScreen() {
       };
       const hourly = payrollEmployee.agreement_type === 'hourly';
       if (hourly) {
-        // The schedule's hours until they are changed here.
-        if (hoursTouched && overrideHours.trim()) params.hours = parseAmount(overrideHours);
+        // The schedule's hours until they are changed here - "77,5" or "77:10".
+        if (hoursTouched && Number.isFinite(readHours(overrideHours))) params.hours = readHours(overrideHours);
       } else if (payrollEmployee.agreement_type === 'net') {
         params.net_target = amount;
       } else {
@@ -300,7 +302,7 @@ export default function PayrollScreen() {
         confirm_double_pay: confirmDoublePay,
       };
       if (payrollEmployee.agreement_type === 'hourly') {
-        if (hoursTouched && overrideHours.trim()) params.hours = parseAmount(overrideHours);
+        if (hoursTouched && Number.isFinite(readHours(overrideHours))) params.hours = readHours(overrideHours);
       } else if (payrollEmployee.agreement_type === 'net') {
         params.net_target = amount;
       } else {
@@ -726,7 +728,7 @@ export default function PayrollScreen() {
                     value={overrideHours}
                     onChangeText={(v) => { setOverrideHours(v); setHoursTouched(true); }}
                     keyboardType="decimal-pad"
-                    placeholder="0"
+                    placeholder={t('schedule.actualHoursHint')}
                     placeholderTextColor={COLORS.textMuted}
                     accessibilityLabel={t('payroll.hoursWorked')}
                   />

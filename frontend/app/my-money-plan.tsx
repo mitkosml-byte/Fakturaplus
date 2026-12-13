@@ -22,7 +22,7 @@ import { api } from '../src/services/api';
 import type { MyMoneyEnvelopeKind, MyMoneyGoal, MyMoneyView } from '../src/types';
 import { useTranslation } from '../src/i18n';
 import { COLORS, withAlpha } from '../src/theme/colors';
-import { formatMoney, readAmount } from '../src/utils/money';
+import { formatMoney, readAmount, roundCents } from '../src/utils/money';
 import { myMoneyPin } from '../src/utils/myMoneyPin';
 import { Alert } from '../src/utils/alert';
 import { Toast } from '../src/utils/toast';
@@ -37,7 +37,7 @@ function text(value: number | null | undefined): string {
 
 function amount(value: string): number {
   const read = readAmount(value);
-  return Number.isFinite(read) && read > 0 ? Math.round(read * 100) / 100 : 0;
+  return Number.isFinite(read) && read > 0 ? roundCents(read) : 0;
 }
 
 // A key for the person's own envelope or yearly cost (letters, digits, dashes).
@@ -287,8 +287,8 @@ export default function MyMoneyPlanScreen() {
                     {row.kind === 'cushion' && view.cushion_steps[0] > 0 && (
                       <Text style={styles.muted}>
                         {t('myMoney.cushionSteps')
-                          .replace('{one}', formatMoney(view.cushion_steps[0], 0))
-                          .replace('{three}', formatMoney(view.cushion_steps[1], 0))}
+                          .replace('{one}', formatMoney(view.cushion_steps[0]))
+                          .replace('{three}', formatMoney(view.cushion_steps[1]))}
                       </Text>
                     )}
                     <View style={styles.row}>

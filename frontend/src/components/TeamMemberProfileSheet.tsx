@@ -157,6 +157,7 @@ export function TeamMemberProfileSheet({ visible, userId, onClose, weekStart, pa
       let pay = 0;
       // A total only when every shift's sum is known - never a part of it.
       let allPayKnown = true;
+      const rates = new Set<number>();
       const includePay = canPay && withPay;
       for (let d = start; d <= end; d = addDays(d, 1)) {
         const key = isoDay(d);
@@ -171,7 +172,10 @@ export function TeamMemberProfileSheet({ visible, userId, onClose, weekStart, pa
             if (o.payable === false) return;
             hours += o.hours;
             if (o.hourly_rate == null) dayPayKnown = false;
-            else dayPay += o.hours * o.hourly_rate;
+            else {
+              dayPay += o.hours * o.hourly_rate;
+              rates.add(o.hourly_rate);
+            }
           });
           if (dayPayKnown) pay += dayPay;
           else allPayKnown = false;
@@ -188,7 +192,16 @@ export function TeamMemberProfileSheet({ visible, userId, onClose, weekStart, pa
         return;
       }
       lines.push('', t('teamProfile.shareTotal').replace('{hours}', hoursNumber(hours)).replace('{count}', String(shifts)));
-      if (includePay && allPayKnown && pay > 0) lines.push(`${firstUpper(payName)}: ${formatMoney(pay)}`);
+      if (includePay && allPayKnown && pay > 0) {
+        // The sum worked out where anyone can check it - the hours times the
+        // one rate, rounded once: "310,00 € (77,5 ч × 4,00 €)".
+        const [rate] = Array.from(rates);
+        const oneRate = rates.size === 1 && Math.abs(rate * 100 - Math.round(rate * 100)) < 1e-6;
+        lines.push(`${firstUpper(payName)}: ${oneRate
+          ? t('teamProfile.sharePayMath')
+            .replace('{amount}', formatMoney(pay)).replace('{hours}', hoursNumber(hours)).replace('{rate}', formatMoney(rate))
+          : formatMoney(pay)}`);
+      }
       if (await shareOrCopy(lines.join('\n')) === 'copied') Toast.success(t('schedule.shareCopied'));
     } catch (error: any) {
       Alert.alert(t('common.error'), error.message);

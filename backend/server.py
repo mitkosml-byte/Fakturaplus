@@ -61,6 +61,7 @@ from services.business_calendar import (
 from services.business_calendar import add_months as _add_months
 from services import revenue_vat
 from services.money_text import fmt_amount, fmt_eur
+from services.money import cents
 from services.month_names import MONTHS_BG as _MONTHS_BG_GENITIVE
 from services import error_log
 from services import error_text
@@ -2803,7 +2804,7 @@ def invoice_vat_breakdown(items: List[Any]) -> Dict[str, Any]:
         rate = float(line.get("vat_rate", 20))
         bases[rate] = bases.get(rate, 0.0) + float(line["quantity"]) * float(line["unit_price"])
     by_rate = [
-        {"rate": rate, "base": round(base, 2), "vat": round(base * rate / 100, 2)}
+        {"rate": rate, "base": cents(base), "vat": cents(base * rate / 100)}
         for rate, base in sorted(bases.items(), reverse=True)
     ]
     net = round(sum(r["base"] for r in by_rate), 2)
@@ -6042,6 +6043,24 @@ def calculate_payroll(
     min_income = rates["min_insurance_income"] * max(0.0, min(1.0, min_income_share))
     max_income = rates["max_insurance_income"]
 
+    def slip(gross: float) -> dict:
+        """The payslip of a gross: each part to the cent, worked out from
+        the parts already rounded, as the slip prints them - so the gross
+        less the contributions and the tax is the net to the cent. Before,
+        each part was rounded on its own from the unrounded others, and a
+        slip could be a cent off its own sum."""
+        insurance_base = cents(max(min_income, min(gross, max_income)))
+        employee_contributions = cents(insurance_base * employee_rate)
+        income_tax = cents(max(0.0, gross - employee_contributions) * tax_rate)
+        return {
+            "gross_amount": gross,
+            "insurance_base": insurance_base,
+            "employee_contributions": employee_contributions,
+            "employer_contributions": cents(insurance_base * employer_rate),
+            "income_tax": income_tax,
+            "net_amount": cents(gross - employee_contributions - income_tax),
+        }
+
     if agreement_type == PayrollAgreementType.NET or agreement_type == "net":
         # Gross-up: намери брутното, което след удръжки дава точно това нето.
         # Формулата долу приема, че осигурителният доход = брутото - вярно е
@@ -6050,40 +6069,42 @@ def calculate_payroll(
         # върху нарастващото бруто, затова без тази проверка изплатеното
         # нето тихо се разминава с договореното при по-високи (или много
         # ниски) заплати - виж съответната клауза долу.
-        net_target = base_amount
+        net_target = cents(base_amount)
         gross_amount = net_target / ((1 - employee_rate) * (1 - tax_rate))
         if gross_amount > max_income:
             gross_amount = net_target / (1 - tax_rate) + max_income * employee_rate
         elif gross_amount < min_income:
             gross_amount = net_target / (1 - tax_rate) + min_income * employee_rate
+        # The formula lands within a cent or two of it; the slip's own
+        # rounding settles it: the least gross whose net is the agreed net.
+        # A cent more of gross adds a cent or nothing to the net, so that
+        # net is always reached exactly.
+        gross_amount = cents(gross_amount)
+        for _ in range(1000):
+            if slip(gross_amount)["net_amount"] >= net_target:
+                break
+            gross_amount = cents(gross_amount + 0.01)
+        for _ in range(1000):
+            lower = cents(gross_amount - 0.01)
+            if lower < 0 or slip(lower)["net_amount"] < net_target:
+                break
+            gross_amount = lower
     else:
-        gross_amount = base_amount
+        gross_amount = cents(base_amount)
 
-    gross_amount += bonus_amount
-
-    insurance_base = max(min_income, min(gross_amount, max_income))
-    employee_contributions = insurance_base * employee_rate
-    employer_contributions = insurance_base * employer_rate
-    taxable_base = max(0, gross_amount - employee_contributions)
-    income_tax = taxable_base * tax_rate
-    net_amount = gross_amount - employee_contributions - income_tax
-    total_employer_cost = gross_amount + employer_contributions + food_vouchers + additional_insurance
-
+    parts = slip(cents(gross_amount + bonus_amount))
     return {
-        "gross_amount": round(gross_amount, 2),
-        "insurance_base": round(insurance_base, 2),
-        "employee_contributions": round(employee_contributions, 2),
-        "employer_contributions": round(employer_contributions, 2),
-        "income_tax": round(income_tax, 2),
+        **parts,
         # Only ever non-zero for a ведомост imported from the accountant's
         # own PDF (see PAYROLL PDF IMPORT below) - this formula-based
         # estimate has no concept of an advance/garnishment/other
         # withholding, so it's always 0 here.
         "other_deductions": 0.0,
-        "net_amount": round(net_amount, 2),
-        "food_vouchers": round(food_vouchers, 2),
-        "additional_insurance": round(additional_insurance, 2),
-        "total_employer_cost": round(total_employer_cost, 2),
+        "food_vouchers": cents(food_vouchers),
+        "additional_insurance": cents(additional_insurance),
+        "total_employer_cost": cents(
+            parts["gross_amount"] + parts["employer_contributions"] + food_vouchers + additional_insurance
+        ),
     }
 
 # A full-time working day, in hours (чл. 136 КТ).
@@ -6121,7 +6142,9 @@ async def month_schedule_hours(company_id: Optional[str], employee: dict, year: 
     card_rate = float(employee.get("hourly_rate") or 0)
     hours = sum(float(o["hours"]) for o in paid)
     earned = sum(float(o["hours"]) * float(o.get("hourly_rate") or card_rate) for o in paid)
-    return round(hours, 2), round(earned, 2)
+    # The hours as they are (5 h 10 min stays 5.1666... h); the pay from
+    # them rounded once, to the cent.
+    return round(hours, 9), cents(earned)
 
 
 async def payroll_breakdown_for(
@@ -6140,7 +6163,7 @@ async def payroll_breakdown_for(
         if hours is None:
             worked, earned = await month_schedule_hours(company_id, employee, year, month)
         else:
-            worked, earned = round(float(hours), 2), round(float(hours) * rate, 2)
+            worked, earned = round(float(hours), 9), cents(float(hours) * rate)
         full = full_time_hours(year, month)
         breakdown = calculate_payroll(
             earned, basis, rates, bonus, vouchers, insurance, min_income_share=(worked / full) if full else 1.0,
@@ -6594,13 +6617,17 @@ class WorkShift(BaseModel):
 
 def _shift_hours(start_time: str, end_time: str) -> float:
     """Duration of one occurrence in hours. end_time < start_time means an
-    overnight shift (e.g. 22:00-06:00), not a negative-length mistake."""
+    overnight shift (e.g. 22:00-06:00), not a negative-length mistake.
+
+    Not rounded: 08:50-14:00 is 5 h 10 min, 5.1666... h. Rounded to 5.17 h
+    it was paid 20,68 € at 4 € an hour instead of 20,67 € - every amount
+    from hours is rounded once, at the end, to the cent (services/money)."""
     sh, sm = (int(x) for x in start_time.split(":"))
     eh, em = (int(x) for x in end_time.split(":"))
     minutes = (eh * 60 + em) - (sh * 60 + sm)
     if minutes <= 0:
         minutes += 24 * 60
-    return round(minutes / 60, 2)
+    return minutes / 60
 
 def _expand_shift_occurrences(shift: dict, range_start: str, range_end: str) -> List[str]:
     """Concrete calendar dates (within [range_start, range_end]) this shift

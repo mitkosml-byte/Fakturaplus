@@ -11,7 +11,7 @@ import { useTranslation } from '../../i18n';
 import { useAuth } from '../../contexts/AuthContext';
 import { COLORS, withAlpha } from '../../theme/colors';
 import { BottomSheet, PressableScale } from '..';
-import { formatAmount, formatMoney, parseAmount } from '../../utils/money';
+import { formatAmount, formatMoney, parseAmount, roundCents } from '../../utils/money';
 
 // Extracted from index.tsx (Module 1 audit finding #4). Edit-in-place form
 // for a single day's revenue (fiscal, card-paid portion, VAT rate, pocket money).
@@ -25,7 +25,7 @@ export function ratesShown(rateAmounts: Record<number, string>): number[] {
 
 // The day's till total from its amounts by rate.
 export function rateAmountsTotal(rateAmounts: Record<number, string>): number {
-  return Object.values(rateAmounts).reduce((sum, value) => sum + (Math.round(parseAmount(value) * 100) / 100), 0);
+  return Object.values(rateAmounts).reduce((sum, value) => sum + roundCents(parseAmount(value)), 0);
 }
 
 // The day's total as the form holds it, as it is typed: the till (its card

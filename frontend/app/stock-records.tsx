@@ -21,7 +21,7 @@ import { api } from '../src/services/api';
 import type { PurchaseItem, StockCount, StockLine, WriteOff } from '../src/types';
 import { useTranslation } from '../src/i18n';
 import { COLORS, withAlpha } from '../src/theme/colors';
-import { formatAmount, formatMoney, readAmount } from '../src/utils/money';
+import { formatAmount, formatMoney, readAmount, roundCents } from '../src/utils/money';
 import { Alert } from '../src/utils/alert';
 import { Toast } from '../src/utils/toast';
 
@@ -104,7 +104,7 @@ export default function StockRecordsScreen() {
   const priced = (howMuch: string, item: PurchaseItem | null) => {
     const amount = readAmount(howMuch);
     if (!item || !(amount > 0) || valueTyped) return;
-    setValue(formatAmount(Math.round(amount * item.unit_price * 100) / 100, 2));
+    setValue(formatAmount(roundCents(amount * item.unit_price), 2));
   };
 
   const pickItem = (bought: PurchaseItem) => {
@@ -113,12 +113,12 @@ export default function StockRecordsScreen() {
     if (bought.unit) setUnit(bought.unit);
     setValueTyped(false);
     const amount = readAmount(quantity);
-    if (amount > 0) setValue(formatAmount(Math.round(amount * bought.unit_price * 100) / 100, 2));
+    if (amount > 0) setValue(formatAmount(roundCents(amount * bought.unit_price), 2));
   };
 
   const lineValue = (line: CountLine) => {
     const amount = readAmount(line.quantity);
-    return amount > 0 ? Math.round(amount * line.item.unit_price * 100) / 100 : 0;
+    return amount > 0 ? roundCents(amount * line.item.unit_price) : 0;
   };
   const countTotal = countLines.reduce((sum, line) => sum + lineValue(line), 0);
 

@@ -50,7 +50,7 @@ import { sheetStyles as s } from '../src/components/schedule/sheetStyles';
 import { COLORS, CHART_PALETTE, withAlpha } from '../src/theme/colors';
 import { formatAmount, formatMoney, readAmount } from '../src/utils/money';
 import { paidByTheHour } from '../src/utils/pay';
-import { clockOf, clockShort, hoursNumber, rangeText } from '../src/utils/clock';
+import { clockOf, clockShort, hoursNumber, rangeText, readHours } from '../src/utils/clock';
 import { readRecentTimes } from '../src/utils/recentShiftTimes';
 
 const BACKGROUND_IMAGE = 'https://images.unsplash.com/photo-1571161535093-e7642c4bd0c8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjh8MHwxfHNlYXJjaHwzfHxjYWxtJTIwbmF0dXJlJTIwbGFuZHNjYXBlfGVufDB8fHxibHVlfDE3Njk3OTQ3ODF8MA&ixlib=rb-4.1.0&q=85';
@@ -295,8 +295,10 @@ export default function WorkScheduleScreen() {
   const weekPay = Object.values(payByPerson).reduce((a, b) => a + b, 0);
   // Gross, unless the person's card rate is agreed in hand.
   const basisLabel = (key: string | null | undefined) => t(key && basisByKey[key] === 'net' ? 'schedule.inHand' : 'schedule.gross');
-  // A whole amount without its cents, to fit a day's cell.
-  const moneyShort = (n: number) => formatMoney(n, Math.round(n * 100) % 100 === 0 ? 0 : 2);
+  // To the cent in a day's cell too - "55,54", never a rounded "56 €" - and
+  // without the € sign, which the row's total above it carries: with it,
+  // "130,79 €" did not fit a day's cell on a 360 px phone and was cut short.
+  const cellMoney = (n: number) => formatAmount(n);
   // The times used most this week, then on this device, then the usual.
   const presets = useMemo(() => {
     const counts = new Map<string, number>();
@@ -405,14 +407,15 @@ export default function WorkScheduleScreen() {
   const openAdjust = (occ: ShiftOccurrence) => {
     setDaySheet(null);
     setAdjustingOcc(occ);
-    setAdjustHours(String(occ.hours));
+    // Exactly: "5:10" for 5 h 10 min, not 5,17 - saved back unchanged.
+    setAdjustHours(hoursNumber(occ.hours));
     setAdjustRate(occ.hourly_rate != null && !occ.rate_from_card ? String(occ.hourly_rate) : '');
     setAdjustReason('');
   };
 
   const saveAdjustment = async () => {
     if (!adjustingOcc) return;
-    const hours = readAmount(adjustHours);
+    const hours = readHours(adjustHours);
     if (!hours || hours <= 0) {
       Alert.alert(t('common.error'), t('schedule.adjustHoursError'));
       return;
@@ -722,7 +725,7 @@ export default function WorkScheduleScreen() {
           <View style={[styles.shiftChip, { backgroundColor: withAlpha(color, 0.22), borderColor: color }]}>
             <Text style={styles.shiftChipTime} numberOfLines={1}>{clockShort(dayOccs[0].start_time, clockFormat)}</Text>
             <Text style={styles.shiftChipTime} numberOfLines={1}>{clockShort(dayOccs[0].end_time, clockFormat)}</Text>
-            {dayPay > 0 && <Text style={styles.shiftChipPay} numberOfLines={1}>{moneyShort(dayPay)}</Text>}
+            {dayPay > 0 && <Text style={styles.shiftChipPay} numberOfLines={1}>{cellMoney(dayPay)}</Text>}
             {(dayOccs[0].adjusted || dayOccs[0].leave_conflict || dayOccs[0].repeat_pattern !== 'none') && (
               <View style={styles.chipMarks}>
                 {dayOccs[0].repeat_pattern !== 'none' && <Ionicons name="repeat" size={9} color={COLORS.textSecondary} />}
@@ -739,7 +742,7 @@ export default function WorkScheduleScreen() {
               </Text>
             ))}
             {dayOccs.length > 2 && <Text style={styles.shiftChipSmall}>+{dayOccs.length - 2}</Text>}
-            {dayPay > 0 && <Text style={styles.shiftChipPay} numberOfLines={1}>{moneyShort(dayPay)}</Text>}
+            {dayPay > 0 && <Text style={styles.shiftChipPay} numberOfLines={1}>{cellMoney(dayPay)}</Text>}
           </View>
         ) : leave ? (
           <View style={[styles.leaveBlock, { borderColor: leaveColor, backgroundColor: withAlpha(leaveColor || COLORS.info, 0.15) }]}>
@@ -1115,7 +1118,7 @@ export default function WorkScheduleScreen() {
                 <Text style={s.title}>{t('schedule.adjustTitle')}</Text>
                 {adjustingOcc && (
                   <Text style={s.subtitle}>
-                    {nameOf(adjustingOcc.user_id)} · {format(dayDate(adjustingOcc.date), 'd MMM yyyy', { locale: dateLocale })} · {t('schedule.scheduled')}: {hoursNumber(adjustingOcc.scheduled_hours)} ч
+                    {nameOf(adjustingOcc.user_id)} · {format(dayDate(adjustingOcc.date), 'd MMM yyyy', { locale: dateLocale })} · {t('schedule.scheduled')}: {t('schedule.lengthHours').replace('{hours}', hoursNumber(adjustingOcc.scheduled_hours))}
                   </Text>
                 )}
                 <Text style={s.label}>{t('schedule.actualHours')}</Text>
@@ -1124,6 +1127,7 @@ export default function WorkScheduleScreen() {
                   value={adjustHours}
                   onChangeText={setAdjustHours}
                   keyboardType="decimal-pad"
+                  placeholder={t('schedule.actualHoursHint')}
                   placeholderTextColor={COLORS.textMuted}
                   accessibilityLabel={t('schedule.actualHours')}
                 />
