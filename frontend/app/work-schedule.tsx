@@ -942,7 +942,12 @@ export default function WorkScheduleScreen() {
                       const hours = hoursByPerson[p.user_id] || 0;
                       return (
                         <View key={p.user_id} style={styles.personBlock}>
-                          <TouchableOpacity style={styles.personLine} onPress={() => setProfileUserId(p.user_id)} accessibilityRole="button">
+                          <TouchableOpacity
+                            style={styles.personLine}
+                            onPress={() => setProfileUserId(p.user_id)}
+                            accessibilityRole="button"
+                            accessibilityLabel={t('schedule.personCard').replace('{name}', p.name)}
+                          >
                             <View style={[styles.personDot, { backgroundColor: color }]} />
                             <Avatar uri={p.picture} name={p.name} size={22} />
                             <Text style={styles.personName} numberOfLines={1}>{p.name}</Text>
@@ -1213,7 +1218,12 @@ export default function WorkScheduleScreen() {
             onCancel={() => setLeaveEndPickerVisible(false)}
           />
 
-          <TeamMemberProfileSheet visible={!!profileUserId} userId={profileUserId} onClose={() => setProfileUserId(null)} />
+          <TeamMemberProfileSheet
+            visible={!!profileUserId}
+            userId={profileUserId}
+            onClose={() => setProfileUserId(null)}
+            weekStart={weekDays[0]}
+          />
         </SafeAreaView>
       </View>
     </ImageBackground>

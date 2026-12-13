@@ -74,6 +74,19 @@ test('a week of one person filled in, copied, changed and removed', async ({ pag
   await page.getByText('Изтрий', { exact: true }).last().click();
   await expect(page.getByLabel(/^Мария Примерова, .*07:30–\d\d:\d\d$/)).toHaveCount(4);
 
+  // Her week sent to her from her card: day by day, days off, the hours.
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByLabel('Картата на Мария Примерова', { exact: true }).click();
+  await page.getByLabel('Сподели графика', { exact: true }).click();
+  await page.getByText(/^Седмицата /).click();
+  await expect(page.getByText('Графикът е копиран - поставете го в съобщение', { exact: true })).toBeVisible();
+  const message = await page.evaluate(() => navigator.clipboard.readText());
+  expect(message).toContain('Работен график - Мария Примерова');
+  expect(message).toMatch(/Вт \d+\.\d+ +07:30–18:00/);
+  expect(message).toMatch(/Ср \d+\.\d+ +почивен ден/);
+  expect(message).toContain('Общо: 34,5 ч, смени: 4');
+  expect(message).not.toContain('Мила');
+
   // On the server: hers only, the week shown.
   const shown = await page.getByText(/^\d+ \S+ – \d+ \S+ \d{4}$/).first().innerText();
   expect(shown).toBeTruthy();

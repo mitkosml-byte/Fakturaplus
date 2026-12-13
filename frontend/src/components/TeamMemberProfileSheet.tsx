@@ -2,8 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { format } from 'date-fns/format';
+import { addDays } from 'date-fns/addDays';
+import { startOfWeek } from 'date-fns/startOfWeek';
 import { Alert } from '../utils/alert';
 import { Haptics } from '../utils/haptics';
+import { Toast } from '../utils/toast';
+import { shareOrCopy } from '../utils/share';
+import { clockOf, hoursNumber, rangeText } from '../utils/clock';
 import { api } from '../services/api';
 import { TeamMemberProfile, TeamNote, TeamNoteType } from '../types';
 import { useTranslation, useLanguageStore } from '../i18n';
@@ -18,12 +23,18 @@ type Props = {
   visible: boolean;
   userId: string | null;
   onClose: () => void;
+  // The week the schedule shows ("YYYY-MM-DD", its Monday) - shared from
+  // here; this week when not given.
+  weekStart?: string | null;
 };
+
+const isoDay = (d: Date) => format(d, 'yyyy-MM-dd');
+const firstUpper = (text: string) => text.replace(/^./, (c) => c.toUpperCase());
 
 // Opened by tapping a team member's avatar (e.g. the work-schedule grid) -
 // everything a manager can already see about that person in one place,
 // plus private positive/negative performance notes only managers ever see.
-export function TeamMemberProfileSheet({ visible, userId, onClose }: Props) {
+export function TeamMemberProfileSheet({ visible, userId, onClose, weekStart }: Props) {
   const { t, dateLocale } = useTranslation();
   const { language } = useLanguageStore();
   const { user: currentUser } = useAuth();
@@ -34,6 +45,76 @@ export function TeamMemberProfileSheet({ visible, userId, onClose }: Props) {
   const [noteText, setNoteText] = useState('');
   const [noteTextError, setNoteTextError] = useState(false);
   const [savingNote, setSavingNote] = useState(false);
+  const [sharing, setSharing] = useState(false);
+
+  // The week shown in the schedule, and the month it belongs to (the one
+  // its Thursday is in).
+  const monday = weekStart ? new Date(`${weekStart}T00:00:00`) : startOfWeek(new Date(), { weekStartsOn: 1 });
+  const monthAnchor = addDays(monday, 3);
+
+  // One person's schedule as a message to them: their shifts day by day -
+  // a week with its days off, or a month's working days - and the hours.
+  // No pay in it: it is the schedule, for the person and whoever they
+  // pass it to.
+  const shareSchedule = async (period: 'week' | 'month') => {
+    if (!profile || !userId) return;
+    const start = period === 'week' ? monday : new Date(monthAnchor.getFullYear(), monthAnchor.getMonth(), 1);
+    const end = period === 'week' ? addDays(monday, 6) : new Date(monthAnchor.getFullYear(), monthAnchor.getMonth() + 1, 0);
+    setSharing(true);
+    try {
+      const [occData, leaveData] = await Promise.all([
+        api.getShiftOccurrences(isoDay(start), isoDay(end), userId),
+        api.getScheduleLeave(isoDay(start), isoDay(end)).catch(() => ({ leave: [] })),
+      ]);
+      const away = leaveData.leave.filter((entry) => entry.user_id === userId);
+      const clock = clockOf(currentUser?.time_format);
+      const lines = [
+        t('teamProfile.shareHeading').replace('{name}', profile.member.name),
+        period === 'week'
+          ? `${format(start, 'd MMM', { locale: dateLocale })} – ${format(end, 'd MMM yyyy', { locale: dateLocale })}`
+          : firstUpper(format(start, 'LLLL yyyy', { locale: dateLocale })),
+        '',
+      ];
+      let hours = 0;
+      let shifts = 0;
+      for (let d = start; d <= end; d = addDays(d, 1)) {
+        const key = isoDay(d);
+        const label = firstUpper(format(d, 'EEEEEE d.MM', { locale: dateLocale }));
+        const dayShifts = occData.occurrences.filter((o) => o.date === key);
+        const leave = away.find((entry) => entry.start_date <= key && key <= entry.end_date);
+        if (dayShifts.length > 0) {
+          dayShifts.forEach((o) => {
+            shifts += 1;
+            if (o.payable !== false) hours += o.hours;
+          });
+          lines.push(`${label}   ${dayShifts.map((o) => rangeText(o.start_time, o.end_time, clock) + (o.note ? ` (${o.note})` : '')).join(', ')}`);
+        } else if (leave) {
+          lines.push(`${label}   ${t(`teamProfile.shareLeave_${leave.leave_type}`)}`);
+        } else if (period === 'week') {
+          lines.push(`${label}   ${t('teamProfile.shareDayOff')}`);
+        }
+      }
+      if (shifts === 0) {
+        Toast.info(t('teamProfile.shareNothing'));
+        return;
+      }
+      lines.push('', t('teamProfile.shareTotal').replace('{hours}', hoursNumber(hours)).replace('{count}', String(shifts)));
+      if (await shareOrCopy(lines.join('\n')) === 'copied') Toast.success(t('schedule.shareCopied'));
+    } catch (error: any) {
+      Alert.alert(t('common.error'), error.message);
+    } finally {
+      setSharing(false);
+    }
+  };
+
+  const askShare = () => {
+    const weekLabel = `${format(monday, 'd MMM', { locale: dateLocale })} – ${format(addDays(monday, 6), 'd MMM', { locale: dateLocale })}`;
+    Alert.alert(t('teamProfile.shareTitle'), t('teamProfile.shareWhich'), [
+      { text: t('teamProfile.shareWeek').replace('{week}', weekLabel), onPress: () => { shareSchedule('week'); } },
+      { text: t('teamProfile.shareMonth').replace('{month}', format(monthAnchor, 'LLLL', { locale: dateLocale })), onPress: () => { shareSchedule('month'); } },
+      { text: t('common.cancel'), style: 'cancel' },
+    ]);
+  };
 
   useEffect(() => {
     if (!visible || !userId) {
@@ -133,6 +214,22 @@ export function TeamMemberProfileSheet({ visible, userId, onClose }: Props) {
               {t('teamProfile.memberSince').replace('{date}', format(new Date(profile.member.created_at), 'd MMM yyyy', { locale: dateLocale }))}
             </Text>
 
+            {/* This person's schedule, as a message to send them. */}
+            <TouchableOpacity
+              style={[styles.shareButton, sharing && { opacity: 0.6 }]}
+              onPress={askShare}
+              disabled={sharing}
+              accessibilityRole="button"
+              accessibilityLabel={t('teamProfile.shareTitle')}
+            >
+              {sharing ? <ActivityIndicator color={COLORS.primaryLight} size="small" /> : (
+                <>
+                  <Ionicons name="share-social-outline" size={18} color={COLORS.primaryLight} />
+                  <Text style={styles.shareButtonText}>{t('teamProfile.shareTitle')}</Text>
+                </>
+              )}
+            </TouchableOpacity>
+
             <View style={styles.card}>
               {profile.employee ? (
                 <>
@@ -157,16 +254,20 @@ export function TeamMemberProfileSheet({ visible, userId, onClose }: Props) {
             <Text style={styles.sectionTitle}>{t('teamProfile.thisMonth')}</Text>
             <View style={styles.statsRow}>
               <View style={styles.statItem}>
-                <Text style={styles.statValue}>{profile.schedule_summary.total_hours}</Text>
-                <Text style={styles.statLabel}>{t('schedule.hoursThisMonth')}</Text>
+                <Text style={styles.statValue}>{hoursNumber(profile.schedule_summary.total_hours)}</Text>
+                <Text style={styles.statLabel}>{t('schedule.hoursShort')}</Text>
               </View>
               <View style={styles.statItem}>
-                <Text style={styles.statValue}>{formatMoney(profile.schedule_summary.estimated_pay)}</Text>
-                <Text style={styles.statLabel}>{t('schedule.estimatedPay')}</Text>
+                <Text style={styles.statValue}>
+                  {profile.schedule_summary.estimated_pay > 0 ? formatMoney(profile.schedule_summary.estimated_pay) : '—'}
+                </Text>
+                <Text style={styles.statLabel}>
+                  {t(profile.schedule_summary.on_payroll ? 'schedule.payInPayroll' : 'schedule.estimatedPay')}
+                </Text>
               </View>
               <View style={styles.statItem}>
                 <Text style={styles.statValue}>{profile.schedule_summary.shift_count}</Text>
-                <Text style={styles.statLabel}>{t('schedule.shiftsThisMonth')}</Text>
+                <Text style={styles.statLabel}>{t('schedule.shiftsShort')}</Text>
               </View>
             </View>
 
@@ -283,6 +384,11 @@ const styles = StyleSheet.create({
   roleBadge: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 3, borderRadius: 10, marginTop: 4 },
   roleBadgeText: { fontSize: 11, fontWeight: '700' },
   memberSince: { fontSize: 12, color: COLORS.textMuted, marginTop: 10 },
+  shareButton: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    borderWidth: 1, borderColor: COLORS.primary, borderRadius: 12, paddingVertical: 11, marginTop: 14,
+  },
+  shareButtonText: { color: COLORS.primaryLight, fontSize: 15, fontWeight: '700' },
   card: { backgroundColor: COLORS.background, borderRadius: 12, padding: 12, marginTop: 14 },
   infoRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 },
   infoLabel: { fontSize: 13, color: COLORS.textSecondary },
@@ -290,8 +396,12 @@ const styles = StyleSheet.create({
   noLinkText: { fontSize: 12, color: COLORS.textMuted, fontStyle: 'italic' },
 
   sectionTitle: { fontSize: 14, fontWeight: '700', color: COLORS.primaryLight, marginTop: 18, marginBottom: 8 },
-  statsRow: { flexDirection: 'row', backgroundColor: COLORS.background, borderRadius: 12, padding: 12, justifyContent: 'space-around' },
-  statItem: { alignItems: 'center' },
+  statsRow: {
+    flexDirection: 'row', backgroundColor: COLORS.background, borderRadius: 12, padding: 12,
+    justifyContent: 'space-around', marginBottom: 8,
+  },
+  // Equal parts: a long label wraps instead of running into the next.
+  statItem: { alignItems: 'center', flex: 1, paddingHorizontal: 4 },
   statValue: { fontSize: 16, fontWeight: 'bold', color: 'white' },
   statLabel: { fontSize: 12, color: COLORS.textMuted, marginTop: 2, textAlign: 'center' },
   notesHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 18, marginBottom: 0 },
