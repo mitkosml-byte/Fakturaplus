@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import { cookieOnlySession } from '../utils/tokenStorage';
-import { BusinessLocation, ClientErrorReport, SystemStatus, LocationComparison, Deadline, DeadlineInput, PriceList, PriceListEntry, PriceEntryInput, PurchaseItem, SoldItem, PaymentReminders, ReminderStage, RecurringInvoice, RecurringInvoiceInput, BankStatementApply, BankStatementApplyResult, BankStatementPreview, PickedFile, BreakEven, ZReportResult, AccountantPack, BillingOverview, BusinessModules, CashFlow, LoginChallenge, LoginSession, TwoFactorMethod, TwoFactorSetup, TwoFactorStatus, Invoice, DailyRevenue, VatGroupAmount, NonInvoiceExpense, OCRResult, Summary, ChartDataPoint, User, NotificationSettings, Company, Invitation, Employee, EmployeeCreate, PayrollRates, PayrollRateValues, PayrollBreakdown, PayrollEntry, FixedAsset, FixedAssetCreate, AssetCategoriesResponse, AssetsSummary, CompanyMembership, InvitationPreview, ImportEntity, ImportPreviewResult, ImportCommitResult, CalendarEvent, CalendarEventInput, CalendarView, StockLine, Supplier, SupplierCard, SupplierInput, SupplierListItem, CollabMember, ConversationSummary, Message, OwnerAction, UserActionResult, PersonalExpense, PersonalWalletEntry, PersonalWalletSummary, PersonalWalletCategory, ClosedDateException, PublicHoliday, HolidayWorkEntry, LeaveEntry, LeaveEntryInput, LeaveBalance, GettingStarted, HomeData, DayCardData, ScanBalance, ScanTransaction, ScanPackage, Customer, Receivable, BillingDocument, BusinessChatResponse, BusinessChatHistoryTurn, ProactiveSignal, WorkShift, WorkShiftCreate, ShiftOccurrence, ScheduleSummary, ShiftAdjustmentCreate, SchedulePaymentCreate, SchedulePayment, BatchPayRequest, BatchPayResultItem, TeamMemberProfile, TeamNote, TeamNoteCreate, TeamNotesResponse, ScheduleLeaveEntry, ReorderPlan,
+import { BusinessLocation, ClientErrorReport, SystemStatus, LocationComparison, Deadline, DeadlineInput, PriceList, PriceListEntry, PriceEntryInput, PurchaseItem, SoldItem, PaymentReminders, ReminderStage, RecurringInvoice, RecurringInvoiceInput, BankStatementApply, BankStatementApplyResult, BankStatementPreview, PickedFile, BreakEven, ZReportResult, AccountantPack, BillingOverview, BusinessModules, CashFlow, LoginChallenge, LoginSession, TwoFactorMethod, TwoFactorSetup, TwoFactorStatus, Invoice, DailyRevenue, VatGroupAmount, NonInvoiceExpense, OCRResult, Summary, ChartDataPoint, User, NotificationSettings, Company, Invitation, Employee, EmployeeCreate, PayrollRates, PayrollRateValues, PayrollBreakdown, PayrollEntry, FixedAsset, FixedAssetCreate, AssetCategoriesResponse, AssetsSummary, CompanyMembership, InvitationPreview, ImportEntity, ImportPreviewResult, ImportCommitResult, CalendarEvent, CalendarEventInput, CalendarView, StockLine, Supplier, SupplierCard, SupplierInput, SupplierListItem, CollabMember, ConversationSummary, Message, OwnerAction, UserActionResult, PersonalExpense, PersonalWalletEntry, PersonalWalletSummary, PersonalWalletCategory, ClosedDateException, PublicHoliday, HolidayWorkEntry, LeaveEntry, LeaveEntryInput, LeaveBalance, GettingStarted, HomeData, DayCardData, ScanBalance, ScanTransaction, ScanPackage, Customer, Receivable, BillingDocument, BusinessChatResponse, BusinessChatHistoryTurn, ProactiveSignal, WorkShift, WorkShiftCreate, WorkShiftBulkCreate, WorkShiftBulkResult, ScheduleWeekCopyResult, ClockFormat, ShiftOccurrence, ScheduleSummary, ShiftAdjustmentCreate, SchedulePaymentCreate, SchedulePayment, BatchPayRequest, BatchPayResultItem, TeamMemberProfile, TeamNote, TeamNoteCreate, TeamNotesResponse, ScheduleLeaveEntry, ReorderPlan,
 WeekdayRevenueStat, WeakDaySuggestion, StaffingEfficiencyStat, StaffingRebalanceSuggestion, InvoiceItemUpdate, InvoiceItemCreate,
 PayrollImportPreviewResponse, PayrollImportCommitEntry, PayrollImportCommitResult, ItemPriceHint, ProactiveSignalAction, ItemOtherSize, RelatedItems, InvoiceDraftCheck, RoiAnalysisDetail, RoiAdviceResponse, LinkableInvoice, BillingDocumentType, RecurringOverview, RecurringExpense, RecurringExpenseInput, RecurringOccurrence, CustomerInput, CustomerCard, FinancialHealth, WriteOff, StockCount, PilotAnswer, PilotStatus, PlanStatus, MyMoneyView, MyMoneyPlanInput, MyMoneyEntry, MyMoneyEntryKind, MyMoneyReview } from '../types';
 import { useLanguageStore } from '../i18n';
@@ -272,6 +272,11 @@ class ApiService {
   // The colour style of one's own app, kept with the account.
   async setMyTheme(theme: string): Promise<{ theme: string }> {
     return this.fetch('/auth/me/theme', { method: 'PUT', body: JSON.stringify({ theme }) });
+  }
+
+  // 24 hours or 12 with AM/PM - how one's own app shows and takes times.
+  async setMyTimeFormat(timeFormat: ClockFormat): Promise<{ time_format: ClockFormat }> {
+    return this.fetch('/auth/me/time-format', { method: 'PUT', body: JSON.stringify({ time_format: timeFormat }) });
   }
 
   async forgotPassword(email: string): Promise<{ message: string }> {
@@ -1894,6 +1899,24 @@ class ApiService {
 
   async createShift(shift: WorkShiftCreate): Promise<WorkShift> {
     return this.fetch('/schedule/shifts', { method: 'POST', body: JSON.stringify(shift) });
+  }
+
+  // The same shift for each person on each day, in one go.
+  async createShiftsBulk(body: WorkShiftBulkCreate): Promise<WorkShiftBulkResult> {
+    return this.fetch('/schedule/shifts/bulk', { method: 'POST', body: JSON.stringify(body) });
+  }
+
+  // One week's shifts into another, day for day ("YYYY-MM-DD" Mondays).
+  async copyScheduleWeek(fromStart: string, toStart: string, userIds?: string[]): Promise<ScheduleWeekCopyResult> {
+    return this.fetch('/schedule/copy-week', {
+      method: 'POST', body: JSON.stringify({ from_start: fromStart, to_start: toStart, user_ids: userIds }),
+    });
+  }
+
+  // One day of a repeating shift made a shift of its own (to change or
+  // remove that day only) - returns it.
+  async detachShiftOccurrence(shiftId: string, date: string): Promise<WorkShift> {
+    return this.fetch(`/schedule/shifts/${shiftId}/occurrences/${date}/detach`, { method: 'POST' });
   }
 
   async getShiftOccurrences(start: string, end: string, userId?: string): Promise<{ occurrences: ShiftOccurrence[] }> {

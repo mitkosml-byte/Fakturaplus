@@ -478,6 +478,9 @@ class User(BaseModel):
     # The colour style the person chose for their own app (Акаунт → Външен
     # вид) - one of APP_THEMES; none: the program's own, the sky of the day.
     theme: Optional[str] = None
+    # How the person reads and enters clock times: "24h" (13:30) or "12h"
+    # (1:30 PM); none: 24 hours, as in Bulgaria.
+    time_format: Optional[str] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class UserSession(BaseModel):
@@ -511,6 +514,10 @@ APP_THEMES = ("sky", "indigo", "ocean", "sunset", "graphite")
 
 class UpdateThemeRequest(BaseModel):
     theme: Literal["sky", "indigo", "ocean", "sunset", "graphite"]
+
+
+class UpdateTimeFormatRequest(BaseModel):
+    time_format: Literal["24h", "12h"]
 
 
 class UpdatePictureRequest(BaseModel):
@@ -1191,6 +1198,7 @@ def sanitize_user(user_doc: dict) -> dict:
     # The person's colour style, chosen or not: the app on a device they
     # sign in on follows it.
     user_doc.setdefault("theme", None)
+    user_doc.setdefault("time_format", None)
     role = user_doc.get("role", "staff")
     if not user_doc.get("permissions"):
         user_doc["permissions"] = resolve_permissions(role, None)

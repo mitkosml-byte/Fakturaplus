@@ -69,7 +69,8 @@ jobs:
     # expense, a supplier invoice from a photo (its reading answered by the
     # test - no AI here) and its supplier's card, a write-off, an invoice
     # issued to a customer, a deadline from the calendar, the month's
-    # payroll, the team, invitations and „Моите пари“. Invented data only.
+    # payroll, a week of the work schedule, the team, invitations and
+    # „Моите пари“. Invented data only.
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

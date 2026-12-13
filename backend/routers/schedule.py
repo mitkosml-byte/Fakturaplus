@@ -33,10 +33,10 @@ from server import (
     _team_channel_id,
     _expand_shift_occurrences,
     _shift_hours,
-    _leave_conflict_for,
 )
 import server
 import uuid
+from typing import Iterable
 
 from routers.payroll import list_leave
 from services import people
@@ -56,6 +56,44 @@ def _can_manage_schedule(current_user: User) -> bool:
     return "manage_budget" in set(current_user.permissions or [])
 
 
+CLOCK = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+# What an edit may take away by sending it empty.
+CLEARABLE = ("hourly_rate", "note", "repeat_until")
+BAD_TIME = "Невалиден час - очаква се ЧЧ:ММ, от 00:00 до 23:59"
+BAD_DATE = "Невалидна дата"
+SAME_START_END = "Началото и краят на смяната са един и същ час"
+# A shift for several people or days at once - a week of a large team.
+BULK_PEOPLE_MAX = 60
+BULK_DATES_MAX = 62
+
+
+def _check_day(value: Optional[str]) -> None:
+    if value is None:
+        return
+    try:
+        date.fromisoformat(value)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail=BAD_DATE)
+
+
+def _check_hours(start_time: str, end_time: str) -> None:
+    """A clock time from 00:00 to 23:59 each; an end before the start is a
+    shift over midnight (22:00-06:00), the same time twice is no shift."""
+    if not CLOCK.match(start_time or "") or not CLOCK.match(end_time or ""):
+        raise HTTPException(status_code=400, detail=BAD_TIME)
+    if start_time == end_time:
+        raise HTTPException(status_code=400, detail=SAME_START_END)
+
+
+def _check_repeat(pattern: str, anchor: str, repeat_until: Optional[str]) -> None:
+    if pattern not in WORK_SHIFT_REPEAT_PATTERNS:
+        raise HTTPException(status_code=400, detail="Невалиден тип повторение")
+    if pattern != "none" and not repeat_until:
+        raise HTTPException(status_code=400, detail="Повтарящ се график трябва да има крайна дата")
+    if repeat_until and repeat_until < anchor:
+        raise HTTPException(status_code=400, detail="Крайната дата е преди началната")
+
+
 @router.post("/schedule/shifts", response_model=WorkShift)
 async def create_shift(payload: WorkShiftCreate, current_user: User = Depends(get_current_user)):
     require_permission(current_user, "manage_budget")
@@ -68,12 +106,12 @@ async def create_shift(payload: WorkShiftCreate, current_user: User = Depends(ge
     if not assignee:
         raise HTTPException(status_code=404, detail="Потребителят не е намерен в тази фирма")
 
-    if payload.repeat_pattern not in WORK_SHIFT_REPEAT_PATTERNS:
-        raise HTTPException(status_code=400, detail="Невалиден тип повторение")
-    if payload.repeat_pattern != "none" and not payload.repeat_until:
-        raise HTTPException(status_code=400, detail="Повтарящ се график трябва да има крайна дата")
-    if payload.repeat_until and payload.repeat_until < payload.date:
-        raise HTTPException(status_code=400, detail="Крайната дата е преди началната")
+    _check_day(payload.date)
+    _check_day(payload.repeat_until)
+    _check_hours(payload.start_time, payload.end_time)
+    _check_repeat(payload.repeat_pattern, payload.date, payload.repeat_until)
+    if payload.repeat_pattern == "none":
+        payload.repeat_until = None
 
     shift = WorkShift(company_id=company_id, created_by=current_user.user_id, **payload.model_dump())
     await server.db.work_shifts.insert_one(shift.model_dump())
@@ -136,6 +174,28 @@ def payable_totals(occurrences: List[dict]) -> tuple:
     return hours, pay, len(occurrences) - len(paid)
 
 
+async def _leave_by_key(company_id: Optional[str], keys: set, start: str, end: str) -> Dict[str, List[dict]]:
+    """The leave of each person (by their schedule key) that touches the
+    window - the same rule as _leave_conflict_for, for many at once."""
+    if not company_id or not keys:
+        return {}
+    persons = await people.persons_for_keys(server.db, company_id, keys)
+    key_by_record: Dict[str, List[str]] = {}
+    for key, person in persons.items():
+        key_by_record.setdefault(person["id"], []).append(key)
+    if not key_by_record:
+        return {}
+    found: Dict[str, List[dict]] = {}
+    for entry in await server.db.employee_leave.find(
+        {"company_id": company_id, "employee_id": {"$in": list(key_by_record)},
+         "start_date": {"$lte": end}, "end_date": {"$gte": start}},
+        {"_id": 0},
+    ).to_list(5000):
+        for key in key_by_record.get(entry["employee_id"], []):
+            found.setdefault(key, []).append(entry)
+    return found
+
+
 async def _resolve_occurrences(shifts: List[dict], company_id: Optional[str], start: str, end: str) -> List[dict]:
     # Every account tied to its person before their leave is looked up.
     await people.sync_company(server.db, company_id)
@@ -149,12 +209,20 @@ async def _resolve_occurrences(shifts: List[dict], company_id: Optional[str], st
         {"shift_id": {"$in": shift_ids}, "date": {"$gte": start, "$lte": end}}, {"_id": 0}
     ).to_list(5000) if shift_ids else []
     adjustment_by_key = {(a["shift_id"], a["date"]): a for a in adjustment_rows}
+    # Everyone's leave in the window, read once - before, two look-ups for
+    # every single day of every shift (a week of a team of seven: about a
+    # hundred), which made the schedule slow to open.
+    leave_by_key = await _leave_by_key(company_id, {s["user_id"] for s in shifts}, start, end)
 
     occurrences = []
     for shift in shifts:
         dates = _expand_shift_occurrences(shift, start, end)
         for occ_date in dates:
-            conflict = await _leave_conflict_for(company_id, shift["user_id"], occ_date)
+            conflict = next(
+                (entry for entry in leave_by_key.get(shift["user_id"], [])
+                 if entry["start_date"] <= occ_date <= entry["end_date"]),
+                None,
+            )
             scheduled_hours = _shift_hours(shift["start_time"], shift["end_time"])
             adjustment = adjustment_by_key.get((shift["id"], occ_date))
             # An adjustment corrects what actually happened on this one
@@ -243,13 +311,23 @@ async def update_shift(shift_id: str, update: WorkShiftUpdate, current_user: Use
     if not existing:
         raise HTTPException(status_code=404, detail="Смяната не е намерена")
 
-    update_data = {k: v for k, v in update.model_dump().items() if v is not None}
+    # What was sent: a rate or a note sent empty (null) is taken away - the
+    # shift then takes the person's own rate - the rest only changes.
+    sent = update.model_dump(exclude_unset=True)
+    update_data = {k: v for k, v in sent.items() if v is not None or k in CLEARABLE}
     repeat_pattern = update_data.get("repeat_pattern", existing.get("repeat_pattern", "none"))
-    if repeat_pattern not in WORK_SHIFT_REPEAT_PATTERNS:
-        raise HTTPException(status_code=400, detail="Невалиден тип повторение")
+    anchor = update_data.get("date", existing["date"])
     repeat_until = update_data.get("repeat_until", existing.get("repeat_until"))
-    if repeat_pattern != "none" and not repeat_until:
-        raise HTTPException(status_code=400, detail="Повтарящ се график трябва да има крайна дата")
+    if repeat_pattern == "none":
+        repeat_until = None
+        if existing.get("repeat_until") is not None or "repeat_until" in update_data:
+            update_data["repeat_until"] = None
+    _check_day(anchor)
+    _check_day(repeat_until)
+    # The hours checked when they change - a shift kept from before as it was.
+    if "start_time" in update_data or "end_time" in update_data:
+        _check_hours(update_data.get("start_time", existing["start_time"]), update_data.get("end_time", existing["end_time"]))
+    _check_repeat(repeat_pattern, anchor, repeat_until)
 
     if update_data:
         await server.db.work_shifts.update_one({"id": shift_id}, {"$set": update_data})
@@ -274,6 +352,8 @@ async def delete_shift(shift_id: str, current_user: User = Depends(get_current_u
     if not existing:
         raise HTTPException(status_code=404, detail="Смяната не е намерена")
     await server.db.work_shifts.delete_one({"id": shift_id})
+    # Its corrected hours go with it - nothing left pointing at no shift.
+    await server.db.shift_adjustments.delete_many({"shift_id": shift_id, "company_id": company_id})
     await audit_service.log_action(
         user_id=current_user.user_id,
         user_name=current_user.name,
@@ -284,6 +364,239 @@ async def delete_shift(shift_id: str, current_user: User = Depends(get_current_u
         details={"employee_user_id": existing["user_id"], "date": existing["date"]},
     )
     return {"message": "Смяната е изтрита"}
+
+
+class WorkShiftBulkCreate(BaseModel):
+    """One shift for one or more people, on one or more days - a week of
+    the same hours in one tap."""
+    user_ids: List[str] = Field(min_length=1, max_length=BULK_PEOPLE_MAX)
+    dates: List[str] = Field(min_length=1, max_length=BULK_DATES_MAX)
+    start_time: str
+    end_time: str
+    hourly_rate: Optional[float] = Field(default=None, ge=0, le=1000)
+    note: Optional[str] = None
+
+
+class ScheduleWeekCopy(BaseModel):
+    """A week's shifts copied to another week - the first days of each."""
+    from_start: str
+    to_start: str
+    user_ids: Optional[List[str]] = None
+
+
+async def _taken_days(company_id: str, keys: Iterable[str], start: str, end: str) -> Dict[str, set]:
+    """The days each person already has a shift on, in the window."""
+    keys = list(set(keys))
+    if not keys:
+        return {}
+    shifts = await server.db.work_shifts.find(
+        {"company_id": company_id, "user_id": {"$in": keys},
+         "$or": [{"repeat_until": {"$gte": start}}, {"repeat_until": None, "date": {"$lte": end}}]},
+        {"_id": 0},
+    ).to_list(5000)
+    taken: Dict[str, set] = {}
+    for shift in shifts:
+        for day in _expand_shift_occurrences(shift, start, end):
+            taken.setdefault(shift["user_id"], set()).add(day)
+    return taken
+
+
+async def _same_shift_days(company_id: str, keys: Iterable[str], start: str, end: str) -> set:
+    """(person, day, start, end) of every shift in the window - so a tap
+    twice makes no second, identical shift."""
+    keys = list(set(keys))
+    if not keys:
+        return set()
+    shifts = await server.db.work_shifts.find(
+        {"company_id": company_id, "user_id": {"$in": keys},
+         "$or": [{"repeat_until": {"$gte": start}}, {"repeat_until": None, "date": {"$lte": end}}]},
+        {"_id": 0},
+    ).to_list(5000)
+    return {
+        (shift["user_id"], day, shift["start_time"], shift["end_time"])
+        for shift in shifts for day in _expand_shift_occurrences(shift, start, end)
+    }
+
+
+@router.post("/schedule/shifts/bulk")
+async def create_shifts_bulk(payload: WorkShiftBulkCreate, current_user: User = Depends(get_current_user)):
+    """The same shift for each person on each day given, each a shift of
+    its own (changed or removed one by one). One already there with the
+    same hours is not made twice."""
+    require_permission(current_user, "manage_budget")
+    company_id, _ = await get_company_scope(current_user)
+    if not company_id:
+        raise HTTPException(status_code=400, detail="Нямате активна фирма")
+    _check_hours(payload.start_time, payload.end_time)
+    days = sorted(set(payload.dates))
+    for day in days:
+        _check_day(day)
+    keys = list(dict.fromkeys(payload.user_ids))
+    names: Dict[str, str] = {}
+    for key in keys:
+        member = await people.key_in_company(server.db, company_id, key)
+        if not member:
+            raise HTTPException(status_code=404, detail="Потребителят не е намерен в тази фирма")
+        names[key] = member["name"]
+
+    already = await _same_shift_days(company_id, keys, days[0], days[-1])
+    note = (payload.note or "").strip() or None
+    created = [
+        WorkShift(
+            company_id=company_id, created_by=current_user.user_id, user_id=key, date=day,
+            start_time=payload.start_time, end_time=payload.end_time,
+            hourly_rate=payload.hourly_rate, note=note,
+        )
+        for key in keys for day in days
+        if (key, day, payload.start_time, payload.end_time) not in already
+    ]
+    if created:
+        await server.db.work_shifts.insert_many([shift.model_dump() for shift in created])
+        await audit_service.log_action(
+            user_id=current_user.user_id,
+            user_name=current_user.name,
+            action="create",
+            entity_type="work_shift",
+            entity_id=created[0].id,
+            company_id=company_id,
+            details={
+                "employees": [names[key] for key in keys], "dates": days,
+                "start_time": payload.start_time, "end_time": payload.end_time, "count": len(created),
+            },
+        )
+    return {"created": [shift.model_dump() for shift in created], "skipped": len(keys) * len(days) - len(created)}
+
+
+@router.post("/schedule/copy-week")
+async def copy_schedule_week(payload: ScheduleWeekCopy, current_user: User = Depends(get_current_user)):
+    """Last week's shifts again, day for day: each a shift of its own in
+    the new week. A day the person already has a shift on, or is on leave,
+    is left as it is; one no longer in the team is left out."""
+    require_permission(current_user, "manage_budget")
+    company_id, _ = await get_company_scope(current_user)
+    if not company_id:
+        raise HTTPException(status_code=400, detail="Нямате активна фирма")
+    _check_day(payload.from_start)
+    _check_day(payload.to_start)
+    source_start = date.fromisoformat(payload.from_start)
+    target_start = date.fromisoformat(payload.to_start)
+    if source_start == target_start:
+        raise HTTPException(status_code=400, detail="Седмицата е същата")
+    shift_by = target_start - source_start
+    source_end = source_start + timedelta(days=6)
+    target_end = target_start + timedelta(days=6)
+
+    query: Dict[str, Any] = {
+        "company_id": company_id,
+        "$or": [{"repeat_until": {"$gte": source_start.isoformat()}},
+                {"repeat_until": None, "date": {"$lte": source_end.isoformat()}}],
+    }
+    if payload.user_ids:
+        query["user_id"] = {"$in": payload.user_ids}
+    shifts = await server.db.work_shifts.find(query, {"_id": 0}).to_list(5000)
+    keys = {shift["user_id"] for shift in shifts}
+    in_team = {key for key in keys if await people.key_in_company(server.db, company_id, key)}
+    taken = await _taken_days(company_id, in_team, target_start.isoformat(), target_end.isoformat())
+    away = await _leave_by_key(company_id, in_team, target_start.isoformat(), target_end.isoformat())
+
+    created: List[WorkShift] = []
+    skipped_busy = skipped_leave = 0
+    for shift in sorted(shifts, key=lambda s: (s["date"], s["start_time"])):
+        if shift["user_id"] not in in_team:
+            continue
+        for day in _expand_shift_occurrences(shift, source_start.isoformat(), source_end.isoformat()):
+            new_day = (date.fromisoformat(day) + shift_by).isoformat()
+            if new_day in taken.get(shift["user_id"], set()):
+                skipped_busy += 1
+                continue
+            if any(entry["start_date"] <= new_day <= entry["end_date"] for entry in away.get(shift["user_id"], [])):
+                skipped_leave += 1
+                continue
+            created.append(WorkShift(
+                company_id=company_id, created_by=current_user.user_id, user_id=shift["user_id"], date=new_day,
+                start_time=shift["start_time"], end_time=shift["end_time"],
+                hourly_rate=shift.get("hourly_rate"), note=shift.get("note"),
+            ))
+    # Two shifts of one person on one day in the old week both come along.
+    if created:
+        await server.db.work_shifts.insert_many([shift.model_dump() for shift in created])
+        await audit_service.log_action(
+            user_id=current_user.user_id,
+            user_name=current_user.name,
+            action="create",
+            entity_type="work_shift",
+            entity_id=created[0].id,
+            company_id=company_id,
+            details={"copied_week": f"{payload.from_start} -> {payload.to_start}", "count": len(created)},
+        )
+    return {"created": len(created), "skipped_busy": skipped_busy, "skipped_leave": skipped_leave}
+
+
+def _next_occurrence(shift: dict, after: str) -> Optional[str]:
+    """The first day of a repeating shift after the given one, if any."""
+    start = (date.fromisoformat(after) + timedelta(days=1)).isoformat()
+    end = shift.get("repeat_until") or (date.fromisoformat(after) + timedelta(days=WORK_SHIFT_MAX_HORIZON_DAYS)).isoformat()
+    if end < start:
+        return None
+    days = _expand_shift_occurrences(shift, start, end)
+    return days[0] if days else None
+
+
+@router.post("/schedule/shifts/{shift_id}/occurrences/{occ_date}/detach", response_model=WorkShift)
+async def detach_shift_occurrence(shift_id: str, occ_date: str, current_user: User = Depends(get_current_user)):
+    """One day of a repeating shift made a shift of its own - to change or
+    remove that day only. The days before stay the series they were, the
+    days after go on as one from the next day; corrected hours stay with
+    their days."""
+    require_permission(current_user, "manage_budget")
+    company_id, _ = await get_company_scope(current_user)
+    shift = await server.db.work_shifts.find_one({"id": shift_id, "company_id": company_id}, {"_id": 0})
+    if not shift:
+        raise HTTPException(status_code=404, detail="Смяната не е намерена")
+    _check_day(occ_date)
+    if occ_date not in _expand_shift_occurrences(shift, occ_date, occ_date):
+        raise HTTPException(status_code=400, detail="Тази дата не е част от графика на тази смяна")
+    if shift.get("repeat_pattern", "none") == "none":
+        return WorkShift(**shift)
+
+    following = _next_occurrence(shift, occ_date)
+    day_only = WorkShift(
+        company_id=company_id or "", created_by=current_user.user_id, user_id=shift["user_id"], date=occ_date,
+        start_time=shift["start_time"], end_time=shift["end_time"],
+        hourly_rate=shift.get("hourly_rate"), note=shift.get("note"),
+    )
+    await server.db.work_shifts.insert_one(day_only.model_dump())
+    await server.db.shift_adjustments.update_many(
+        {"shift_id": shift_id, "date": occ_date}, {"$set": {"shift_id": day_only.id}},
+    )
+    if occ_date == shift["date"]:
+        # The series begins later: the next day is its first.
+        if following:
+            await server.db.work_shifts.update_one({"id": shift_id}, {"$set": {"date": following}})
+        else:
+            await server.db.work_shifts.delete_one({"id": shift_id})
+    else:
+        before = (date.fromisoformat(occ_date) - timedelta(days=1)).isoformat()
+        await server.db.work_shifts.update_one({"id": shift_id}, {"$set": {"repeat_until": before}})
+        if following:
+            rest = WorkShift(**{
+                **{k: v for k, v in shift.items() if k not in ("id", "created_at")},
+                "date": following, "created_by": current_user.user_id,
+            })
+            await server.db.work_shifts.insert_one(rest.model_dump())
+            await server.db.shift_adjustments.update_many(
+                {"shift_id": shift_id, "date": {"$gt": occ_date}}, {"$set": {"shift_id": rest.id}},
+            )
+    await audit_service.log_action(
+        user_id=current_user.user_id,
+        user_name=current_user.name,
+        action="update",
+        entity_type="work_shift",
+        entity_id=shift_id,
+        company_id=company_id,
+        details={"employee_user_id": shift["user_id"], "detached_day": occ_date},
+    )
+    return day_only
 
 
 @router.get("/schedule/summary")

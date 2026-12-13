@@ -21,8 +21,14 @@ export interface User {
   // The colour style the person chose for their own app (theme/palettes);
   // null: the program's own, the sky of the day.
   theme?: string | null;
+  // How the person reads and enters clock times; null: 24 hours.
+  time_format?: ClockFormat | null;
   created_at: string;
 }
+
+// 24 hours (13:30) or 12 with AM/PM (1:30 PM) - times are always kept as
+// 24-hour; this is only how they are shown and taken.
+export type ClockFormat = '24h' | '12h';
 
 // The parts of the program a business uses (the owner chooses): the till
 // and pocket money, invoices issued to customers, the team and its
@@ -1948,6 +1954,29 @@ export interface WorkShiftCreate {
   repeat_until?: string | null;
   hourly_rate?: number | null;
   note?: string | null;
+}
+
+// One shift for one or more people, on one or more days, at once.
+export interface WorkShiftBulkCreate {
+  user_ids: string[];
+  dates: string[];
+  start_time: string;
+  end_time: string;
+  hourly_rate?: number | null;
+  note?: string | null;
+}
+
+export interface WorkShiftBulkResult {
+  created: WorkShift[];
+  // The same shift there already, not made twice.
+  skipped: number;
+}
+
+// Last week's shifts again: days already taken or on leave are left alone.
+export interface ScheduleWeekCopyResult {
+  created: number;
+  skipped_busy: number;
+  skipped_leave: number;
 }
 
 export interface ShiftOccurrence {

@@ -1,4 +1,15 @@
-import React, { useState, useCallback, useEffect } from 'react';
+// Работен график: the team's week, every day on the screen. Tap a person's
+// day: a shift for them - on one day or several at once - at a time picked
+// by taps, in 24 hours or AM/PM as the person reads the clock. Last week
+// again in one tap; the week shared with the team as a message.
+//
+// Before: only a window from a week ago to two months ahead was read, so
+// any other week looked empty even after a shift was saved; the browser's
+// own time field asked in AM/PM on many phones while the schedule showed
+// 24 hours; the shift form listed the whole team, which read as if the
+// shift were for all of them; on a phone Saturday and Sunday were off the
+// screen and the names cut short.
+import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { AmbientGlow } from '../src/components/AmbientGlow';
 import {
   View,
@@ -21,54 +32,51 @@ import { addDays } from 'date-fns/addDays';
 import { addWeeks } from 'date-fns/addWeeks';
 import { subWeeks } from 'date-fns/subWeeks';
 import { Alert } from '../src/utils/alert';
+import { Toast } from '../src/utils/toast';
 import { Haptics } from '../src/utils/haptics';
+import { shareOrCopy } from '../src/utils/share';
 import { api } from '../src/services/api';
-import { ShiftOccurrence, ShiftRepeatPattern, ScheduleSummary, SchedulePayment, ScheduleLeaveEntry, LeaveType, PublicHoliday } from '../src/types';
+import {
+  ClockFormat, ShiftOccurrence, ScheduleSummary, SchedulePayment, ScheduleLeaveEntry, LeaveType, PublicHoliday,
+} from '../src/types';
 import { useTranslation } from '../src/i18n';
 import { useAuth } from '../src/contexts/AuthContext';
 import { AccessDenied, ScreenEnter, BottomSheet, Avatar, TeamMemberProfileSheet, EdgeScrollRow } from '../src/components';
+import { ShiftEditor, EditableShift, SchedulePerson } from '../src/components/schedule/ShiftEditor';
+import { ShiftDaySheet } from '../src/components/schedule/ShiftDaySheet';
+import { sheetStyles as s } from '../src/components/schedule/sheetStyles';
 import { COLORS, CHART_PALETTE, withAlpha } from '../src/theme/colors';
 import { formatAmount, formatMoney, readAmount } from '../src/utils/money';
 import { paidByTheHour } from '../src/utils/pay';
+import { clockOf, clockShort, hoursNumber, rangeText } from '../src/utils/clock';
+import { readRecentTimes } from '../src/utils/recentShiftTimes';
 
 const BACKGROUND_IMAGE = 'https://images.unsplash.com/photo-1571161535093-e7642c4bd0c8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjh8MHwxfHNlYXJjaHwzfHxjYWxtJTIwbmF0dXJlJTIwbGFuZHNjYXBlfGVufDB8fHxibHVlfDE3Njk3OTQ3ODF8MA&ixlib=rb-4.1.0&q=85';
 
-const REPEAT_PATTERNS: ShiftRepeatPattern[] = ['none', 'daily', 'weekly', 'monthly'];
+// Offered in a new shift until the business has times of its own.
+const DEFAULT_TIMES: [string, string][] = [['08:00', '16:00'], ['09:00', '17:00'], ['10:00', '18:00'], ['16:00', '00:00']];
 
 function toDateStr(d: Date): string {
   return format(d, 'yyyy-MM-dd');
 }
-function toTimeStr(d: Date): string {
-  return format(d, 'HH:mm');
+function dayDate(day: string): Date {
+  return new Date(`${day}T00:00:00`);
 }
-function timeToDate(hhmm: string): Date {
-  const [h, m] = hhmm.split(':').map(Number);
-  const d = new Date();
-  d.setHours(h, m, 0, 0);
-  return d;
+function mondayOf(d: Date): Date {
+  return startOfWeek(d, { weekStartsOn: 1 });
 }
-// Trims a round-hour time to just the hour ("09:00" -> "9") so it fits a
-// narrow grid cell; anything with minutes is shown in full ("09:30").
-function compactTime(t: string): string {
-  return t.endsWith(':00') ? String(parseInt(t, 10)) : t;
-}
-// Deterministic color per team member (from the shared chart palette) so
-// the same person reads as the same color across every cell/chip in the
-// grid - mirrors how a manager color-codes names on a paper schedule.
-function employeeColor(userId: string): string {
+// The same colour for the same person on every cell - a paper schedule's
+// highlighter: by their place in the team, so the first ten all differ
+// (from their key alone, five of seven people could get one colour).
+function keyColor(key: string): string {
   let hash = 0;
-  for (let i = 0; i < userId.length; i++) hash = (hash * 31 + userId.charCodeAt(i)) >>> 0;
+  for (let i = 0; i < key.length; i++) hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
   return CHART_PALETTE[hash % CHART_PALETTE.length];
 }
-function weekDates(monday: Date): Date[] {
-  return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
-}
-// Every date from start to end inclusive, as "YYYY-MM-DD" keys - used to
-// fan a leave period out into the individual grid cells it covers.
 function expandDateRange(startStr: string, endStr: string): string[] {
   const out: string[] = [];
-  let d = new Date(`${startStr}T00:00:00`);
-  const endD = new Date(`${endStr}T00:00:00`);
+  let d = dayDate(startStr);
+  const endD = dayDate(endStr);
   let guard = 0;
   while (d <= endD && guard < 400) {
     out.push(toDateStr(d));
@@ -85,92 +93,69 @@ const LEAVE_COLORS: Record<LeaveType, string> = {
   sick: COLORS.warning,
 };
 
-type DirectoryEntry = { user_id: string; name: string; picture: string | null };
-
 export default function WorkScheduleScreen() {
   const router = useRouter();
   const { t, dateLocale } = useTranslation();
-  const { user, hasPermission } = useAuth();
+  const { user, hasPermission, setUser } = useAuth();
   const canManage = hasPermission('manage_budget');
-  // Paying hours is payroll - its own right since "Бюджет" was split.
+  // Paying hours is payroll - its own right.
   const canPay = hasPermission('manage_payroll');
   const { width: windowWidth } = useWindowDimensions();
+  const clockFormat = clockOf(user?.time_format);
+
+  // The week shown (its Monday) - from the calendar, the week of the day opened.
+  const { date: openedDay } = useLocalSearchParams<{ date?: string }>();
+  const [weekStart, setWeekStart] = useState<Date>(mondayOf(
+    openedDay && /^\d{4}-\d{2}-\d{2}$/.test(openedDay) ? dayDate(openedDay) : new Date(),
+  ));
+  const weekDays = useMemo(() => Array.from({ length: 7 }, (_, i) => toDateStr(addDays(weekStart, i))), [weekStart]);
+  const today = toDateStr(new Date());
+  const thisWeek = toDateStr(mondayOf(new Date())) === weekDays[0];
+  // The month of the week (the one its Thursday is in) - for the summary
+  // and for marking it paid.
+  const monthAnchor = addDays(weekStart, 3);
+  const monthStart = toDateStr(new Date(monthAnchor.getFullYear(), monthAnchor.getMonth(), 1));
+  const monthEnd = toDateStr(new Date(monthAnchor.getFullYear(), monthAnchor.getMonth() + 1, 0));
 
   const [loading, setLoading] = useState(true);
   const [occurrences, setOccurrences] = useState<ShiftOccurrence[]>([]);
   const [summary, setSummary] = useState<ScheduleSummary | null>(null);
-  const [directory, setDirectory] = useState<DirectoryEntry[]>([]);
-  // null = whole team (managers only - a plain staff member is always
-  // implicitly scoped to themselves server-side regardless of this).
+  const [people, setPeople] = useState<SchedulePerson[]>([]);
+  // null = whole team (a person of the team without the right always sees
+  // only their own - the server keeps to that).
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [schedulePayment, setSchedulePayment] = useState<SchedulePayment | null>(null);
+  const [payingBusy, setPayingBusy] = useState(false);
+  const [leaveEntries, setLeaveEntries] = useState<ScheduleLeaveEntry[]>([]);
+  const [employeeIdByKey, setEmployeeIdByKey] = useState<Record<string, string>>({});
+  const [cardRateByKey, setCardRateByKey] = useState<Record<string, number>>({});
+  const [holidaysByYear, setHolidaysByYear] = useState<Record<number, PublicHoliday[]>>({});
+  const [recentTimes, setRecentTimes] = useState<[string, string][]>([]);
+  const [busy, setBusy] = useState(false);
+  // An answer that comes back after the week or the person changed again
+  // is not shown over the newer one.
+  const loadSeq = useRef(0);
 
-  const [modalVisible, setModalVisible] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [formUserId, setFormUserId] = useState('');
-  const [shiftDate, setShiftDate] = useState(new Date());
-  const [startTime, setStartTime] = useState(new Date());
-  const [endTime, setEndTime] = useState(new Date());
-  const [repeatPattern, setRepeatPattern] = useState<ShiftRepeatPattern>('none');
-  const [repeatUntil, setRepeatUntil] = useState(new Date(Date.now() + 30 * 86400000));
-  const [hourlyRate, setHourlyRate] = useState('');
-  const [note, setNote] = useState('');
-  const [datePickerVisible, setDatePickerVisible] = useState(false);
-  const [startPickerVisible, setStartPickerVisible] = useState(false);
-  const [endPickerVisible, setEndPickerVisible] = useState(false);
-  const [untilPickerVisible, setUntilPickerVisible] = useState(false);
-  const [saving, setSaving] = useState(false);
-
-  // Correcting actual hours/pay for ONE occurrence - separate from the
-  // edit-series form above, since it never touches the shift template.
-  const [adjustModalVisible, setAdjustModalVisible] = useState(false);
+  // A shift made or changed.
+  const [editorVisible, setEditorVisible] = useState(false);
+  const [editorPerson, setEditorPerson] = useState<string | null>(null);
+  const [editorDay, setEditorDay] = useState<string | null>(null);
+  const [editorShift, setEditorShift] = useState<EditableShift | null>(null);
+  // A person's day tapped.
+  const [daySheet, setDaySheet] = useState<{ person: string; day: string } | null>(null);
+  // The hours actually worked on one day.
   const [adjustingOcc, setAdjustingOcc] = useState<ShiftOccurrence | null>(null);
   const [adjustHours, setAdjustHours] = useState('');
   const [adjustRate, setAdjustRate] = useState('');
   const [adjustReason, setAdjustReason] = useState('');
   const [adjustSaving, setAdjustSaving] = useState(false);
-
-  // "Mark as paid" for the currently selected member's current month -
-  // manager-only. monthStart/monthEnd are kept in state (not just local
-  // to loadData) so the pay action can reuse the exact same bounds the
-  // summary card was computed over.
-  const [monthStart, setMonthStart] = useState('');
-  const [monthEnd, setMonthEnd] = useState('');
-  const [schedulePayment, setSchedulePayment] = useState<SchedulePayment | null>(null);
-  const [payingBusy, setPayingBusy] = useState(false);
-
-  // Week grid ("plug and play" view) - employees x days, color per person,
-  // tap a cell to add/act on a shift instead of picking a member + date
-  // from the full form every time. Managers only; list view is the
-  // fallback and the only view a plain staff member ever sees.
-  const [viewMode, setViewMode] = useState<'list' | 'grid'>('grid');
-  // From the calendar: on the week of the day opened.
-  const { date: openedDay } = useLocalSearchParams<{ date?: string }>();
-  const [gridWeekStart, setGridWeekStart] = useState<Date>(startOfWeek(
-    openedDay && /^\d{4}-\d{2}-\d{2}$/.test(openedDay) ? new Date(`${openedDay}T00:00:00`) : new Date(), { weekStartsOn: 1 },
-  ));
-  const [copyModalVisible, setCopyModalVisible] = useState(false);
+  // A shift copied to other days.
   const [copySource, setCopySource] = useState<ShiftOccurrence | null>(null);
   const [copyTargetDates, setCopyTargetDates] = useState<string[]>([]);
   const [copyApplying, setCopyApplying] = useState(false);
-
-  // Opened by tapping a team member's avatar (grid label or list card) -
-  // manager-only aggregated profile + private positive/negative notes.
-  const [profileUserId, setProfileUserId] = useState<string | null>(null);
-
-  // Leave + public holidays shown directly in the grid (not just as a
-  // conflict flag on a shift that happens to collide) - a manager should
-  // see who's already away before planning around them, not after.
-  const [leaveEntries, setLeaveEntries] = useState<ScheduleLeaveEntry[]>([]);
-  // user_id -> employee_id, for team members linked to a payroll record -
-  // leave belongs to that record, so only linked members can get one
-  // logged from here.
-  const [employeeIdByUserId, setEmployeeIdByUserId] = useState<Record<string, string>>({});
-  // Whoever is paid by the hour on the payroll: their card's rate, which a
-  // shift without its own takes (seen by whoever keeps the payroll).
-  const [cardRateByKey, setCardRateByKey] = useState<Record<string, number>>({});
-  const [holidaysByYear, setHolidaysByYear] = useState<Record<number, PublicHoliday[]>>({});
-
-  const [leaveModalVisible, setLeaveModalVisible] = useState(false);
+  // Leave from the schedule.
+  const [leaveVisible, setLeaveVisible] = useState(false);
   const [leaveFormUserId, setLeaveFormUserId] = useState('');
   const [leaveType, setLeaveType] = useState<LeaveType>('paid');
   const [leaveStartDate, setLeaveStartDate] = useState(new Date());
@@ -179,68 +164,59 @@ export default function WorkScheduleScreen() {
   const [leaveStartPickerVisible, setLeaveStartPickerVisible] = useState(false);
   const [leaveEndPickerVisible, setLeaveEndPickerVisible] = useState(false);
   const [leaveSaving, setLeaveSaving] = useState(false);
+  // A person's card (the name tapped).
+  const [profileUserId, setProfileUserId] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
+    const seq = ++loadSeq.current;
+    const start = weekDays[0];
+    const end = weekDays[6];
+    const filterUserId = canManage ? (selectedUserId || undefined) : undefined;
     try {
-      const now = new Date();
-      const start = toDateStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7));
-      const end = toDateStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 60));
-      const mStart = toDateStr(new Date(now.getFullYear(), now.getMonth(), 1));
-      const mEnd = toDateStr(new Date(now.getFullYear(), now.getMonth() + 1, 0));
-      setMonthStart(mStart);
-      setMonthEnd(mEnd);
-
-      const filterUserId = canManage ? (selectedUserId || undefined) : undefined;
       const [occData, leaveData, employees] = await Promise.all([
         api.getShiftOccurrences(start, end, filterUserId),
-        canManage ? api.getScheduleLeave(start, end) : Promise.resolve({ leave: [] }),
+        canManage ? api.getScheduleLeave(start, end) : Promise.resolve({ leave: [] as ScheduleLeaveEntry[] }),
         canManage ? api.getEmployees(true) : Promise.resolve([]),
       ]);
+      if (seq !== loadSeq.current) return;
       setOccurrences(occData.occurrences);
-      // The people of the schedule are the team (server: services/people) -
-      // everyone who works here, with an account or without; each by their
-      // key, which shifts, payments and leave all use.
-      const team = employees.map((e) => ({ user_id: e.key || e.linked_user_id || `person:${e.id}`, name: e.name, picture: e.picture || null }));
-      setDirectory(team);
-      setCardRateByKey(Object.fromEntries(employees
-        .filter((e) => paidByTheHour(e))
-        .map((e) => [e.key || e.linked_user_id || `person:${e.id}`, e.hourly_rate as number])));
       setLeaveEntries(leaveData.leave);
-      const linkMap: Record<string, string> = {};
-      employees.forEach((e) => { linkMap[e.key || e.linked_user_id || `person:${e.id}`] = e.id; });
-      setEmployeeIdByUserId(linkMap);
+      // The people of the schedule are the team (server: services/people),
+      // each by their key - which shifts, payments and leave all use.
+      const keyOf = (e: { key?: string; linked_user_id?: string | null; id: string }) => e.key || e.linked_user_id || `person:${e.id}`;
+      setPeople(employees.map((e) => ({ user_id: keyOf(e), name: e.name, picture: e.picture || null })));
+      setCardRateByKey(Object.fromEntries(employees.filter((e) => paidByTheHour(e)).map((e) => [keyOf(e), e.hourly_rate as number])));
+      setEmployeeIdByKey(Object.fromEntries(employees.map((e) => [keyOf(e), e.id])));
 
-      // A summary only makes sense for ONE person - skip it in the
-      // manager's "whole team" view rather than add up different
-      // people's hours/pay into one meaningless total.
+      // A month's summary only for one person - never everyone's added up.
       if (!canManage || selectedUserId) {
-        setSummary(await api.getScheduleSummary(mStart, mEnd, filterUserId));
+        const [monthSummary, payments] = await Promise.all([
+          api.getScheduleSummary(monthStart, monthEnd, filterUserId),
+          canManage && selectedUserId ? api.getSchedulePayments(monthStart, monthEnd, selectedUserId) : Promise.resolve({ payments: [] as SchedulePayment[] }),
+        ]);
+        if (seq !== loadSeq.current) return;
+        setSummary(monthSummary);
+        setSchedulePayment(payments.payments[0] || null);
       } else {
         setSummary(null);
-      }
-
-      if (canManage && selectedUserId) {
-        const { payments } = await api.getSchedulePayments(mStart, mEnd, selectedUserId);
-        setSchedulePayment(payments[0] || null);
-      } else {
         setSchedulePayment(null);
       }
     } catch (error: any) {
-      Alert.alert(t('common.error'), error.message);
+      if (seq === loadSeq.current) Alert.alert(t('common.error'), error.message);
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canManage, selectedUserId]);
+  }, [canManage, selectedUserId, weekDays, monthStart, monthEnd]);
 
-  useFocusEffect(useCallback(() => { loadData(); }, [loadData]));
+  useFocusEffect(useCallback(() => {
+    loadData();
+    readRecentTimes().then(setRecentTimes);
+  }, [loadData]));
 
-  // Fetches a year's official Bulgarian holidays the first time the grid
-  // shows a week touching it (a week only ever spans at most two years,
-  // at the Dec/Jan boundary) and caches it - public info, no backend
-  // permission gate, so this runs for every viewer of the grid.
+  // A year's public holidays, the first time the week touches it.
   useEffect(() => {
-    const years = Array.from(new Set(weekDates(gridWeekStart).map((d) => d.getFullYear())));
+    const years = Array.from(new Set(weekDays.map((d) => Number(d.slice(0, 4)))));
     years.forEach((year) => {
       if (holidaysByYear[year]) return;
       api.getPublicHolidays(year)
@@ -248,102 +224,165 @@ export default function WorkScheduleScreen() {
         .catch(() => {});
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gridWeekStart]);
+  }, [weekDays]);
 
-  const resetForm = () => {
-    setEditingId(null);
-    setFormUserId(canManage ? (selectedUserId || '') : (user?.user_id || ''));
-    setShiftDate(new Date());
-    setStartTime(timeToDate('09:00'));
-    setEndTime(timeToDate('17:00'));
-    setRepeatPattern('none');
-    setRepeatUntil(new Date(Date.now() + 30 * 86400000));
-    setHourlyRate('');
-    setNote('');
-  };
-
-  const openCreateModal = () => {
-    resetForm();
-    setModalVisible(true);
-  };
-
-  const openEditModal = (occ: ShiftOccurrence) => {
-    setEditingId(occ.shift_id);
-    setFormUserId(occ.user_id);
-    setShiftDate(new Date(`${occ.date}T00:00:00`));
-    setStartTime(timeToDate(occ.start_time));
-    setEndTime(timeToDate(occ.end_time));
-    setRepeatPattern(occ.repeat_pattern);
-    setRepeatUntil(occ.repeat_until ? new Date(`${occ.repeat_until}T00:00:00`) : new Date(Date.now() + 30 * 86400000));
-    // A rate from the person's card stays the card's - kept off the shift,
-    // so a new rate on the card reaches it too.
-    setHourlyRate(occ.hourly_rate != null && !occ.rate_from_card ? String(occ.hourly_rate) : '');
-    setNote(occ.note || '');
-    setModalVisible(true);
-  };
-
-  const handleSave = async () => {
-    if (!formUserId) {
-      Alert.alert(t('common.error'), t('schedule.pickMemberError'));
-      return;
-    }
-    if (repeatPattern !== 'none' && toDateStr(repeatUntil) < toDateStr(shiftDate)) {
-      Alert.alert(t('common.error'), t('schedule.repeatUntilError'));
-      return;
-    }
-    setSaving(true);
+  const setClockFormat = async (next: ClockFormat) => {
+    if (!user || next === clockFormat) return;
+    const previous = user.time_format ?? null;
+    setUser({ ...user, time_format: next });
     try {
-      const payload = {
-        date: toDateStr(shiftDate),
-        start_time: toTimeStr(startTime),
-        end_time: toTimeStr(endTime),
-        repeat_pattern: repeatPattern,
-        repeat_until: repeatPattern !== 'none' ? toDateStr(repeatUntil) : undefined,
-        hourly_rate: hourlyRate.trim() ? readAmount(hourlyRate) : undefined,
-        note: note.trim() || undefined,
-      };
-      if (editingId) {
-        await api.updateShift(editingId, payload);
-      } else {
-        await api.createShift({ user_id: formUserId, ...payload });
-      }
-      setModalVisible(false);
-      Haptics.success();
-      await loadData();
+      await api.setMyTimeFormat(next);
     } catch (error: any) {
-      Alert.alert(t('common.error'), error.message || t('schedule.saveError'));
-    } finally {
-      setSaving(false);
+      setUser({ ...user, time_format: previous });
+      Alert.alert(t('common.error'), error.message);
     }
   };
 
-  const handleDelete = (occ: ShiftOccurrence) => {
-    Alert.alert(t('schedule.deleteTitle'), t('schedule.deleteConfirm'), [
-      { text: t('common.cancel'), style: 'cancel' },
+  // ---- what the week holds -------------------------------------------
+  const byPersonDay = useMemo(() => {
+    const map: Record<string, Record<string, ShiftOccurrence[]>> = {};
+    occurrences.forEach((o) => {
+      ((map[o.user_id] = map[o.user_id] || {})[o.date] = map[o.user_id][o.date] || []).push(o);
+    });
+    return map;
+  }, [occurrences]);
+  const leaveByPersonDay = useMemo(() => {
+    const map: Record<string, Record<string, ScheduleLeaveEntry>> = {};
+    leaveEntries.forEach((entry) => {
+      expandDateRange(entry.start_date, entry.end_date).forEach((d) => {
+        (map[entry.user_id] = map[entry.user_id] || {})[d] = entry;
+      });
+    });
+    return map;
+  }, [leaveEntries]);
+  const holidays = useMemo(() => {
+    const out: Record<string, string> = {};
+    weekDays.forEach((d) => {
+      const match = (holidaysByYear[Number(d.slice(0, 4))] || []).find((h) => h.date === d);
+      if (match) out[d] = match.name;
+    });
+    return out;
+  }, [weekDays, holidaysByYear]);
+  const hoursByPerson = useMemo(() => {
+    const out: Record<string, number> = {};
+    occurrences.filter((o) => o.payable !== false).forEach((o) => { out[o.user_id] = (out[o.user_id] || 0) + o.hours; });
+    return out;
+  }, [occurrences]);
+  const weekHours = Object.values(hoursByPerson).reduce((a, b) => a + b, 0);
+  // The times used most this week, then on this device, then the usual.
+  const presets = useMemo(() => {
+    const counts = new Map<string, number>();
+    occurrences.forEach((o) => counts.set(`${o.start_time}|${o.end_time}`, (counts.get(`${o.start_time}|${o.end_time}`) || 0) + 1));
+    const fromWeek = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k.split('|') as [string, string]);
+    const seen = new Set<string>();
+    return [...fromWeek, ...recentTimes, ...DEFAULT_TIMES].filter(([a, b]) => {
+      const k = `${a}|${b}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    }).slice(0, 6);
+  }, [occurrences, recentTimes]);
+
+  const rows = selectedUserId ? people.filter((p) => p.user_id === selectedUserId) : people;
+  const personColor = (key: string) => {
+    const place = people.findIndex((p) => p.user_id === key);
+    return place >= 0 ? CHART_PALETTE[place % CHART_PALETTE.length] : keyColor(key);
+  };
+  const nameOf = (key: string) => people.find((p) => p.user_id === key)?.name
+    || occurrences.find((o) => o.user_id === key)?.user_name || '';
+  const dayTitle = (d: string) => format(dayDate(d), 'EEEEEE d.MM', { locale: dateLocale });
+
+  // ---- a shift made, changed, copied, removed --------------------------
+  const openNewShift = (personKey: string | null, day: string | null) => {
+    setEditorShift(null);
+    setEditorPerson(personKey);
+    setEditorDay(day);
+    setEditorVisible(true);
+  };
+
+  const editableOf = (occ: ShiftOccurrence, shiftId?: string, date?: string): EditableShift => ({
+    id: shiftId || occ.shift_id,
+    user_id: occ.user_id,
+    date: date || occ.date,
+    start_time: occ.start_time,
+    end_time: occ.end_time,
+    repeat_pattern: shiftId ? 'none' : occ.repeat_pattern,
+    repeat_until: shiftId ? null : occ.repeat_until,
+    hourly_rate: occ.rate_from_card ? null : occ.hourly_rate ?? null,
+    note: occ.note ?? null,
+  });
+
+  const openEdit = (occ: ShiftOccurrence) => {
+    setDaySheet(null);
+    const open = (shift: EditableShift) => {
+      setEditorShift(shift);
+      setEditorPerson(shift.user_id);
+      setEditorDay(occ.date);
+      setEditorVisible(true);
+    };
+    if (occ.repeat_pattern === 'none') {
+      open(editableOf(occ));
+      return;
+    }
+    // A repeating shift: that day alone, or every day of it.
+    Alert.alert(t('schedule.repeatingTitle'), t('schedule.repeatingEditText'), [
       {
-        text: t('common.delete'),
-        style: 'destructive',
+        text: t('schedule.onlyThisDay'),
         onPress: async () => {
           try {
-            await api.deleteShift(occ.shift_id);
+            const single = await api.detachShiftOccurrence(occ.shift_id, occ.date);
             await loadData();
+            open(editableOf(occ, single.id, single.date));
           } catch (error: any) {
             Alert.alert(t('common.error'), error.message);
           }
         },
       },
+      { text: t('schedule.wholeSeries'), onPress: () => open(editableOf(occ)) },
+      { text: t('common.cancel'), style: 'cancel' },
     ]);
   };
 
-  const openAdjustModal = (occ: ShiftOccurrence) => {
+  const removeShift = (occ: ShiftOccurrence) => {
+    const remove = async (onlyThisDay: boolean) => {
+      try {
+        if (onlyThisDay) {
+          const single = await api.detachShiftOccurrence(occ.shift_id, occ.date);
+          await api.deleteShift(single.id);
+        } else {
+          await api.deleteShift(occ.shift_id);
+        }
+        setDaySheet(null);
+        Haptics.success();
+        Toast.success(t('schedule.removed'));
+        await loadData();
+      } catch (error: any) {
+        Alert.alert(t('common.error'), error.message);
+      }
+    };
+    if (occ.repeat_pattern === 'none') {
+      Alert.alert(t('schedule.deleteTitle'), `${nameOf(occ.user_id)} · ${dayTitle(occ.date)} · ${rangeText(occ.start_time, occ.end_time, clockFormat)}`, [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('common.delete'), style: 'destructive', onPress: () => remove(false) },
+      ]);
+      return;
+    }
+    Alert.alert(t('schedule.repeatingTitle'), t('schedule.repeatingDeleteText'), [
+      { text: t('schedule.onlyThisDay'), style: 'destructive', onPress: () => remove(true) },
+      { text: t('schedule.wholeSeries'), style: 'destructive', onPress: () => remove(false) },
+      { text: t('common.cancel'), style: 'cancel' },
+    ]);
+  };
+
+  const openAdjust = (occ: ShiftOccurrence) => {
+    setDaySheet(null);
     setAdjustingOcc(occ);
     setAdjustHours(String(occ.hours));
     setAdjustRate(occ.hourly_rate != null && !occ.rate_from_card ? String(occ.hourly_rate) : '');
     setAdjustReason('');
-    setAdjustModalVisible(true);
   };
 
-  const handleSaveAdjustment = async () => {
+  const saveAdjustment = async () => {
     if (!adjustingOcc) return;
     const hours = readAmount(adjustHours);
     if (!hours || hours <= 0) {
@@ -361,7 +400,7 @@ export default function WorkScheduleScreen() {
         actual_hourly_rate: adjustRate.trim() ? readAmount(adjustRate) : undefined,
         reason: adjustReason.trim(),
       });
-      setAdjustModalVisible(false);
+      setAdjustingOcc(null);
       Haptics.success();
       await loadData();
     } catch (error: any) {
@@ -371,7 +410,7 @@ export default function WorkScheduleScreen() {
     }
   };
 
-  const handleRemoveAdjustment = (occ: ShiftOccurrence) => {
+  const revertAdjustment = (occ: ShiftOccurrence) => {
     Alert.alert(t('schedule.revertTitle'), t('schedule.revertConfirm'), [
       { text: t('common.cancel'), style: 'cancel' },
       {
@@ -389,55 +428,105 @@ export default function WorkScheduleScreen() {
     ]);
   };
 
-  const openAddShiftAt = (userId: string, dateKey: string) => {
-    resetForm();
-    setFormUserId(userId);
-    setShiftDate(new Date(`${dateKey}T00:00:00`));
-    setModalVisible(true);
+  const openCopy = (occ: ShiftOccurrence) => {
+    setDaySheet(null);
+    setCopySource(occ);
+    setCopyTargetDates([]);
   };
 
-  const handleGridCellPress = (userId: string, dateKey: string, dayOccs: ShiftOccurrence[], leave?: ScheduleLeaveEntry) => {
-    if (dayOccs.length === 0 && leave) {
-      const range = `${format(new Date(`${leave.start_date}T00:00:00`), 'd MMM', { locale: dateLocale })} - ${format(new Date(`${leave.end_date}T00:00:00`), 'd MMM yyyy', { locale: dateLocale })}`;
-      Alert.alert(
-        `${leave.employee_name} · ${t(`schedule.leaveType_${leave.leave_type}`)}`,
-        leave.note ? `${range}\n${leave.note}` : range,
-        [
-          { text: t('schedule.addShiftAnyway'), onPress: () => openAddShiftAt(userId, dateKey) },
-          { text: t('schedule.deleteLeave'), style: 'destructive', onPress: () => handleDeleteLeave(leave) },
-          { text: t('common.cancel'), style: 'cancel' },
-        ]
-      );
+  const applyCopy = async () => {
+    if (!copySource) return;
+    if (copyTargetDates.length === 0) {
+      Alert.alert(t('common.error'), t('schedule.copyShiftNoneSelected'));
       return;
     }
-    if (dayOccs.length === 0) {
-      openAddShiftAt(userId, dateKey);
-      return;
+    setCopyApplying(true);
+    try {
+      const result = await api.createShiftsBulk({
+        user_ids: [copySource.user_id],
+        dates: copyTargetDates,
+        start_time: copySource.start_time,
+        end_time: copySource.end_time,
+        hourly_rate: copySource.rate_from_card ? null : copySource.hourly_rate ?? null,
+        note: copySource.note ?? null,
+      });
+      setCopySource(null);
+      Haptics.success();
+      Toast.success(t('schedule.savedMany').replace('{count}', String(result.created.length)).replace('{name}', nameOf(copySource.user_id)));
+      await loadData();
+    } catch (error: any) {
+      Alert.alert(t('common.error'), error.message);
+    } finally {
+      setCopyApplying(false);
     }
-    const occ = dayOccs[0];
-    Alert.alert(`${occ.user_name} · ${occ.start_time}-${occ.end_time}`, undefined, [
-      { text: t('schedule.edit'), onPress: () => openEditModal(occ) },
-      { text: t('schedule.adjustShort'), onPress: () => openAdjustModal(occ) },
-      { text: t('schedule.copyShift'), onPress: () => openCopyModal(occ) },
-      { text: t('common.delete'), style: 'destructive', onPress: () => handleDelete(occ) },
-      { text: t('common.cancel'), style: 'cancel' },
-    ]);
   };
 
-  const handleGridCellLongPress = (userId: string, dateKey: string, dayOccs: ShiftOccurrence[], leave?: ScheduleLeaveEntry) => {
-    // Everyone on the grid is a person of the team, so leave is theirs.
-    if (dayOccs.length > 0 || leave || !employeeIdByUserId[userId]) return;
-    setLeaveFormUserId(userId);
-    const d = new Date(`${dateKey}T00:00:00`);
-    setLeaveStartDate(d);
-    setLeaveEndDate(d);
+  // ---- the week as a whole ---------------------------------------------
+  const copyLastWeek = () => {
+    const from = toDateStr(subWeeks(weekStart, 1));
+    const fromLabel = `${format(dayDate(from), 'd MMM', { locale: dateLocale })} – ${format(addDays(dayDate(from), 6), 'd MMM', { locale: dateLocale })}`;
+    const who = selectedUserId ? nameOf(selectedUserId) : t('schedule.wholeTeam').toLowerCase();
+    Alert.alert(
+      t('schedule.copyWeekTitle'),
+      t('schedule.copyWeekText').replace('{from}', fromLabel).replace('{who}', who),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('schedule.copyWeekDo'),
+          onPress: async () => {
+            setBusy(true);
+            try {
+              const result = await api.copyScheduleWeek(from, weekDays[0], selectedUserId ? [selectedUserId] : undefined);
+              Haptics.success();
+              if (result.created === 0 && result.skipped_busy === 0 && result.skipped_leave === 0) {
+                Toast.info(t('schedule.copyWeekNothing'));
+              } else {
+                const skipped = result.skipped_busy + result.skipped_leave;
+                Toast.success(t('schedule.copyWeekDone').replace('{count}', String(result.created))
+                  + (skipped ? ` ${t('schedule.copyWeekSkipped').replace('{count}', String(skipped))}` : ''));
+              }
+              await loadData();
+            } catch (error: any) {
+              Alert.alert(t('common.error'), error.message);
+            } finally {
+              setBusy(false);
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const shareWeek = async () => {
+    const lines = [`${t('schedule.title')} ${format(weekStart, 'd.MM', { locale: dateLocale })} – ${format(addDays(weekStart, 6), 'd.MM', { locale: dateLocale })}`];
+    weekDays.forEach((d) => {
+      const dayOccs = occurrences.filter((o) => o.date === d);
+      if (dayOccs.length === 0) return;
+      lines.push('', format(dayDate(d), 'EEEE d.MM', { locale: dateLocale }).replace(/^./, (c) => c.toUpperCase()));
+      dayOccs.forEach((o) => lines.push(`  ${nameOf(o.user_id)} ${rangeText(o.start_time, o.end_time, clockFormat)}`));
+    });
+    if (lines.length === 1) {
+      Toast.info(t('schedule.shareEmpty'));
+      return;
+    }
+    const how = await shareOrCopy(lines.join('\n'));
+    if (how === 'copied') Toast.success(t('schedule.shareCopied'));
+  };
+
+  // ---- leave from the schedule -----------------------------------------
+  const openLeave = (personKey: string, day: string) => {
+    if (!employeeIdByKey[personKey]) return;
+    setEditorVisible(false);
+    setLeaveFormUserId(personKey);
+    setLeaveStartDate(dayDate(day));
+    setLeaveEndDate(dayDate(day));
     setLeaveType('paid');
     setLeaveNoteText('');
-    setLeaveModalVisible(true);
+    setLeaveVisible(true);
   };
 
-  const handleSaveLeave = async () => {
-    const employeeId = employeeIdByUserId[leaveFormUserId];
+  const saveLeave = async () => {
+    const employeeId = employeeIdByKey[leaveFormUserId];
     if (!employeeId) return;
     if (toDateStr(leaveEndDate) < toDateStr(leaveStartDate)) {
       Alert.alert(t('common.error'), t('schedule.repeatUntilError'));
@@ -452,7 +541,7 @@ export default function WorkScheduleScreen() {
         end_date: toDateStr(leaveEndDate),
         note: leaveNoteText.trim() || undefined,
       });
-      setLeaveModalVisible(false);
+      setLeaveVisible(false);
       Haptics.success();
       await loadData();
     } catch (error: any) {
@@ -462,7 +551,7 @@ export default function WorkScheduleScreen() {
     }
   };
 
-  const handleDeleteLeave = (leave: ScheduleLeaveEntry) => {
+  const deleteLeave = (leave: ScheduleLeaveEntry) => {
     Alert.alert(t('schedule.deleteLeaveTitle'), t('schedule.deleteLeaveConfirm'), [
       { text: t('common.cancel'), style: 'cancel' },
       {
@@ -480,45 +569,29 @@ export default function WorkScheduleScreen() {
     ]);
   };
 
-  const openCopyModal = (occ: ShiftOccurrence) => {
-    setCopySource(occ);
-    setCopyTargetDates([]);
-    setCopyModalVisible(true);
-  };
-
-  const handleApplyCopy = async () => {
-    if (!copySource) return;
-    if (copyTargetDates.length === 0) {
-      Alert.alert(t('common.error'), t('schedule.copyShiftNoneSelected'));
+  // ---- a day of a person tapped ----------------------------------------
+  const onCellPress = (personKey: string, day: string) => {
+    if (!canManage) return;
+    const dayOccs = byPersonDay[personKey]?.[day] || [];
+    const leave = leaveByPersonDay[personKey]?.[day];
+    if (dayOccs.length > 0) {
+      setDaySheet({ person: personKey, day });
       return;
     }
-    setCopyApplying(true);
-    let ok = 0;
-    let fail = 0;
-    for (const dateKey of copyTargetDates) {
-      try {
-        await api.createShift({
-          user_id: copySource.user_id,
-          date: dateKey,
-          start_time: copySource.start_time,
-          end_time: copySource.end_time,
-          repeat_pattern: 'none',
-          hourly_rate: copySource.rate_from_card ? undefined : copySource.hourly_rate ?? undefined,
-          note: copySource.note ?? undefined,
-        });
-        ok++;
-      } catch {
-        fail++;
-      }
+    if (leave) {
+      const range = `${format(dayDate(leave.start_date), 'd MMM', { locale: dateLocale })} – ${format(dayDate(leave.end_date), 'd MMM yyyy', { locale: dateLocale })}`;
+      Alert.alert(`${leave.employee_name} · ${t(`schedule.leaveType_${leave.leave_type}`)}`, leave.note ? `${range}\n${leave.note}` : range, [
+        { text: t('schedule.addShiftAnyway'), onPress: () => openNewShift(personKey, day) },
+        { text: t('schedule.deleteLeave'), style: 'destructive', onPress: () => deleteLeave(leave) },
+        { text: t('common.cancel'), style: 'cancel' },
+      ]);
+      return;
     }
-    setCopyApplying(false);
-    setCopyModalVisible(false);
-    if (ok > 0) Haptics.success();
-    Alert.alert(t('schedule.copyShiftTitle'), t('schedule.copyShiftResult').replace('{ok}', String(ok)).replace('{fail}', String(fail)));
-    await loadData();
+    openNewShift(personKey, day);
   };
 
-  const handleMarkPaid = () => {
+  // ---- paid through the schedule (one without payroll) -----------------
+  const markPaid = () => {
     if (!selectedUserId || !summary) return;
     Alert.alert(t('schedule.markPaidTitle'), t('schedule.markPaidConfirm').replace('{amount}', formatAmount(summary.estimated_pay)), [
       { text: t('common.cancel'), style: 'cancel' },
@@ -536,7 +609,6 @@ export default function WorkScheduleScreen() {
               Haptics.success();
             } catch (error: any) {
               if (error.status === 428 && !confirmDoublePay) {
-                // Already on formal payroll for the month - only on a yes.
                 Alert.alert(t('payRun.doublePayTitle'), error.message, [
                   { text: t('common.cancel'), style: 'cancel' },
                   { text: t('payRun.payAnyway'), style: 'destructive', onPress: () => { pay(true); } },
@@ -554,7 +626,7 @@ export default function WorkScheduleScreen() {
     ]);
   };
 
-  const handleUndoPayment = () => {
+  const undoPayment = () => {
     if (!schedulePayment) return;
     Alert.alert(t('schedule.undoPaidTitle'), t('schedule.undoPaidConfirm'), [
       { text: t('common.cancel'), style: 'cancel' },
@@ -578,53 +650,92 @@ export default function WorkScheduleScreen() {
 
   if (!user) return <AccessDenied />;
 
-  const grouped: [string, ShiftOccurrence[]][] = Object.entries(
-    occurrences.reduce((acc, occ) => {
-      (acc[occ.date] = acc[occ.date] || []).push(occ);
-      return acc;
-    }, {} as Record<string, ShiftOccurrence[]>)
-  ).sort(([a], [b]) => a.localeCompare(b));
-
-  const occurrencesByUserDate: Record<string, Record<string, ShiftOccurrence[]>> = {};
-  occurrences.forEach((occ) => {
-    if (!occurrencesByUserDate[occ.user_id]) occurrencesByUserDate[occ.user_id] = {};
-    (occurrencesByUserDate[occ.user_id][occ.date] = occurrencesByUserDate[occ.user_id][occ.date] || []).push(occ);
-  });
-  const gridDays = weekDates(gridWeekStart);
-  const gridEmployees = selectedUserId ? directory.filter((d) => d.user_id === selectedUserId) : directory;
+  // Seven days across the screen, whatever its width.
+  const contentWidth = Math.min(windowWidth, 1100) - 32;
+  const cellGap = 3;
+  const cellWidth = Math.floor((contentWidth - cellGap * 6) / 7);
   const showGrid = canManage && viewMode === 'grid';
+  const weekLabel = `${format(weekStart, 'd MMM', { locale: dateLocale })} – ${format(addDays(weekStart, 6), 'd MMM yyyy', { locale: dateLocale })}`;
+  const monthLabel = format(dayDate(monthStart), 'LLLL yyyy', { locale: dateLocale });
+  const daySheetOccs = daySheet ? (byPersonDay[daySheet.person]?.[daySheet.day] || []) : [];
 
-  // Day columns default to a fixed 56 (GRID_DAY_MIN_WIDTH) - sized for a
-  // phone, where the grid is meant to scroll horizontally (see the
-  // `horizontal` ScrollView wrapping it below). On a wide/desktop viewport
-  // that fixed width left most of the screen empty instead of using it, so
-  // once the available width (content's own 16+16 padding subtracted) is
-  // wider than the grid's natural phone-sized width, spread the day columns
-  // out to fill it - capped so an ultra-wide monitor doesn't get absurdly
-  // wide cells. Narrower than that threshold, this evaluates to exactly
-  // GRID_DAY_MIN_WIDTH, so mobile's layout is byte-for-byte unchanged.
-  const GRID_LABEL_WIDTH = 96;
-  const GRID_DAY_MIN_WIDTH = 56;
-  const GRID_DAY_MAX_WIDTH = 140;
-  const availableGridWidth = windowWidth - 32;
-  const naturalGridWidth = GRID_LABEL_WIDTH + GRID_DAY_MIN_WIDTH * 7;
-  const gridDayWidth = availableGridWidth > naturalGridWidth
-    ? Math.min(GRID_DAY_MAX_WIDTH, Math.floor((availableGridWidth - GRID_LABEL_WIDTH) / 7))
-    : GRID_DAY_MIN_WIDTH;
+  const renderCell = (personKey: string, day: string, color: string) => {
+    const dayOccs = byPersonDay[personKey]?.[day] || [];
+    const leave = dayOccs.length === 0 ? leaveByPersonDay[personKey]?.[day] : undefined;
+    const leaveColor = leave ? LEAVE_COLORS[leave.leave_type] : undefined;
+    const label = `${nameOf(personKey)}, ${format(dayDate(day), 'EEEE d MMMM', { locale: dateLocale })}`
+      + (dayOccs.length ? `, ${dayOccs.map((o) => rangeText(o.start_time, o.end_time, clockFormat)).join(', ')}` : '');
+    return (
+      <TouchableOpacity
+        key={day}
+        style={[
+          styles.cell,
+          { width: cellWidth },
+          day === today && styles.cellToday,
+          !!holidays[day] && styles.cellHoliday,
+        ]}
+        onPress={() => onCellPress(personKey, day)}
+        onLongPress={() => {
+          if (canManage && dayOccs.length === 0 && !leave) openLeave(personKey, day);
+        }}
+        disabled={!canManage}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+      >
+        {dayOccs.length === 1 ? (
+          <View style={[styles.shiftChip, { backgroundColor: withAlpha(color, 0.22), borderColor: color }]}>
+            <Text style={styles.shiftChipTime} numberOfLines={1}>{clockShort(dayOccs[0].start_time, clockFormat)}</Text>
+            <Text style={styles.shiftChipTime} numberOfLines={1}>{clockShort(dayOccs[0].end_time, clockFormat)}</Text>
+            {(dayOccs[0].adjusted || dayOccs[0].leave_conflict || dayOccs[0].repeat_pattern !== 'none') && (
+              <View style={styles.chipMarks}>
+                {dayOccs[0].repeat_pattern !== 'none' && <Ionicons name="repeat" size={9} color={COLORS.textSecondary} />}
+                {dayOccs[0].adjusted && <Ionicons name="calculator" size={9} color={COLORS.warning} />}
+                {dayOccs[0].leave_conflict && <View style={styles.conflictDot} />}
+              </View>
+            )}
+          </View>
+        ) : dayOccs.length > 1 ? (
+          <View style={[styles.shiftChip, { backgroundColor: withAlpha(color, 0.22), borderColor: color }]}>
+            {dayOccs.slice(0, 2).map((o) => (
+              <Text key={`${o.shift_id}-${o.start_time}`} style={styles.shiftChipSmall} numberOfLines={1}>
+                {clockShort(o.start_time, clockFormat).replace(':00', '')}–{clockShort(o.end_time, clockFormat).replace(':00', '')}
+              </Text>
+            ))}
+            {dayOccs.length > 2 && <Text style={styles.shiftChipSmall}>+{dayOccs.length - 2}</Text>}
+          </View>
+        ) : leave ? (
+          <View style={[styles.leaveBlock, { borderColor: leaveColor, backgroundColor: withAlpha(leaveColor || COLORS.info, 0.15) }]}>
+            <Ionicons name="moon" size={11} color={leaveColor} />
+            <Text style={[styles.leaveText, { color: leaveColor }]} numberOfLines={1}>{t(`schedule.leaveShort_${leave.leave_type}`)}</Text>
+          </View>
+        ) : canManage ? (
+          <Ionicons name="add" size={16} color={withAlpha(COLORS.textMuted, 0.8)} />
+        ) : null}
+      </TouchableOpacity>
+    );
+  };
 
-  const leaveByUserDate: Record<string, Record<string, ScheduleLeaveEntry>> = {};
-  leaveEntries.forEach((entry) => {
-    expandDateRange(entry.start_date, entry.end_date).forEach((dateKey) => {
-      if (!leaveByUserDate[entry.user_id]) leaveByUserDate[entry.user_id] = {};
-      leaveByUserDate[entry.user_id][dateKey] = entry;
-    });
-  });
-  const holidaysThisWeek: Record<string, string> = {};
-  gridDays.forEach((d) => {
-    const dateKey = toDateStr(d);
-    const match = (holidaysByYear[d.getFullYear()] || []).find((h) => h.date === dateKey);
-    if (match) holidaysThisWeek[dateKey] = match.name;
-  });
+  const dayHeader = (
+    <View style={styles.dayHeaderRow}>
+      {weekDays.map((d) => {
+        const holiday = holidays[d];
+        return (
+          <TouchableOpacity
+            key={d}
+            style={[styles.dayHeaderCell, { width: cellWidth }, d === today && styles.dayHeaderToday]}
+            onPress={() => holiday && Alert.alert(holiday)}
+            disabled={!holiday}
+          >
+            <Text style={[styles.dayHeaderName, !!holiday && { color: COLORS.warning }]}>
+              {format(dayDate(d), 'EEEEEE', { locale: dateLocale })}
+            </Text>
+            <Text style={[styles.dayHeaderDate, d === today && styles.dayHeaderDateToday]}>{format(dayDate(d), 'd.MM')}</Text>
+            {holiday && <Ionicons name="star" size={8} color={COLORS.warning} />}
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
 
   return (
     <ScreenEnter>
@@ -633,12 +744,17 @@ export default function WorkScheduleScreen() {
         <AmbientGlow />
         <SafeAreaView style={styles.container} edges={['top']}>
           <View style={styles.header}>
-            <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+            <TouchableOpacity onPress={() => router.back()} style={styles.iconButton} accessibilityLabel={t('common.back')}>
               <Ionicons name="arrow-back" size={24} color="white" />
             </TouchableOpacity>
             <Text style={styles.title}>{t('schedule.title')}</Text>
             {canManage ? (
-              <TouchableOpacity onPress={openCreateModal} style={styles.backButton} accessibilityRole="button" accessibilityLabel={t('schedule.newShift')}>
+              <TouchableOpacity
+                onPress={() => openNewShift(selectedUserId, weekDays.includes(today) ? today : weekDays[0])}
+                style={styles.iconButton}
+                accessibilityRole="button"
+                accessibilityLabel={t('schedule.newShift')}
+              >
                 <Ionicons name="add" size={24} color="white" />
               </TouchableOpacity>
             ) : (
@@ -651,72 +767,124 @@ export default function WorkScheduleScreen() {
               <ActivityIndicator size="large" color={COLORS.primary} />
             </View>
           ) : (
-            <ScrollView style={styles.content} contentContainerStyle={{ paddingBottom: 32 }}>
-              {canManage && (
-                <View style={styles.viewToggleRow}>
-                  <TouchableOpacity
-                    style={[styles.viewToggleBtn, viewMode === 'grid' && styles.viewToggleBtnActive]}
-                    onPress={() => setViewMode('grid')}
-                  >
-                    <Ionicons name="grid-outline" size={15} color={viewMode === 'grid' ? 'white' : COLORS.textSecondary} />
-                    <Text style={[styles.viewToggleText, viewMode === 'grid' && styles.viewToggleTextActive]}>{t('schedule.viewGrid')}</Text>
+            <ScrollView style={styles.content} contentContainerStyle={{ paddingBottom: 40 }}>
+              {/* The week: back, forward, back to this one. */}
+              <View style={styles.weekBar}>
+                <TouchableOpacity
+                  onPress={() => setWeekStart(subWeeks(weekStart, 1))}
+                  style={styles.weekArrow}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('schedule.prevWeek')}
+                >
+                  <Ionicons name="chevron-back" size={22} color={COLORS.primaryLight} />
+                </TouchableOpacity>
+                <View style={styles.weekMid}>
+                  <Text style={styles.weekLabel}>{weekLabel}</Text>
+                  {!thisWeek && (
+                    <TouchableOpacity onPress={() => setWeekStart(mondayOf(new Date()))} accessibilityRole="button" hitSlop={6}>
+                      <Text style={styles.todayLink}>{t('schedule.backToThisWeek')}</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+                <TouchableOpacity
+                  onPress={() => setWeekStart(addWeeks(weekStart, 1))}
+                  style={styles.weekArrow}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('schedule.nextWeek')}
+                >
+                  <Ionicons name="chevron-forward" size={22} color={COLORS.primaryLight} />
+                </TouchableOpacity>
+              </View>
+
+              {/* What can be done with the week, and how the clock reads. */}
+              <View style={{ marginBottom: 12 }}>
+                <View style={styles.toolRow}>
+                  {canManage && (
+                    <>
+                      <TouchableOpacity
+                        style={styles.tool}
+                        onPress={() => setViewMode(viewMode === 'grid' ? 'list' : 'grid')}
+                        accessibilityRole="button"
+                        accessibilityLabel={t(viewMode === 'grid' ? 'schedule.viewList' : 'schedule.viewGrid')}
+                      >
+                        <Ionicons name={viewMode === 'grid' ? 'list-outline' : 'grid-outline'} size={15} color="white" />
+                        <Text style={styles.toolText}>{t(viewMode === 'grid' ? 'schedule.viewList' : 'schedule.viewGrid')}</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={styles.tool} onPress={copyLastWeek} disabled={busy} accessibilityRole="button">
+                        <Ionicons name="copy-outline" size={15} color="white" />
+                        <Text style={styles.toolText}>{t('schedule.copyLastWeek')}</Text>
+                      </TouchableOpacity>
+                    </>
+                  )}
+                  <TouchableOpacity style={styles.tool} onPress={shareWeek} accessibilityRole="button">
+                    <Ionicons name="share-social-outline" size={15} color="white" />
+                    <Text style={styles.toolText}>{t('schedule.shareWeek')}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
-                    style={[styles.viewToggleBtn, viewMode === 'list' && styles.viewToggleBtnActive]}
-                    onPress={() => setViewMode('list')}
+                    style={styles.tool}
+                    onPress={() => setClockFormat(clockFormat === '24h' ? '12h' : '24h')}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('schedule.clockFormatButton').replace('{format}', t(clockFormat === '24h' ? 'schedule.clock24' : 'schedule.clock12'))}
                   >
-                    <Ionicons name="list-outline" size={15} color={viewMode === 'list' ? 'white' : COLORS.textSecondary} />
-                    <Text style={[styles.viewToggleText, viewMode === 'list' && styles.viewToggleTextActive]}>{t('schedule.viewList')}</Text>
+                    <Ionicons name="time-outline" size={15} color="white" />
+                    <Text style={styles.toolText}>{t(clockFormat === '24h' ? 'schedule.clock24' : 'schedule.clock12')}</Text>
                   </TouchableOpacity>
                 </View>
-              )}
+              </View>
 
-              {canManage && (
+              {canManage && people.length > 1 && (
                 <EdgeScrollRow style={{ marginBottom: 12 }}>
-                  <View style={styles.chipRow}>
+                  <View style={s.chipRow}>
                     <TouchableOpacity
-                      style={[styles.chip, !selectedUserId && styles.chipActive]}
+                      style={[s.chip, !selectedUserId && s.chipActive]}
                       onPress={() => setSelectedUserId(null)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: !selectedUserId }}
                     >
-                      <Text style={[styles.chipText, !selectedUserId && styles.chipTextActive]}>{t('schedule.wholeTeam')}</Text>
+                      <Text style={[s.chipText, !selectedUserId && s.chipTextActive]}>{t('schedule.wholeTeam')}</Text>
                     </TouchableOpacity>
-                    {directory.map((d) => (
+                    {people.map((p) => (
                       <TouchableOpacity
-                        key={d.user_id}
-                        style={[styles.chip, selectedUserId === d.user_id && styles.chipActive]}
-                        onPress={() => setSelectedUserId(d.user_id)}
+                        key={p.user_id}
+                        style={[s.chip, selectedUserId === p.user_id && s.chipActive]}
+                        onPress={() => setSelectedUserId(p.user_id)}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: selectedUserId === p.user_id }}
                       >
-                        <Text style={[styles.chipText, selectedUserId === d.user_id && styles.chipTextActive]}>{d.name}</Text>
+                        <Text style={[s.chipText, selectedUserId === p.user_id && s.chipTextActive]}>{p.name}</Text>
                       </TouchableOpacity>
                     ))}
                   </View>
                 </EdgeScrollRow>
               )}
 
+              {/* One person's month. */}
               {summary && (
                 <View style={styles.summaryCard}>
-                  <View style={styles.summaryItem}>
-                    <Text style={styles.summaryValue}>{summary.total_hours}</Text>
-                    <Text style={styles.summaryLabel}>{t('schedule.hoursThisMonth')}</Text>
+                  <Text style={styles.summaryTitle}>{monthLabel}</Text>
+                  <View style={styles.summaryRow}>
+                    <View style={styles.summaryItem}>
+                      <Text style={styles.summaryValue}>{hoursNumber(summary.total_hours)}</Text>
+                      <Text style={styles.summaryLabel}>{t('schedule.hoursShort')}</Text>
+                    </View>
+                    <View style={styles.summaryItem}>
+                      <Text style={styles.summaryValue}>
+                        {summary.estimated_pay > 0 ? formatMoney(summary.estimated_pay) : '—'}
+                      </Text>
+                      <Text style={styles.summaryLabel}>{t(summary.on_payroll ? 'schedule.payInPayroll' : 'schedule.estimatedPay')}</Text>
+                    </View>
+                    <View style={styles.summaryItem}>
+                      <Text style={styles.summaryValue}>{summary.shift_count}</Text>
+                      <Text style={styles.summaryLabel}>{t('schedule.shiftsShort')}</Text>
+                    </View>
                   </View>
-                  <View style={styles.summaryItem}>
-                    <Text style={styles.summaryValue}>
-                      {summary.on_payroll && !(summary.estimated_pay > 0) ? '—' : formatMoney(summary.estimated_pay)}
+                  {(summary.leave_days_excluded ?? 0) > 0 && (
+                    <Text style={styles.leaveExcludedNote}>
+                      {t('schedule.leaveDaysExcluded').replace('{count}', String(summary.leave_days_excluded))}
                     </Text>
-                    <Text style={styles.summaryLabel}>{t(summary.on_payroll ? 'schedule.payInPayroll' : 'schedule.estimatedPay')}</Text>
-                  </View>
-                  <View style={styles.summaryItem}>
-                    <Text style={styles.summaryValue}>{summary.shift_count}</Text>
-                    <Text style={styles.summaryLabel}>{t('schedule.shiftsThisMonth')}</Text>
-                  </View>
+                  )}
                 </View>
               )}
-              {summary && (summary.leave_days_excluded ?? 0) > 0 && (
-                <Text style={styles.leaveExcludedNote}>
-                  {t('schedule.leaveDaysExcluded').replace('{count}', String(summary.leave_days_excluded))}
-                </Text>
-              )}
-
               {canManage && canPay && selectedUserId && summary && summary.estimated_pay > 0 && !summary.on_payroll && (
                 schedulePayment ? (
                   <View style={styles.paidCard}>
@@ -726,18 +894,16 @@ export default function WorkScheduleScreen() {
                         .replace('{amount}', formatAmount(schedulePayment.amount))
                         .replace('{date}', format(new Date(schedulePayment.created_at), 'd MMM yyyy', { locale: dateLocale }))}
                     </Text>
-                    <TouchableOpacity onPress={handleUndoPayment} disabled={payingBusy} hitSlop={8}>
+                    <TouchableOpacity onPress={undoPayment} disabled={payingBusy} hitSlop={8}>
                       <Text style={styles.revertLink}>{t('schedule.undoPaid')}</Text>
                     </TouchableOpacity>
                   </View>
                 ) : (
-                  <TouchableOpacity style={styles.markPaidButton} onPress={handleMarkPaid} disabled={payingBusy}>
-                    {payingBusy ? (
-                      <ActivityIndicator color="white" size="small" />
-                    ) : (
+                  <TouchableOpacity style={styles.markPaidButton} onPress={markPaid} disabled={payingBusy}>
+                    {payingBusy ? <ActivityIndicator color="white" size="small" /> : (
                       <>
                         <Ionicons name="cash-outline" size={18} color="white" />
-                        <Text style={styles.markPaidButtonText}>{t('schedule.markPaid')}</Text>
+                        <Text style={styles.markPaidButtonText}>{t('schedule.markPaidMonth').replace('{month}', monthLabel)}</Text>
                       </>
                     )}
                   </TouchableOpacity>
@@ -745,484 +911,285 @@ export default function WorkScheduleScreen() {
               )}
 
               {showGrid ? (
-                <View style={styles.gridWrap}>
-                  <View style={styles.weekNav}>
-                    <TouchableOpacity onPress={() => setGridWeekStart(subWeeks(gridWeekStart, 1))} hitSlop={8}>
-                      <Ionicons name="chevron-back" size={20} color={COLORS.primaryLight} />
-                    </TouchableOpacity>
-                    <TouchableOpacity onPress={() => setGridWeekStart(startOfWeek(new Date(), { weekStartsOn: 1 }))}>
-                      <Text style={styles.weekNavLabel}>
-                        {format(gridDays[0], 'd MMM', { locale: dateLocale })} - {format(gridDays[6], 'd MMM', { locale: dateLocale })}
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity onPress={() => setGridWeekStart(addWeeks(gridWeekStart, 1))} hitSlop={8}>
-                      <Ionicons name="chevron-forward" size={20} color={COLORS.primaryLight} />
+                rows.length === 0 ? (
+                  <View style={styles.emptyContainer}>
+                    <Ionicons name="people-outline" size={64} color={COLORS.border} />
+                    <Text style={styles.emptyText}>{t('schedule.gridEmptyTeam')}</Text>
+                    <TouchableOpacity style={styles.emptyAddButton} onPress={() => router.push('/users-management')} accessibilityRole="button">
+                      <Ionicons name="people" size={16} color="white" />
+                      <Text style={styles.emptyAddText}>{t('team.toTeam')}</Text>
                     </TouchableOpacity>
                   </View>
-
-                  {gridEmployees.length === 0 ? (
-                    <View style={styles.emptyContainer}>
-                      <Ionicons name="people-outline" size={64} color={COLORS.border} />
-                      <Text style={styles.emptyText}>{t('schedule.gridEmptyTeam')}</Text>
-                      <TouchableOpacity style={styles.emptyAddButton} onPress={() => router.push('/users-management')} accessibilityRole="button">
-                        <Ionicons name="people" size={16} color="white" />
-                        <Text style={styles.emptyAddText}>{t('team.toTeam')}</Text>
-                      </TouchableOpacity>
-                    </View>
-                  ) : (
-                    <>
-                      <Text style={styles.gridHint}>{t('schedule.gridTapHint')}</Text>
-                      <ScrollView horizontal showsHorizontalScrollIndicator>
-                        <View>
-                          <View style={styles.gridRow}>
-                            <View style={styles.gridLabelCell} />
-                            {gridDays.map((d) => {
-                              const dateKey = toDateStr(d);
-                              const holidayName = holidaysThisWeek[dateKey];
-                              return (
-                                <TouchableOpacity
-                                  key={dateKey}
-                                  style={[styles.gridDayHeaderCell, { width: gridDayWidth }, !!holidayName && styles.gridDayHeaderHoliday]}
-                                  onPress={() => holidayName && Alert.alert(holidayName)}
-                                  disabled={!holidayName}
-                                >
-                                  <Text style={[styles.gridDayHeaderText, !!holidayName && styles.gridDayHeaderHolidayText]}>
-                                    {format(d, 'EEE', { locale: dateLocale })}
-                                  </Text>
-                                  <Text style={[styles.gridDayHeaderDate, !!holidayName && styles.gridDayHeaderHolidayText]}>
-                                    {format(d, 'd.MM')}
-                                  </Text>
-                                  {holidayName && <Ionicons name="star" size={8} color={COLORS.warning} />}
-                                </TouchableOpacity>
-                              );
-                            })}
+                ) : (
+                  <View>
+                    {occurrences.length === 0 && (
+                      <View style={styles.startCard}>
+                        <Text style={styles.startTitle}>{t('schedule.emptyWeekTitle')}</Text>
+                        <Text style={styles.startText}>{t('schedule.emptyWeekText')}</Text>
+                        <TouchableOpacity style={styles.startButton} onPress={copyLastWeek} disabled={busy} accessibilityRole="button">
+                          {busy ? <ActivityIndicator color="white" size="small" /> : (
+                            <>
+                              <Ionicons name="copy-outline" size={16} color="white" />
+                              <Text style={styles.startButtonText}>{t('schedule.copyLastWeek')}</Text>
+                            </>
+                          )}
+                        </TouchableOpacity>
+                      </View>
+                    )}
+                    {dayHeader}
+                    {rows.map((p) => {
+                      const color = personColor(p.user_id);
+                      const hours = hoursByPerson[p.user_id] || 0;
+                      return (
+                        <View key={p.user_id} style={styles.personBlock}>
+                          <TouchableOpacity style={styles.personLine} onPress={() => setProfileUserId(p.user_id)} accessibilityRole="button">
+                            <View style={[styles.personDot, { backgroundColor: color }]} />
+                            <Avatar uri={p.picture} name={p.name} size={22} />
+                            <Text style={styles.personName} numberOfLines={1}>{p.name}</Text>
+                            <Text style={styles.personHours}>
+                              {hours > 0 ? t('schedule.weekHours').replace('{hours}', hoursNumber(hours)) : ''}
+                            </Text>
+                          </TouchableOpacity>
+                          <View style={styles.cellRow}>
+                            {weekDays.map((d) => renderCell(p.user_id, d, color))}
                           </View>
-                          {gridEmployees.map((emp) => {
-                            const color = employeeColor(emp.user_id);
-                            return (
-                              <View key={emp.user_id} style={styles.gridRow}>
-                                <TouchableOpacity style={styles.gridLabelCell} onPress={() => setProfileUserId(emp.user_id)}>
-                                  <View style={[styles.gridColorDot, { backgroundColor: color }]} />
-                                  <Avatar uri={emp.picture} name={emp.name} size={20} />
-                                  <Text style={styles.gridLabelText} numberOfLines={1}>{emp.name}</Text>
-                                </TouchableOpacity>
-                                {gridDays.map((d) => {
-                                  const dateKey = toDateStr(d);
-                                  const dayOccs = occurrencesByUserDate[emp.user_id]?.[dateKey] || [];
-                                  const leaveHere = dayOccs.length === 0 ? leaveByUserDate[emp.user_id]?.[dateKey] : undefined;
-                                  const leaveColor = leaveHere ? LEAVE_COLORS[leaveHere.leave_type] : undefined;
-                                  return (
-                                    <TouchableOpacity
-                                      key={dateKey}
-                                      style={[styles.gridCell, { width: gridDayWidth }, !!holidaysThisWeek[dateKey] && styles.gridCellHoliday]}
-                                      onPress={() => handleGridCellPress(emp.user_id, dateKey, dayOccs, leaveHere)}
-                                      onLongPress={() => handleGridCellLongPress(emp.user_id, dateKey, dayOccs, leaveHere)}
-                                    >
-                                      {dayOccs.length > 0 ? (
-                                        dayOccs.map((occ) => (
-                                          <View
-                                            key={occ.shift_id}
-                                            style={[styles.gridShiftChip, { backgroundColor: `${color}33`, borderColor: color }]}
-                                          >
-                                            <Text style={[styles.gridShiftChipText, { color }]} numberOfLines={1}>
-                                              {compactTime(occ.start_time)}-{compactTime(occ.end_time)}
-                                            </Text>
-                                            <View style={styles.gridChipIcons}>
-                                              {occ.leave_conflict && <View style={styles.gridConflictDot} />}
-                                              {occ.adjusted && <Ionicons name="calculator" size={8} color={COLORS.warning} />}
-                                            </View>
-                                          </View>
-                                        ))
-                                      ) : leaveHere ? (
-                                        <View style={[styles.gridLeaveBlock, { borderColor: leaveColor, backgroundColor: `${leaveColor}22` }]}>
-                                          <Ionicons name="moon" size={10} color={leaveColor} />
-                                          <Text style={[styles.gridLeaveText, { color: leaveColor }]} numberOfLines={1}>
-                                            {t(`schedule.leaveShort_${leaveHere.leave_type}`)}
-                                          </Text>
-                                        </View>
-                                      ) : (
-                                        <Ionicons name="add" size={14} color={COLORS.textMuted} />
-                                      )}
-                                    </TouchableOpacity>
-                                  );
-                                })}
-                              </View>
-                            );
-                          })}
                         </View>
-                      </ScrollView>
-                    </>
-                  )}
-                </View>
+                      );
+                    })}
+                    <Text style={styles.gridHint}>
+                      {t('schedule.gridHintNew')}
+                      {weekHours > 0 ? `  ·  ${t('schedule.weekTotal').replace('{hours}', hoursNumber(weekHours))}` : ''}
+                    </Text>
+                  </View>
+                )
               ) : (
                 <>
-              {grouped.length === 0 && (
-                <View style={styles.emptyContainer}>
-                  <Ionicons name="calendar-outline" size={64} color={COLORS.border} />
-                  <Text style={styles.emptyText}>{t('schedule.noShifts')}</Text>
-                </View>
-              )}
-
-              {grouped.map(([dateKey, dayOccs]) => (
-                <View key={dateKey} style={styles.dayGroup}>
-                  <Text style={styles.dayHeader}>
-                    {format(new Date(`${dateKey}T00:00:00`), 'EEEE, d MMMM yyyy', { locale: dateLocale })}
-                  </Text>
-                  {dayOccs.map((occ) => (
-                    <View key={`${occ.shift_id}-${occ.date}`} style={styles.shiftCard}>
-                      <View style={styles.shiftRow}>
-                        <View style={styles.shiftTimeBlock}>
-                          <Ionicons name="time-outline" size={16} color={COLORS.primary} />
-                          <Text style={styles.shiftTime}>{occ.start_time} - {occ.end_time}</Text>
-                          {occ.adjusted ? (
-                            <>
-                              <Text style={styles.shiftHoursStrike}>{occ.scheduled_hours}ч</Text>
-                              <Text style={styles.shiftHoursAdjusted}>→ {occ.hours}ч</Text>
-                            </>
-                          ) : (
-                            <Text style={styles.shiftHours}>({occ.hours}ч)</Text>
-                          )}
-                        </View>
-                        {canManage && (
-                          <View style={styles.shiftActions}>
-                            <TouchableOpacity onPress={() => openAdjustModal(occ)} hitSlop={8}>
-                              <Ionicons name="calculator-outline" size={18} color={COLORS.warning} />
-                            </TouchableOpacity>
-                            <TouchableOpacity onPress={() => openCopyModal(occ)} hitSlop={8}>
-                              <Ionicons name="copy-outline" size={18} color={COLORS.textSecondary} />
-                            </TouchableOpacity>
-                            <TouchableOpacity onPress={() => openEditModal(occ)} hitSlop={8}>
-                              <Ionicons name="create-outline" size={18} color={COLORS.primary} />
-                            </TouchableOpacity>
-                            <TouchableOpacity onPress={() => handleDelete(occ)} hitSlop={8}>
-                              <Ionicons name="trash-outline" size={18} color={COLORS.danger} />
-                            </TouchableOpacity>
-                          </View>
-                        )}
-                      </View>
-
-                      {(canManage && !selectedUserId) && (
-                        <TouchableOpacity style={styles.shiftMemberRow} onPress={() => setProfileUserId(occ.user_id)}>
-                          <Avatar uri={directory.find((d) => d.user_id === occ.user_id)?.picture} name={occ.user_name} size={18} />
-                          <Text style={styles.shiftMemberName}>{occ.user_name}</Text>
-                        </TouchableOpacity>
-                      )}
-
-                      <View style={styles.shiftFooter}>
-                        {occ.repeat_pattern !== 'none' && (
-                          <Text style={styles.shiftBadge}>{t(`schedule.repeat_${occ.repeat_pattern}`)}</Text>
-                        )}
-                        {occ.hourly_rate != null && (
-                          <Text style={styles.shiftMeta}>{formatMoney(occ.hourly_rate)}/ч</Text>
-                        )}
-                      </View>
-                      {occ.note ? <Text style={styles.shiftNote}>{occ.note}</Text> : null}
-                      {occ.leave_conflict && (
-                        <View style={styles.conflictRow}>
-                          <Ionicons name="alert-circle" size={14} color={COLORS.danger} />
-                          <Text style={styles.conflictText}>{t('schedule.leaveConflict')}</Text>
-                        </View>
-                      )}
-                      {occ.adjusted && (
-                        <View style={styles.adjustedRow}>
-                          <Ionicons name="calculator-outline" size={14} color={COLORS.warning} />
-                          <Text style={styles.adjustedText}>
-                            {t('schedule.adjustedBy').replace('{name}', occ.adjusted_by_name || '?')}
-                            {occ.adjustment_reason ? `: ${occ.adjustment_reason}` : ''}
-                          </Text>
-                          {canManage && (
-                            <TouchableOpacity onPress={() => handleRemoveAdjustment(occ)} hitSlop={8}>
-                              <Text style={styles.revertLink}>{t('schedule.revert')}</Text>
-                            </TouchableOpacity>
-                          )}
-                        </View>
-                      )}
+                  {occurrences.length === 0 && (
+                    <View style={styles.emptyContainer}>
+                      <Ionicons name="calendar-outline" size={64} color={COLORS.border} />
+                      <Text style={styles.emptyText}>{t('schedule.noShiftsWeek')}</Text>
                     </View>
-                  ))}
-                </View>
-              ))}
+                  )}
+                  {weekDays.map((d) => {
+                    const dayOccs = occurrences.filter((o) => o.date === d);
+                    if (dayOccs.length === 0) return null;
+                    return (
+                      <View key={d} style={styles.dayGroup}>
+                        <Text style={[styles.dayGroupTitle, d === today && { color: 'white' }]}>
+                          {format(dayDate(d), 'EEEE, d MMMM', { locale: dateLocale }).replace(/^./, (c) => c.toUpperCase())}
+                          {holidays[d] ? ` · ${holidays[d]}` : ''}
+                        </Text>
+                        {dayOccs.map((o) => (
+                          <TouchableOpacity
+                            key={`${o.shift_id}-${o.date}`}
+                            style={styles.listCard}
+                            onPress={() => canManage && setDaySheet({ person: o.user_id, day: o.date })}
+                            disabled={!canManage}
+                            accessibilityRole="button"
+                          >
+                            <View style={[styles.listBar, { backgroundColor: personColor(o.user_id) }]} />
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.listTime}>{rangeText(o.start_time, o.end_time, clockFormat)}</Text>
+                              <Text style={styles.listMeta}>
+                                {canManage ? `${nameOf(o.user_id)} · ` : ''}
+                                {o.adjusted
+                                  ? t('schedule.hoursAdjusted').replace('{planned}', hoursNumber(o.scheduled_hours)).replace('{hours}', hoursNumber(o.hours))
+                                  : t('schedule.lengthHours').replace('{hours}', hoursNumber(o.hours))}
+                              </Text>
+                              {o.note ? <Text style={styles.listNote}>{o.note}</Text> : null}
+                              {o.leave_conflict && <Text style={styles.listConflict}>{t('schedule.leaveConflict')}</Text>}
+                            </View>
+                            {o.repeat_pattern !== 'none' && <Ionicons name="repeat" size={16} color={COLORS.textSecondary} />}
+                            {canManage && <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />}
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    );
+                  })}
                 </>
               )}
             </ScrollView>
           )}
 
-          <BottomSheet visible={modalVisible} onClose={() => setModalVisible(false)}>
-            <View style={styles.modalContent}>
+          <ShiftEditor
+            visible={editorVisible}
+            onClose={() => setEditorVisible(false)}
+            onSaved={(message) => {
+              setEditorVisible(false);
+              Toast.success(message);
+              readRecentTimes().then(setRecentTimes);
+              loadData();
+            }}
+            people={people}
+            weekDays={weekDays}
+            personKey={editorPerson}
+            day={editorDay}
+            shift={editorShift}
+            presets={presets}
+            clockFormat={clockFormat}
+            onClockFormat={setClockFormat}
+            cardRateByKey={cardRateByKey}
+            onLeaveInstead={(personKey, day) => openLeave(personKey, day)}
+          />
+
+          <ShiftDaySheet
+            visible={!!daySheet && daySheetOccs.length > 0}
+            onClose={() => setDaySheet(null)}
+            personName={daySheet ? nameOf(daySheet.person) : ''}
+            day={daySheet?.day || null}
+            occurrences={daySheetOccs}
+            clockFormat={clockFormat}
+            onEdit={openEdit}
+            onAdjust={openAdjust}
+            onCopy={openCopy}
+            onDelete={removeShift}
+            onRevert={revertAdjustment}
+            onAddAnother={() => {
+              const target = daySheet;
+              setDaySheet(null);
+              if (target) openNewShift(target.person, target.day);
+            }}
+          />
+
+          <BottomSheet visible={!!adjustingOcc} onClose={() => setAdjustingOcc(null)}>
+            <View style={s.content}>
               <ScrollView keyboardShouldPersistTaps="handled">
-                <Text style={styles.modalTitle}>
-                  {editingId ? t('schedule.editShift') : t('schedule.newShift')}
-                </Text>
-
-                {canManage && (
-                  <>
-                    <Text style={styles.inputLabel}>{t('schedule.member')}</Text>
-                    {editingId ? (
-                      <Text style={styles.pickerButtonText}>
-                        {directory.find((d) => d.user_id === formUserId)?.name || formUserId}
-                      </Text>
-                    ) : (
-                      <View style={styles.chipRow}>
-                        {directory.map((d) => (
-                          <TouchableOpacity
-                            key={d.user_id}
-                            style={[styles.chip, formUserId === d.user_id && styles.chipActive]}
-                            onPress={() => setFormUserId(d.user_id)}
-                          >
-                            <Text style={[styles.chipText, formUserId === d.user_id && styles.chipTextActive]}>{d.name}</Text>
-                          </TouchableOpacity>
-                        ))}
-                      </View>
-                    )}
-                  </>
-                )}
-
-                <Text style={styles.inputLabel}>{t('schedule.date')}</Text>
-                <TouchableOpacity style={styles.pickerButton} onPress={() => setDatePickerVisible(true)}>
-                  <Ionicons name="calendar-outline" size={18} color={COLORS.primary} />
-                  <Text style={styles.pickerButtonText}>{format(shiftDate, 'd MMM yyyy', { locale: dateLocale })}</Text>
-                </TouchableOpacity>
-
-                <View style={styles.rowBetween}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.inputLabel}>{t('schedule.startTime')}</Text>
-                    <TouchableOpacity style={styles.pickerButton} onPress={() => setStartPickerVisible(true)}>
-                      <Ionicons name="time-outline" size={18} color={COLORS.primary} />
-                      <Text style={styles.pickerButtonText}>{toTimeStr(startTime)}</Text>
-                    </TouchableOpacity>
-                  </View>
-                  <View style={{ width: 12 }} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.inputLabel}>{t('schedule.endTime')}</Text>
-                    <TouchableOpacity style={styles.pickerButton} onPress={() => setEndPickerVisible(true)}>
-                      <Ionicons name="time-outline" size={18} color={COLORS.primary} />
-                      <Text style={styles.pickerButtonText}>{toTimeStr(endTime)}</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-
-                <Text style={styles.inputLabel}>{t('schedule.repeat')}</Text>
-                <View style={styles.chipRow}>
-                  {REPEAT_PATTERNS.map((p) => (
-                    <TouchableOpacity
-                      key={p}
-                      style={[styles.chip, repeatPattern === p && styles.chipActive]}
-                      onPress={() => setRepeatPattern(p)}
-                    >
-                      <Text style={[styles.chipText, repeatPattern === p && styles.chipTextActive]}>{t(`schedule.repeat_${p}`)}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-
-                {repeatPattern !== 'none' && (
-                  <>
-                    <Text style={styles.inputLabel}>{t('schedule.repeatUntil')}</Text>
-                    <TouchableOpacity style={styles.pickerButton} onPress={() => setUntilPickerVisible(true)}>
-                      <Ionicons name="calendar-outline" size={18} color={COLORS.primary} />
-                      <Text style={styles.pickerButtonText}>{format(repeatUntil, 'd MMM yyyy', { locale: dateLocale })}</Text>
-                    </TouchableOpacity>
-                    {editingId && <Text style={styles.hint}>{t('schedule.editAffectsSeries')}</Text>}
-                  </>
-                )}
-
-                <Text style={styles.inputLabel}>{t('schedule.hourlyRate')}</Text>
-                <TextInput
-                  style={styles.input}
-                  value={hourlyRate}
-                  onChangeText={setHourlyRate}
-                  placeholder={t('schedule.hourlyRatePlaceholder')}
-                  placeholderTextColor={COLORS.textMuted}
-                  keyboardType="decimal-pad"
-                />
-                {cardRateByKey[formUserId] !== undefined && (
-                  <Text style={styles.hint}>
-                    {t('schedule.rateFromCard').replace('{rate}', t('payroll.perHour').replace('{amount}', formatMoney(cardRateByKey[formUserId])))}
-                  </Text>
-                )}
-
-                <Text style={styles.inputLabel}>{t('schedule.note')}</Text>
-                <TextInput
-                  style={[styles.input, { height: 60 }]}
-                  value={note}
-                  onChangeText={setNote}
-                  placeholder={t('schedule.notePlaceholder')}
-                  placeholderTextColor={COLORS.textMuted}
-                  multiline
-                />
-
-              </ScrollView>
-              <TouchableOpacity
-                style={[styles.saveButton, saving && { opacity: 0.6 }]}
-                onPress={handleSave}
-                disabled={saving}
-              >
-                {saving ? <ActivityIndicator color="white" /> : <Text style={styles.saveButtonText}>{t('common.save')}</Text>}
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.cancelButton} onPress={() => setModalVisible(false)}>
-                <Text style={styles.cancelButtonText}>{t('common.cancel')}</Text>
-              </TouchableOpacity>
-            </View>
-          </BottomSheet>
-
-          <BottomSheet visible={adjustModalVisible} onClose={() => setAdjustModalVisible(false)}>
-            <View style={styles.modalContent}>
-              <ScrollView keyboardShouldPersistTaps="handled">
-                <Text style={styles.modalTitle}>{t('schedule.adjustTitle')}</Text>
+                <Text style={s.title}>{t('schedule.adjustTitle')}</Text>
                 {adjustingOcc && (
-                  <Text style={styles.hint}>
-                    {format(new Date(`${adjustingOcc.date}T00:00:00`), 'd MMM yyyy', { locale: dateLocale })} · {adjustingOcc.user_name} · {t('schedule.scheduled')}: {adjustingOcc.scheduled_hours}ч
+                  <Text style={s.subtitle}>
+                    {nameOf(adjustingOcc.user_id)} · {format(dayDate(adjustingOcc.date), 'd MMM yyyy', { locale: dateLocale })} · {t('schedule.scheduled')}: {hoursNumber(adjustingOcc.scheduled_hours)} ч
                   </Text>
                 )}
-
-                <Text style={styles.inputLabel}>{t('schedule.actualHours')}</Text>
+                <Text style={s.label}>{t('schedule.actualHours')}</Text>
                 <TextInput
-                  style={styles.input}
+                  style={s.input}
                   value={adjustHours}
                   onChangeText={setAdjustHours}
                   keyboardType="decimal-pad"
-                  placeholder={t('schedule.hourlyRatePlaceholder')}
                   placeholderTextColor={COLORS.textMuted}
+                  accessibilityLabel={t('schedule.actualHours')}
                 />
-
-                <Text style={styles.inputLabel}>{t('schedule.actualRate')}</Text>
+                <Text style={s.label}>{t('schedule.actualRate')}</Text>
                 <TextInput
-                  style={styles.input}
+                  style={s.input}
                   value={adjustRate}
                   onChangeText={setAdjustRate}
                   keyboardType="decimal-pad"
                   placeholder={t('schedule.hourlyRatePlaceholder')}
                   placeholderTextColor={COLORS.textMuted}
                 />
-
-                <Text style={styles.inputLabel}>{t('schedule.adjustReason')}</Text>
+                <Text style={s.label}>{t('schedule.adjustReason')}</Text>
                 <TextInput
-                  style={[styles.input, { height: 70 }]}
+                  style={[s.input, { minHeight: 64 }]}
                   value={adjustReason}
                   onChangeText={setAdjustReason}
                   placeholder={t('schedule.adjustReasonPlaceholder')}
                   placeholderTextColor={COLORS.textMuted}
                   multiline
+                  accessibilityLabel={t('schedule.adjustReason')}
                 />
-
               </ScrollView>
-              <TouchableOpacity
-                style={[styles.saveButton, adjustSaving && { opacity: 0.6 }]}
-                onPress={handleSaveAdjustment}
-                disabled={adjustSaving}
-              >
-                {adjustSaving ? <ActivityIndicator color="white" /> : <Text style={styles.saveButtonText}>{t('common.save')}</Text>}
+              <TouchableOpacity style={[s.saveButton, adjustSaving && { opacity: 0.6 }]} onPress={saveAdjustment} disabled={adjustSaving}>
+                {adjustSaving ? <ActivityIndicator color="white" /> : <Text style={s.saveButtonText}>{t('common.save')}</Text>}
               </TouchableOpacity>
-              <TouchableOpacity style={styles.cancelButton} onPress={() => setAdjustModalVisible(false)}>
-                <Text style={styles.cancelButtonText}>{t('common.cancel')}</Text>
+              <TouchableOpacity style={s.cancelButton} onPress={() => setAdjustingOcc(null)}>
+                <Text style={s.cancelButtonText}>{t('common.cancel')}</Text>
               </TouchableOpacity>
             </View>
           </BottomSheet>
 
-          <BottomSheet visible={copyModalVisible} onClose={() => setCopyModalVisible(false)}>
-            <View style={styles.modalContent}>
+          <BottomSheet visible={!!copySource} onClose={() => setCopySource(null)}>
+            <View style={s.content}>
               <ScrollView keyboardShouldPersistTaps="handled">
-                <Text style={styles.modalTitle}>{t('schedule.copyShiftTitle')}</Text>
+                <Text style={s.title}>{t('schedule.copyShiftTitle')}</Text>
                 {copySource && (
-                  <Text style={styles.hint}>
-                    {copySource.user_name} · {copySource.start_time}-{copySource.end_time}
+                  <Text style={s.subtitle}>
+                    {nameOf(copySource.user_id)} · {rangeText(copySource.start_time, copySource.end_time, clockFormat)}
                   </Text>
                 )}
-                <Text style={[styles.inputLabel, { marginTop: 12 }]}>{t('schedule.copyShiftHint')}</Text>
-                <View style={styles.chipRow}>
-                  {copySource &&
-                    weekDates(startOfWeek(new Date(`${copySource.date}T00:00:00`), { weekStartsOn: 1 }))
-                      .filter((d) => toDateStr(d) !== copySource.date)
-                      .map((d) => {
-                        const dateKey = toDateStr(d);
-                        const active = copyTargetDates.includes(dateKey);
-                        return (
-                          <TouchableOpacity
-                            key={dateKey}
-                            style={[styles.chip, active && styles.chipActive]}
-                            onPress={() =>
-                              setCopyTargetDates((prev) =>
-                                active ? prev.filter((x) => x !== dateKey) : [...prev, dateKey]
-                              )
-                            }
-                          >
-                            <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                              {format(d, 'EEE d', { locale: dateLocale })}
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                </View>
-
+                <Text style={s.label}>{t('schedule.copyToDays')}</Text>
+                {copySource && [0, 1].map((weekOffset) => {
+                  const monday = addWeeks(mondayOf(dayDate(copySource.date)), weekOffset);
+                  return (
+                    <View key={weekOffset} style={[s.chipRow, { marginBottom: 10 }]}>
+                      {Array.from({ length: 7 }, (_, i) => toDateStr(addDays(monday, i)))
+                        .filter((d) => d !== copySource.date)
+                        .map((d) => {
+                          const active = copyTargetDates.includes(d);
+                          return (
+                            <TouchableOpacity
+                              key={d}
+                              style={[s.chip, styles.copyChip, active && s.chipActive]}
+                              onPress={() => setCopyTargetDates((prev) => (active ? prev.filter((x) => x !== d) : [...prev, d]))}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected: active }}
+                            >
+                              <Text style={[s.chipText, active && s.chipTextActive, { textTransform: 'capitalize' }]}>{dayTitle(d)}</Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                    </View>
+                  );
+                })}
               </ScrollView>
-              <TouchableOpacity
-                style={[styles.saveButton, copyApplying && { opacity: 0.6 }]}
-                onPress={handleApplyCopy}
-                disabled={copyApplying}
-              >
-                {copyApplying ? <ActivityIndicator color="white" /> : <Text style={styles.saveButtonText}>{t('schedule.copyShiftApply')}</Text>}
+              <TouchableOpacity style={[s.saveButton, copyApplying && { opacity: 0.6 }]} onPress={applyCopy} disabled={copyApplying}>
+                {copyApplying ? <ActivityIndicator color="white" /> : (
+                  <Text style={s.saveButtonText}>
+                    {copyTargetDates.length > 0 ? t('schedule.saveCount').replace('{count}', String(copyTargetDates.length)) : t('schedule.copyShiftApply')}
+                  </Text>
+                )}
               </TouchableOpacity>
-              <TouchableOpacity style={styles.cancelButton} onPress={() => setCopyModalVisible(false)}>
-                <Text style={styles.cancelButtonText}>{t('common.cancel')}</Text>
+              <TouchableOpacity style={s.cancelButton} onPress={() => setCopySource(null)}>
+                <Text style={s.cancelButtonText}>{t('common.cancel')}</Text>
               </TouchableOpacity>
             </View>
           </BottomSheet>
 
-          <BottomSheet visible={leaveModalVisible} onClose={() => setLeaveModalVisible(false)}>
-            <View style={styles.modalContent}>
+          <BottomSheet visible={leaveVisible} onClose={() => setLeaveVisible(false)}>
+            <View style={s.content}>
               <ScrollView keyboardShouldPersistTaps="handled">
-                <Text style={styles.modalTitle}>{t('schedule.addLeaveTitle')}</Text>
-                <Text style={styles.hint}>{directory.find((d) => d.user_id === leaveFormUserId)?.name}</Text>
-
-                <Text style={styles.inputLabel}>{t('schedule.leaveType')}</Text>
-                <View style={styles.chipRow}>
+                <Text style={s.title}>{t('schedule.addLeaveTitle')}</Text>
+                <Text style={s.subtitle}>{nameOf(leaveFormUserId)}</Text>
+                <Text style={s.label}>{t('schedule.leaveType')}</Text>
+                <View style={s.chipRow}>
                   {LEAVE_TYPES.map((lt) => (
-                    <TouchableOpacity
-                      key={lt}
-                      style={[styles.chip, leaveType === lt && styles.chipActive]}
-                      onPress={() => setLeaveType(lt)}
-                    >
-                      <Text style={[styles.chipText, leaveType === lt && styles.chipTextActive]}>{t(`schedule.leaveType_${lt}`)}</Text>
+                    <TouchableOpacity key={lt} style={[s.chip, leaveType === lt && s.chipActive]} onPress={() => setLeaveType(lt)}>
+                      <Text style={[s.chipText, leaveType === lt && s.chipTextActive]}>{t(`schedule.leaveType_${lt}`)}</Text>
                     </TouchableOpacity>
                   ))}
                 </View>
-
                 <View style={styles.rowBetween}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.inputLabel}>{t('schedule.startDate')}</Text>
-                    <TouchableOpacity style={styles.pickerButton} onPress={() => setLeaveStartPickerVisible(true)}>
+                    <Text style={s.label}>{t('schedule.startDate')}</Text>
+                    <TouchableOpacity style={s.pickerButton} onPress={() => setLeaveStartPickerVisible(true)}>
                       <Ionicons name="calendar-outline" size={18} color={COLORS.primary} />
-                      <Text style={styles.pickerButtonText}>{format(leaveStartDate, 'd MMM yyyy', { locale: dateLocale })}</Text>
+                      <Text style={s.pickerButtonText}>{format(leaveStartDate, 'd MMM yyyy', { locale: dateLocale })}</Text>
                     </TouchableOpacity>
                   </View>
                   <View style={{ width: 12 }} />
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.inputLabel}>{t('schedule.endDate')}</Text>
-                    <TouchableOpacity style={styles.pickerButton} onPress={() => setLeaveEndPickerVisible(true)}>
+                    <Text style={s.label}>{t('schedule.endDate')}</Text>
+                    <TouchableOpacity style={s.pickerButton} onPress={() => setLeaveEndPickerVisible(true)}>
                       <Ionicons name="calendar-outline" size={18} color={COLORS.primary} />
-                      <Text style={styles.pickerButtonText}>{format(leaveEndDate, 'd MMM yyyy', { locale: dateLocale })}</Text>
+                      <Text style={s.pickerButtonText}>{format(leaveEndDate, 'd MMM yyyy', { locale: dateLocale })}</Text>
                     </TouchableOpacity>
                   </View>
                 </View>
-
-                <Text style={styles.inputLabel}>{t('schedule.note')}</Text>
+                <Text style={s.label}>{t('schedule.note')}</Text>
                 <TextInput
-                  style={[styles.input, { height: 60 }]}
+                  style={[s.input, { minHeight: 56 }]}
                   value={leaveNoteText}
                   onChangeText={setLeaveNoteText}
                   placeholder={t('schedule.notePlaceholder')}
                   placeholderTextColor={COLORS.textMuted}
                   multiline
                 />
-
               </ScrollView>
-              <TouchableOpacity
-                style={[styles.saveButton, leaveSaving && { opacity: 0.6 }]}
-                onPress={handleSaveLeave}
-                disabled={leaveSaving}
-              >
-                {leaveSaving ? <ActivityIndicator color="white" /> : <Text style={styles.saveButtonText}>{t('common.save')}</Text>}
+              <TouchableOpacity style={[s.saveButton, leaveSaving && { opacity: 0.6 }]} onPress={saveLeave} disabled={leaveSaving}>
+                {leaveSaving ? <ActivityIndicator color="white" /> : <Text style={s.saveButtonText}>{t('common.save')}</Text>}
               </TouchableOpacity>
-              <TouchableOpacity style={styles.cancelButton} onPress={() => setLeaveModalVisible(false)}>
-                <Text style={styles.cancelButtonText}>{t('common.cancel')}</Text>
+              <TouchableOpacity style={s.cancelButton} onPress={() => setLeaveVisible(false)}>
+                <Text style={s.cancelButtonText}>{t('common.cancel')}</Text>
               </TouchableOpacity>
             </View>
           </BottomSheet>
@@ -1246,40 +1213,7 @@ export default function WorkScheduleScreen() {
             onCancel={() => setLeaveEndPickerVisible(false)}
           />
 
-          <DateTimePickerModal
-            isVisible={datePickerVisible}
-            mode="date"
-            date={shiftDate}
-            onConfirm={(d) => { setShiftDate(d); setDatePickerVisible(false); }}
-            onCancel={() => setDatePickerVisible(false)}
-          />
-          <DateTimePickerModal
-            isVisible={startPickerVisible}
-            mode="time"
-            date={startTime}
-            onConfirm={(d) => { setStartTime(d); setStartPickerVisible(false); }}
-            onCancel={() => setStartPickerVisible(false)}
-          />
-          <DateTimePickerModal
-            isVisible={endPickerVisible}
-            mode="time"
-            date={endTime}
-            onConfirm={(d) => { setEndTime(d); setEndPickerVisible(false); }}
-            onCancel={() => setEndPickerVisible(false)}
-          />
-          <DateTimePickerModal
-            isVisible={untilPickerVisible}
-            mode="date"
-            date={repeatUntil}
-            onConfirm={(d) => { setRepeatUntil(d); setUntilPickerVisible(false); }}
-            onCancel={() => setUntilPickerVisible(false)}
-          />
-
-          <TeamMemberProfileSheet
-            visible={!!profileUserId}
-            userId={profileUserId}
-            onClose={() => setProfileUserId(null)}
-          />
+          <TeamMemberProfileSheet visible={!!profileUserId} userId={profileUserId} onClose={() => setProfileUserId(null)} />
         </SafeAreaView>
       </View>
     </ImageBackground>
@@ -1300,7 +1234,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: COLORS.surface,
   },
-  backButton: {
+  iconButton: {
     width: 40,
     height: 40,
     borderRadius: 12,
@@ -1310,213 +1244,117 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 18, fontWeight: 'bold', color: 'white' },
   content: { flex: 1, padding: 16 },
-  emptyContainer: { alignItems: 'center', paddingVertical: 60 },
-  emptyText: { fontSize: 16, color: COLORS.textMuted, marginTop: 16, textAlign: 'center', paddingHorizontal: 24 },
+  weekBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+  weekArrow: {
+    width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: COLORS.surface,
+  },
+  weekMid: { alignItems: 'center', flex: 1 },
+  weekLabel: { fontSize: 16, fontWeight: '700', color: 'white' },
+  todayLink: { fontSize: 12, color: COLORS.primaryLight, fontWeight: '600', marginTop: 2, textDecorationLine: 'underline' },
+  toolRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  tool: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10,
+    backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border,
+  },
+  toolText: { fontSize: 12, fontWeight: '600', color: 'white' },
+  summaryCard: { backgroundColor: COLORS.surface, borderRadius: 14, padding: 14, marginBottom: 12 },
+  summaryTitle: { fontSize: 13, color: COLORS.textSecondary, fontWeight: '600', textTransform: 'capitalize', marginBottom: 8 },
+  summaryRow: { flexDirection: 'row' },
+  // Equal thirds: a long label wraps instead of running into the next.
+  summaryItem: { alignItems: 'center', flex: 1, paddingHorizontal: 4 },
+  summaryValue: { fontSize: 18, fontWeight: 'bold', color: 'white' },
+  summaryLabel: { fontSize: 12, color: COLORS.textMuted, marginTop: 2, textAlign: 'center' },
+  leaveExcludedNote: { fontSize: 12, color: COLORS.textMuted, marginTop: 8, textAlign: 'center' },
+  markPaidButton: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    backgroundColor: COLORS.success, borderRadius: 12, paddingVertical: 12, marginBottom: 12,
+  },
+  markPaidButtonText: { color: 'white', fontWeight: 'bold', fontSize: 15 },
+  paidCard: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    backgroundColor: COLORS.surface, borderRadius: 12, padding: 12, marginBottom: 12,
+  },
+  paidText: { flex: 1, fontSize: 12, color: COLORS.textSecondary },
+  revertLink: { fontSize: 12, color: COLORS.primary, fontWeight: '600', textDecorationLine: 'underline' },
+  startCard: {
+    backgroundColor: withAlpha(COLORS.primary, 0.12),
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: withAlpha(COLORS.primary, 0.35),
+  },
+  startTitle: { color: 'white', fontSize: 15, fontWeight: '700' },
+  startText: { color: COLORS.textSecondary, fontSize: 13, marginTop: 4, lineHeight: 18 },
+  startButton: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, alignSelf: 'flex-start',
+    backgroundColor: COLORS.primary, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 9, marginTop: 10,
+  },
+  startButtonText: { color: 'white', fontSize: 13, fontWeight: '700' },
+  dayHeaderRow: { flexDirection: 'row', gap: 3, marginBottom: 6 },
+  dayHeaderCell: { alignItems: 'center', paddingVertical: 4, borderRadius: 8 },
+  dayHeaderToday: { backgroundColor: withAlpha(COLORS.primary, 0.25) },
+  dayHeaderName: { fontSize: 12, fontWeight: '700', color: COLORS.primaryLight, textTransform: 'capitalize' },
+  dayHeaderDate: { fontSize: 11, color: COLORS.textMuted, marginTop: 1 },
+  dayHeaderDateToday: { color: 'white', fontWeight: '700' },
+  personBlock: { marginBottom: 10 },
+  personLine: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 5 },
+  personDot: { width: 8, height: 8, borderRadius: 4 },
+  personName: { flex: 1, fontSize: 14, fontWeight: '600', color: 'white' },
+  personHours: { fontSize: 12, color: COLORS.textSecondary, fontWeight: '600' },
+  cellRow: { flexDirection: 'row', gap: 3 },
+  cell: {
+    minHeight: 48,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 2,
+    backgroundColor: withAlpha(COLORS.surface, 0.5),
+  },
+  cellToday: { borderColor: withAlpha(COLORS.primary, 0.8) },
+  cellHoliday: { backgroundColor: withAlpha(COLORS.warning, 0.08) },
+  shiftChip: {
+    width: '100%',
+    alignSelf: 'stretch',
+    borderWidth: 1,
+    borderRadius: 7,
+    paddingVertical: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexGrow: 1,
+  },
+  shiftChipTime: { fontSize: 11, fontWeight: '700', color: 'white' },
+  shiftChipSmall: { fontSize: 10, fontWeight: '700', color: 'white' },
+  chipMarks: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 1 },
+  conflictDot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: COLORS.danger },
+  leaveBlock: {
+    width: '100%', alignSelf: 'stretch', borderWidth: 1, borderRadius: 7, paddingVertical: 4,
+    alignItems: 'center', justifyContent: 'center', gap: 1, flexGrow: 1,
+  },
+  leaveText: { fontSize: 10, fontWeight: '700' },
+  gridHint: { fontSize: 12, color: COLORS.textMuted, marginTop: 4, lineHeight: 17 },
+  emptyContainer: { alignItems: 'center', paddingVertical: 50 },
+  emptyText: { fontSize: 15, color: COLORS.textMuted, marginTop: 14, textAlign: 'center', paddingHorizontal: 24 },
   emptyAddButton: {
     flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16,
     backgroundColor: COLORS.primary, borderRadius: 12, paddingHorizontal: 18, paddingVertical: 11,
   },
   emptyAddText: { color: 'white', fontSize: 14, fontWeight: '700' },
-  leaveExcludedNote: {
-    fontSize: 12,
-    color: COLORS.textMuted,
-    marginTop: -4,
-    marginBottom: 10,
-    paddingHorizontal: 4,
+  dayGroup: { marginBottom: 16 },
+  dayGroupTitle: { fontSize: 14, fontWeight: '700', color: COLORS.primaryLight, marginBottom: 8 },
+  listCard: {
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+    backgroundColor: COLORS.surface, borderRadius: 14, padding: 12, marginBottom: 8,
   },
-  summaryCard: {
-    flexDirection: 'row',
-    backgroundColor: COLORS.surface,
-    borderRadius: 14,
-    padding: 16,
-    marginBottom: 16,
-    justifyContent: 'space-around',
-  },
-  // Equal thirds: a long label wraps instead of running into the next.
-  summaryItem: { alignItems: 'center', flex: 1, paddingHorizontal: 4 },
-  summaryValue: { fontSize: 18, fontWeight: 'bold', color: 'white' },
-  summaryLabel: { fontSize: 12, color: COLORS.textMuted, marginTop: 2, textAlign: 'center' },
-  markPaidButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: COLORS.success,
-    borderRadius: 12,
-    paddingVertical: 12,
-    marginBottom: 16,
-  },
-  markPaidButtonText: { color: 'white', fontWeight: 'bold', fontSize: 15 },
-  paidCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: COLORS.surface,
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 16,
-  },
-  paidText: { flex: 1, fontSize: 12, color: COLORS.textSecondary },
-  viewToggleRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
-  viewToggleBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 10,
-    backgroundColor: COLORS.surface,
-  },
-  viewToggleBtnActive: { backgroundColor: COLORS.primary },
-  viewToggleText: { fontSize: 12, fontWeight: '600', color: COLORS.textSecondary },
-  viewToggleTextActive: { color: 'white' },
-  gridWrap: { marginBottom: 16 },
-  weekNav: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 16,
-    marginBottom: 10,
-  },
-  weekNavLabel: { fontSize: 14, fontWeight: '700', color: 'white', textTransform: 'capitalize' },
-  gridHint: { fontSize: 12, color: COLORS.textMuted, marginBottom: 8 },
-  gridRow: { flexDirection: 'row' },
-  gridLabelCell: {
-    width: 96,
-    paddingVertical: 6,
-    paddingRight: 6,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  gridColorDot: { width: 6, height: 6, borderRadius: 3 },
-  gridLabelText: { fontSize: 12, color: COLORS.textSubtle, flexShrink: 1 },
-  gridDayHeaderCell: { width: 56, alignItems: 'center', paddingBottom: 8 },
-  gridDayHeaderHoliday: { backgroundColor: 'rgba(245, 158, 11, 0.12)', borderRadius: 8 },
-  gridDayHeaderText: { fontSize: 12, fontWeight: '700', color: COLORS.primaryLight, textTransform: 'capitalize' },
-  gridDayHeaderHolidayText: { color: COLORS.warning },
-  gridDayHeaderDate: { fontSize: 12, color: COLORS.textMuted, marginTop: 1 },
-  gridCell: {
-    width: 56,
-    minHeight: 44,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 8,
-    marginRight: 2,
-    marginBottom: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 2,
-  },
-  gridCellHoliday: { backgroundColor: 'rgba(245, 158, 11, 0.06)' },
-  gridLeaveBlock: {
-    width: '100%',
-    borderWidth: 1,
-    borderRadius: 6,
-    paddingVertical: 4,
-    alignItems: 'center',
-    gap: 1,
-  },
-  gridLeaveText: { fontSize: 12, fontWeight: '700' },
-  gridShiftChip: {
-    width: '100%',
-    borderWidth: 1,
-    borderRadius: 6,
-    paddingVertical: 3,
-    paddingHorizontal: 2,
-    alignItems: 'center',
-  },
-  gridShiftChipText: { fontSize: 12, fontWeight: '700' },
-  gridChipIcons: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 1 },
-  gridConflictDot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: COLORS.danger },
-  dayGroup: { marginBottom: 18 },
-  dayHeader: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: COLORS.primaryLight,
-    textTransform: 'capitalize',
-    marginBottom: 8,
-  },
-  shiftCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 8,
-  },
-  shiftRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  shiftTimeBlock: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  shiftTime: { fontSize: 15, fontWeight: '600', color: 'white' },
-  shiftHours: { fontSize: 12, color: COLORS.textMuted },
-  shiftHoursStrike: { fontSize: 12, color: COLORS.textMuted, textDecorationLine: 'line-through' },
-  shiftHoursAdjusted: { fontSize: 12, color: COLORS.warning, fontWeight: '700' },
-  shiftActions: { flexDirection: 'row', gap: 14 },
-  shiftMemberRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 },
-  shiftMemberName: { fontSize: 13, color: COLORS.textSecondary },
-  shiftFooter: { flexDirection: 'row', gap: 10, marginTop: 8 },
-  shiftBadge: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: COLORS.primary,
-    backgroundColor: withAlpha(COLORS.primary, 0.15),
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 8,
-  },
-  shiftMeta: { fontSize: 12, color: COLORS.textMuted, alignSelf: 'center' },
-  shiftNote: { fontSize: 12, color: COLORS.textSecondary, marginTop: 6, fontStyle: 'italic' },
-  conflictRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 },
-  conflictText: { fontSize: 12, color: COLORS.danger, fontWeight: '600' },
-  adjustedRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8, flexWrap: 'wrap' },
-  adjustedText: { fontSize: 12, color: COLORS.warning, flexShrink: 1 },
-  revertLink: { fontSize: 12, color: COLORS.primary, fontWeight: '600', textDecorationLine: 'underline' },
-  modalContent: {
-    flexShrink: 1,
-    backgroundColor: COLORS.surface,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 24,
-    maxHeight: '90%',
-  },
-  modalTitle: { fontSize: 20, fontWeight: 'bold', color: 'white', marginBottom: 16 },
-  inputLabel: { fontSize: 13, color: COLORS.textSecondary, marginBottom: 6, marginTop: 12 },
-  input: {
-    backgroundColor: COLORS.background,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    color: 'white',
-    fontSize: 15,
-  },
-  pickerButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: COLORS.background,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  pickerButtonText: { color: 'white', fontSize: 14 },
+  listBar: { width: 4, alignSelf: 'stretch', borderRadius: 2 },
+  listTime: { fontSize: 16, fontWeight: '700', color: 'white' },
+  listMeta: { fontSize: 13, color: COLORS.textSecondary, marginTop: 2 },
+  listNote: { fontSize: 12, color: COLORS.textSecondary, marginTop: 4, fontStyle: 'italic' },
+  listConflict: { fontSize: 12, color: COLORS.danger, marginTop: 4, fontWeight: '600' },
+  copyChip: { paddingHorizontal: 10 },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between' },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: COLORS.background,
-  },
-  chipActive: { backgroundColor: COLORS.primary },
-  chipText: { fontSize: 13, color: COLORS.textSecondary, fontWeight: '500' },
-  chipTextActive: { color: 'white' },
-  hint: { fontSize: 12, color: COLORS.textMuted, marginTop: 6 },
-  saveButton: {
-    backgroundColor: COLORS.primary,
-    borderRadius: 12,
-    paddingVertical: 14,
-    alignItems: 'center',
-    marginTop: 20,
-  },
-  saveButtonText: { color: 'white', fontWeight: 'bold', fontSize: 16 },
-  cancelButton: { alignItems: 'center', paddingVertical: 14 },
-  cancelButtonText: { color: COLORS.textSecondary, fontSize: 14 },
 });

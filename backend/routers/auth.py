@@ -225,6 +225,14 @@ async def update_my_theme(data: UpdateThemeRequest, current_user: User = Depends
     await server.db.users.update_one({"user_id": current_user.user_id}, {"$set": {"theme": data.theme}})
     return {"theme": data.theme}
 
+@router.put("/auth/me/time-format")
+async def update_my_time_format(data: UpdateTimeFormatRequest, current_user: User = Depends(get_current_user)):
+    """How the caller's own app shows and takes clock times - 24 hours
+    (13:30) or 12 with AM/PM (1:30 PM) - kept with the account, for every
+    device they sign in on. Times are always kept as 24-hour on the server."""
+    await server.db.users.update_one({"user_id": current_user.user_id}, {"$set": {"time_format": data.time_format}})
+    return {"time_format": data.time_format}
+
 @router.get("/company/directory")
 async def get_company_directory(current_user: User = Depends(get_current_user)):
     """Every company member's name + picture, nothing else - resolves

@@ -266,6 +266,30 @@ async def key_in_company(db, company_id: Optional[str], key: Optional[str]) -> O
     return {"key": key, "name": user.get("name") or ""} if user else None
 
 
+async def persons_for_keys(db, company_id: Optional[str], keys: Iterable[str]) -> Dict[str, Dict[str, Any]]:
+    """The person each of these keys names in this company, by key - one
+    look-up for many, where person_for_key is one for each."""
+    keys = set(k for k in keys if k)
+    if not company_id or not keys:
+        return {}
+    person_ids = {k: person_id_of(k) for k in keys}
+    accounts = [k for k, pid in person_ids.items() if not pid]
+    records = [pid for pid in person_ids.values() if pid]
+    clauses: List[Dict[str, Any]] = []
+    if accounts:
+        clauses.append({"linked_user_id": {"$in": accounts}})
+    if records:
+        clauses.append({"id": {"$in": records}})
+    found: Dict[str, Dict[str, Any]] = {}
+    for person in await db.employees.find({"company_id": company_id, "$or": clauses}, {"_id": 0}).to_list(5000):
+        if person.get("linked_user_id") in keys:
+            found[person["linked_user_id"]] = person
+        own_key = f"{PERSON_PREFIX}{person['id']}"
+        if own_key in keys:
+            found[own_key] = person
+    return found
+
+
 async def hourly_cards(db, company_id: Optional[str], keys: Iterable[str]) -> Dict[str, Dict[str, Any]]:
     """The people paid by the hour on the payroll among these keys, their
     card by key: the shifts without a rate of their own take its rate, and
