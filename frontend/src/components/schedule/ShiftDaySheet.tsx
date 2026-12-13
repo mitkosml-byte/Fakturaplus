@@ -20,6 +20,8 @@ type Props = {
   day: string | null;
   occurrences: ShiftOccurrence[];
   clockFormat: ClockFormat;
+  // "бруто" / "на ръка" when the pay is shown to this viewer; null: no money.
+  moneyLabel?: string | null;
   onEdit: (occ: ShiftOccurrence) => void;
   onAdjust: (occ: ShiftOccurrence) => void;
   onCopy: (occ: ShiftOccurrence) => void;
@@ -29,7 +31,7 @@ type Props = {
 };
 
 export function ShiftDaySheet({
-  visible, onClose, personName, day, occurrences, clockFormat,
+  visible, onClose, personName, day, occurrences, clockFormat, moneyLabel,
   onEdit, onAdjust, onCopy, onDelete, onRevert, onAddAnother,
 }: Props) {
   const { t, dateLocale } = useTranslation();
@@ -57,8 +59,11 @@ export function ShiftDaySheet({
                 {occ.adjusted
                   ? t('schedule.hoursAdjusted').replace('{planned}', hoursNumber(occ.scheduled_hours)).replace('{hours}', hoursNumber(occ.hours))
                   : t('schedule.lengthHours').replace('{hours}', hoursNumber(occ.hours))}
-                {occ.hourly_rate != null ? ` · ${t('payroll.perHour').replace('{amount}', formatMoney(occ.hourly_rate))}` : ''}
+                {moneyLabel && occ.hourly_rate != null ? ` · ${t('payroll.perHour').replace('{amount}', formatMoney(occ.hourly_rate))}` : ''}
               </Text>
+              {moneyLabel && occ.hourly_rate != null && occ.payable !== false && (
+                <Text style={styles.pay}>{formatMoney(occ.hours * occ.hourly_rate)} {moneyLabel}</Text>
+              )}
               {occ.repeat_pattern !== 'none' && (
                 <View style={styles.badgeRow}>
                   <Ionicons name="repeat" size={13} color={COLORS.primaryLight} />
@@ -119,6 +124,7 @@ const styles = StyleSheet.create({
   },
   time: { color: 'white', fontSize: 22, fontWeight: '700' },
   meta: { color: COLORS.textSecondary, fontSize: 13, marginTop: 2 },
+  pay: { color: COLORS.success, fontSize: 15, fontWeight: '700', marginTop: 4 },
   badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 },
   badgeText: { color: COLORS.primaryLight, fontSize: 12, fontWeight: '600' },
   revert: { color: COLORS.primary, fontSize: 12, fontWeight: '700', textDecorationLine: 'underline' },

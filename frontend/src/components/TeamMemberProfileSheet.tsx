@@ -32,6 +32,9 @@ type Props = {
   // The week the schedule shows ("YYYY-MM-DD", its Monday) - shared from
   // here; this week when not given.
   weekStart?: string | null;
+  // Whether this person's rate is agreed gross or in hand - how the sums
+  // in a shared schedule are named.
+  payBasis?: 'gross' | 'net';
 };
 
 type SharePeriod = { key: string; label: string; start: Date; end: Date };
@@ -45,10 +48,12 @@ const firstUpper = (text: string) => text.replace(/^./, (c) => c.toUpperCase());
 // Opened by tapping a team member's avatar (e.g. the work-schedule grid) -
 // everything a manager can already see about that person in one place,
 // plus private positive/negative performance notes only managers ever see.
-export function TeamMemberProfileSheet({ visible, userId, onClose, weekStart }: Props) {
+export function TeamMemberProfileSheet({ visible, userId, onClose, weekStart, payBasis = 'gross' }: Props) {
   const { t, dateLocale } = useTranslation();
   const { language } = useLanguageStore();
-  const { user: currentUser } = useAuth();
+  const { user: currentUser, hasPermission } = useAuth();
+  // Pay in a shared schedule: only from whoever keeps the payroll.
+  const canPay = hasPermission('manage_payroll');
 
   const [loading, setLoading] = useState(false);
   const [profile, setProfile] = useState<TeamMemberProfile | null>(null);
@@ -60,6 +65,8 @@ export function TeamMemberProfileSheet({ visible, userId, onClose, weekStart }: 
   // Sharing this person's schedule: open, the period chosen, and a period
   // of one's own (from - to).
   const [shareOpen, setShareOpen] = useState(false);
+  // The sums for each day and the period in the message (gross, or in hand).
+  const [withPay, setWithPay] = useState(true);
   const [periodKey, setPeriodKey] = useState('');
   const [customFrom, setCustomFrom] = useState(new Date());
   const [customTo, setCustomTo] = useState(new Date());
@@ -84,6 +91,8 @@ export function TeamMemberProfileSheet({ visible, userId, onClose, weekStart }: 
   const chosen = periodKey === 'custom'
     ? { start: customFrom, end: customTo }
     : periods.find((p) => p.key === periodKey) || periods[0];
+
+  const payName = t(payBasis === 'net' ? 'schedule.inHand' : 'schedule.gross');
 
   const rangeLabel = (from: Date, to: Date) => {
     if (from.getFullYear() !== to.getFullYear()) {
@@ -145,17 +154,29 @@ export function TeamMemberProfileSheet({ visible, userId, onClose, weekStart }: 
       ];
       let hours = 0;
       let shifts = 0;
+      let pay = 0;
+      // A total only when every shift's sum is known - never a part of it.
+      let allPayKnown = true;
+      const includePay = canPay && withPay;
       for (let d = start; d <= end; d = addDays(d, 1)) {
         const key = isoDay(d);
         const label = firstUpper(format(d, 'EEEEEE d.MM', { locale: dateLocale }));
         const dayShifts = occData.occurrences.filter((o) => o.date === key);
         const leave = away.find((entry) => entry.start_date <= key && key <= entry.end_date);
         if (dayShifts.length > 0) {
+          let dayPay = 0;
+          let dayPayKnown = true;
           dayShifts.forEach((o) => {
             shifts += 1;
-            if (o.payable !== false) hours += o.hours;
+            if (o.payable === false) return;
+            hours += o.hours;
+            if (o.hourly_rate == null) dayPayKnown = false;
+            else dayPay += o.hours * o.hourly_rate;
           });
-          lines.push(`${label}   ${dayShifts.map((o) => rangeText(o.start_time, o.end_time, clock) + (o.note ? ` (${o.note})` : '')).join(', ')}`);
+          if (dayPayKnown) pay += dayPay;
+          else allPayKnown = false;
+          const times = dayShifts.map((o) => rangeText(o.start_time, o.end_time, clock) + (o.note ? ` (${o.note})` : '')).join(', ');
+          lines.push(`${label}   ${times}${includePay && dayPayKnown && dayPay > 0 ? `   ${formatMoney(dayPay)}` : ''}`);
         } else if (leave) {
           lines.push(`${label}   ${t(`teamProfile.shareLeave_${leave.leave_type}`)}`);
         } else if (everyDay) {
@@ -167,6 +188,7 @@ export function TeamMemberProfileSheet({ visible, userId, onClose, weekStart }: 
         return;
       }
       lines.push('', t('teamProfile.shareTotal').replace('{hours}', hoursNumber(hours)).replace('{count}', String(shifts)));
+      if (includePay && allPayKnown && pay > 0) lines.push(`${firstUpper(payName)}: ${formatMoney(pay)}`);
       if (await shareOrCopy(lines.join('\n')) === 'copied') Toast.success(t('schedule.shareCopied'));
     } catch (error: any) {
       Alert.alert(t('common.error'), error.message);
@@ -339,6 +361,18 @@ export function TeamMemberProfileSheet({ visible, userId, onClose, weekStart }: 
                     </TouchableOpacity>
                   </View>
                 )}
+                {canPay && (
+                  <TouchableOpacity
+                    style={styles.payToggle}
+                    onPress={() => setWithPay(!withPay)}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: withPay }}
+                    accessibilityLabel={t('teamProfile.shareWithPay').replace('{basis}', payName)}
+                  >
+                    <Ionicons name={withPay ? 'checkbox' : 'square-outline'} size={20} color={withPay ? COLORS.primaryLight : COLORS.textMuted} />
+                    <Text style={styles.payToggleText}>{t('teamProfile.shareWithPay').replace('{basis}', payName)}</Text>
+                  </TouchableOpacity>
+                )}
                 <TouchableOpacity
                   style={[styles.sendButton, sharing && { opacity: 0.6 }]}
                   onPress={shareSchedule}
@@ -356,6 +390,8 @@ export function TeamMemberProfileSheet({ visible, userId, onClose, weekStart }: 
               </View>
             )}
 
+            {/* What is known of the person - nothing shown when nothing is. */}
+            {(!profile.employee || profile.employee.position || profile.employee.hire_date) && (
             <View style={styles.card}>
               {profile.employee ? (
                 <>
@@ -376,6 +412,7 @@ export function TeamMemberProfileSheet({ visible, userId, onClose, weekStart }: 
                 <Text style={styles.noLinkText}>{t('teamProfile.noEmployeeLink')}</Text>
               )}
             </View>
+            )}
 
             <Text style={styles.sectionTitle}>{t('teamProfile.thisMonth')}</Text>
             <View style={styles.statsRow}>
@@ -383,14 +420,15 @@ export function TeamMemberProfileSheet({ visible, userId, onClose, weekStart }: 
                 <Text style={styles.statValue}>{hoursNumber(profile.schedule_summary.total_hours)}</Text>
                 <Text style={styles.statLabel}>{t('schedule.hoursShort')}</Text>
               </View>
-              <View style={styles.statItem}>
-                <Text style={styles.statValue}>
-                  {profile.schedule_summary.estimated_pay > 0 ? formatMoney(profile.schedule_summary.estimated_pay) : '—'}
-                </Text>
-                <Text style={styles.statLabel}>
-                  {t(profile.schedule_summary.on_payroll ? 'schedule.payInPayroll' : 'schedule.estimatedPay')}
-                </Text>
-              </View>
+              {/* The pay: for whoever keeps the payroll, gross or in hand. */}
+              {canPay && (
+                <View style={styles.statItem}>
+                  <Text style={styles.statValue}>
+                    {profile.schedule_summary.estimated_pay > 0 ? formatMoney(profile.schedule_summary.estimated_pay) : '—'}
+                  </Text>
+                  <Text style={styles.statLabel}>{payName}</Text>
+                </View>
+              )}
               <View style={styles.statItem}>
                 <Text style={styles.statValue}>{profile.schedule_summary.shift_count}</Text>
                 <Text style={styles.statLabel}>{t('schedule.shiftsShort')}</Text>
@@ -557,6 +595,8 @@ const styles = StyleSheet.create({
   },
   dateLabel: { color: COLORS.textMuted, fontSize: 12 },
   dateValue: { color: 'white', fontSize: 15, fontWeight: '700', marginTop: 2 },
+  payToggle: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
+  payToggleText: { color: 'white', fontSize: 13, fontWeight: '600', flexShrink: 1 },
   sendButton: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
     backgroundColor: COLORS.primary, borderRadius: 10, paddingVertical: 11, marginTop: 12,

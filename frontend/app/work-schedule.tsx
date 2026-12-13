@@ -130,6 +130,8 @@ export default function WorkScheduleScreen() {
   const [leaveEntries, setLeaveEntries] = useState<ScheduleLeaveEntry[]>([]);
   const [employeeIdByKey, setEmployeeIdByKey] = useState<Record<string, string>>({});
   const [cardRateByKey, setCardRateByKey] = useState<Record<string, number>>({});
+  // Whether a person's rate on their card is gross or in hand.
+  const [basisByKey, setBasisByKey] = useState<Record<string, 'gross' | 'net'>>({});
   const [holidaysByYear, setHolidaysByYear] = useState<Record<number, PublicHoliday[]>>({});
   const [recentTimes, setRecentTimes] = useState<[string, string][]>([]);
   const [busy, setBusy] = useState(false);
@@ -186,6 +188,7 @@ export default function WorkScheduleScreen() {
       const keyOf = (e: { key?: string; linked_user_id?: string | null; id: string }) => e.key || e.linked_user_id || `person:${e.id}`;
       setPeople(employees.map((e) => ({ user_id: keyOf(e), name: e.name, picture: e.picture || null })));
       setCardRateByKey(Object.fromEntries(employees.filter((e) => paidByTheHour(e)).map((e) => [keyOf(e), e.hourly_rate as number])));
+      setBasisByKey(Object.fromEntries(employees.filter((e) => paidByTheHour(e)).map((e) => [keyOf(e), e.hourly_basis === 'net' ? 'net' : 'gross'])));
       setEmployeeIdByKey(Object.fromEntries(employees.map((e) => [keyOf(e), e.id])));
 
       // A month's summary only for one person - never everyone's added up.
@@ -269,6 +272,27 @@ export default function WorkScheduleScreen() {
     return out;
   }, [occurrences]);
   const weekHours = Object.values(hoursByPerson).reduce((a, b) => a + b, 0);
+  // Pay: each day's hours at their rate - for whoever keeps the payroll, or
+  // a person looking at their own schedule (at the rates they are shown).
+  const showMoney = canPay || !canManage;
+  const payOf = (o: ShiftOccurrence) => (o.payable !== false && o.hourly_rate != null ? o.hours * o.hourly_rate : null);
+  const payByPersonDay = useMemo(() => {
+    const out: Record<string, Record<string, number>> = {};
+    occurrences.forEach((o) => {
+      if (o.payable === false || o.hourly_rate == null) return;
+      const days = (out[o.user_id] = out[o.user_id] || {});
+      days[o.date] = (days[o.date] || 0) + o.hours * o.hourly_rate;
+    });
+    return out;
+  }, [occurrences]);
+  const payByPerson = useMemo(() => Object.fromEntries(
+    Object.entries(payByPersonDay).map(([key, days]) => [key, Object.values(days).reduce((a, b) => a + b, 0)]),
+  ) as Record<string, number>, [payByPersonDay]);
+  const weekPay = Object.values(payByPerson).reduce((a, b) => a + b, 0);
+  // Gross, unless the person's card rate is agreed in hand.
+  const basisLabel = (key: string | null | undefined) => t(key && basisByKey[key] === 'net' ? 'schedule.inHand' : 'schedule.gross');
+  // A whole amount without its cents, to fit a day's cell.
+  const moneyShort = (n: number) => formatMoney(n, Math.round(n * 100) % 100 === 0 ? 0 : 2);
   // The times used most this week, then on this device, then the usual.
   const presets = useMemo(() => {
     const counts = new Map<string, number>();
@@ -657,12 +681,20 @@ export default function WorkScheduleScreen() {
   const showGrid = canManage && viewMode === 'grid';
   const weekLabel = `${format(weekStart, 'd MMM', { locale: dateLocale })} – ${format(addDays(weekStart, 6), 'd MMM yyyy', { locale: dateLocale })}`;
   const monthLabel = format(dayDate(monthStart), 'LLLL yyyy', { locale: dateLocale });
+  const weekShort = weekStart.getMonth() === addDays(weekStart, 6).getMonth()
+    ? `${format(weekStart, 'd', { locale: dateLocale })}–${format(addDays(weekStart, 6), 'd MMM', { locale: dateLocale })}`
+    : `${format(weekStart, 'd MMM', { locale: dateLocale })} – ${format(addDays(weekStart, 6), 'd MMM', { locale: dateLocale })}`;
+  const weekShiftCount = occurrences.filter((o) => o.payable !== false).length;
+  // One rate the whole week: said once.
+  const weekRates = Array.from(new Set(occurrences.filter((o) => o.hourly_rate != null).map((o) => o.hourly_rate as number)));
+  const weekRate = weekRates.length === 1 ? weekRates[0] : null;
   const daySheetOccs = daySheet ? (byPersonDay[daySheet.person]?.[daySheet.day] || []) : [];
 
   const renderCell = (personKey: string, day: string, color: string) => {
     const dayOccs = byPersonDay[personKey]?.[day] || [];
     const leave = dayOccs.length === 0 ? leaveByPersonDay[personKey]?.[day] : undefined;
     const leaveColor = leave ? LEAVE_COLORS[leave.leave_type] : undefined;
+    const dayPay = showMoney ? payByPersonDay[personKey]?.[day] || 0 : 0;
     const label = `${nameOf(personKey)}, ${format(dayDate(day), 'EEEE d MMMM', { locale: dateLocale })}`
       + (dayOccs.length ? `, ${dayOccs.map((o) => rangeText(o.start_time, o.end_time, clockFormat)).join(', ')}` : '');
     return (
@@ -686,6 +718,7 @@ export default function WorkScheduleScreen() {
           <View style={[styles.shiftChip, { backgroundColor: withAlpha(color, 0.22), borderColor: color }]}>
             <Text style={styles.shiftChipTime} numberOfLines={1}>{clockShort(dayOccs[0].start_time, clockFormat)}</Text>
             <Text style={styles.shiftChipTime} numberOfLines={1}>{clockShort(dayOccs[0].end_time, clockFormat)}</Text>
+            {dayPay > 0 && <Text style={styles.shiftChipPay} numberOfLines={1}>{moneyShort(dayPay)}</Text>}
             {(dayOccs[0].adjusted || dayOccs[0].leave_conflict || dayOccs[0].repeat_pattern !== 'none') && (
               <View style={styles.chipMarks}>
                 {dayOccs[0].repeat_pattern !== 'none' && <Ionicons name="repeat" size={9} color={COLORS.textSecondary} />}
@@ -702,6 +735,7 @@ export default function WorkScheduleScreen() {
               </Text>
             ))}
             {dayOccs.length > 2 && <Text style={styles.shiftChipSmall}>+{dayOccs.length - 2}</Text>}
+            {dayPay > 0 && <Text style={styles.shiftChipPay} numberOfLines={1}>{moneyShort(dayPay)}</Text>}
           </View>
         ) : leave ? (
           <View style={[styles.leaveBlock, { borderColor: leaveColor, backgroundColor: withAlpha(leaveColor || COLORS.info, 0.15) }]}>
@@ -858,26 +892,37 @@ export default function WorkScheduleScreen() {
                 </EdgeScrollRow>
               )}
 
-              {/* One person's month. */}
+              {/* One person's week and month: hours, shifts and pay. */}
               {summary && (
                 <View style={styles.summaryCard}>
-                  <Text style={styles.summaryTitle}>{monthLabel}</Text>
-                  <View style={styles.summaryRow}>
-                    <View style={styles.summaryItem}>
-                      <Text style={styles.summaryValue}>{hoursNumber(summary.total_hours)}</Text>
-                      <Text style={styles.summaryLabel}>{t('schedule.hoursShort')}</Text>
-                    </View>
-                    <View style={styles.summaryItem}>
-                      <Text style={styles.summaryValue}>
-                        {summary.estimated_pay > 0 ? formatMoney(summary.estimated_pay) : '—'}
+                  <View style={styles.summaryCols}>
+                    <View style={styles.summaryCol}>
+                      <Text style={styles.summaryColTitle}>{t('schedule.theWeek')}</Text>
+                      <Text style={styles.summaryColSub}>{weekShort}</Text>
+                      {showMoney && <Text style={styles.summaryMoney}>{weekPay > 0 ? formatMoney(weekPay) : '—'}</Text>}
+                      <Text style={styles.summaryMeta}>
+                        {t('schedule.hoursAndShifts').replace('{hours}', hoursNumber(weekHours)).replace('{count}', String(weekShiftCount))}
                       </Text>
-                      <Text style={styles.summaryLabel}>{t(summary.on_payroll ? 'schedule.payInPayroll' : 'schedule.estimatedPay')}</Text>
                     </View>
-                    <View style={styles.summaryItem}>
-                      <Text style={styles.summaryValue}>{summary.shift_count}</Text>
-                      <Text style={styles.summaryLabel}>{t('schedule.shiftsShort')}</Text>
+                    <View style={styles.summaryDivider} />
+                    <View style={styles.summaryCol}>
+                      <Text style={styles.summaryColTitle}>{monthLabel}</Text>
+                      <Text style={styles.summaryColSub}>{t('schedule.wholeMonth')}</Text>
+                      {showMoney && (
+                        <Text style={styles.summaryMoney}>{summary.estimated_pay > 0 ? formatMoney(summary.estimated_pay) : '—'}</Text>
+                      )}
+                      <Text style={styles.summaryMeta}>
+                        {t('schedule.hoursAndShifts').replace('{hours}', hoursNumber(summary.total_hours)).replace('{count}', String(summary.shift_count))}
+                      </Text>
                     </View>
                   </View>
+                  {showMoney && (weekPay > 0 || summary.estimated_pay > 0) && (
+                    <Text style={styles.summaryFoot}>
+                      {basisLabel(canManage ? selectedUserId : null)}
+                      {weekRate !== null ? ` · ${t('payroll.perHour').replace('{amount}', formatMoney(weekRate))}` : ''}
+                      {summary.on_payroll ? ` · ${t('schedule.paidThroughPayroll')}` : ''}
+                    </Text>
+                  )}
                   {(summary.leave_days_excluded ?? 0) > 0 && (
                     <Text style={styles.leaveExcludedNote}>
                       {t('schedule.leaveDaysExcluded').replace('{count}', String(summary.leave_days_excluded))}
@@ -953,6 +998,7 @@ export default function WorkScheduleScreen() {
                             <Text style={styles.personName} numberOfLines={1}>{p.name}</Text>
                             <Text style={styles.personHours}>
                               {hours > 0 ? t('schedule.weekHours').replace('{hours}', hoursNumber(hours)) : ''}
+                              {showMoney && (payByPerson[p.user_id] || 0) > 0 ? ` · ${formatMoney(payByPerson[p.user_id])}` : ''}
                             </Text>
                           </TouchableOpacity>
                           <View style={styles.cellRow}>
@@ -964,6 +1010,7 @@ export default function WorkScheduleScreen() {
                     <Text style={styles.gridHint}>
                       {t('schedule.gridHintNew')}
                       {weekHours > 0 ? `  ·  ${t('schedule.weekTotal').replace('{hours}', hoursNumber(weekHours))}` : ''}
+                      {showMoney && weekPay > 0 ? ` · ${formatMoney(weekPay)}` : ''}
                     </Text>
                   </View>
                 )
@@ -1000,6 +1047,7 @@ export default function WorkScheduleScreen() {
                                 {o.adjusted
                                   ? t('schedule.hoursAdjusted').replace('{planned}', hoursNumber(o.scheduled_hours)).replace('{hours}', hoursNumber(o.hours))
                                   : t('schedule.lengthHours').replace('{hours}', hoursNumber(o.hours))}
+                                {showMoney && payOf(o) ? ` · ${formatMoney(payOf(o) as number)} ${basisLabel(o.user_id)}` : ''}
                               </Text>
                               {o.note ? <Text style={styles.listNote}>{o.note}</Text> : null}
                               {o.leave_conflict && <Text style={styles.listConflict}>{t('schedule.leaveConflict')}</Text>}
@@ -1044,6 +1092,7 @@ export default function WorkScheduleScreen() {
             day={daySheet?.day || null}
             occurrences={daySheetOccs}
             clockFormat={clockFormat}
+            moneyLabel={showMoney && daySheet ? basisLabel(daySheet.person) : null}
             onEdit={openEdit}
             onAdjust={openAdjust}
             onCopy={openCopy}
@@ -1223,6 +1272,7 @@ export default function WorkScheduleScreen() {
             userId={profileUserId}
             onClose={() => setProfileUserId(null)}
             weekStart={weekDays[0]}
+            payBasis={profileUserId && basisByKey[profileUserId] === 'net' ? 'net' : 'gross'}
           />
         </SafeAreaView>
       </View>
@@ -1270,12 +1320,14 @@ const styles = StyleSheet.create({
   },
   toolText: { fontSize: 12, fontWeight: '600', color: 'white' },
   summaryCard: { backgroundColor: COLORS.surface, borderRadius: 14, padding: 14, marginBottom: 12 },
-  summaryTitle: { fontSize: 13, color: COLORS.textSecondary, fontWeight: '600', textTransform: 'capitalize', marginBottom: 8 },
-  summaryRow: { flexDirection: 'row' },
-  // Equal thirds: a long label wraps instead of running into the next.
-  summaryItem: { alignItems: 'center', flex: 1, paddingHorizontal: 4 },
-  summaryValue: { fontSize: 18, fontWeight: 'bold', color: 'white' },
-  summaryLabel: { fontSize: 12, color: COLORS.textMuted, marginTop: 2, textAlign: 'center' },
+  summaryCols: { flexDirection: 'row', alignItems: 'stretch' },
+  summaryCol: { flex: 1, alignItems: 'center', paddingHorizontal: 4 },
+  summaryDivider: { width: 1, backgroundColor: COLORS.border, marginHorizontal: 6 },
+  summaryColTitle: { fontSize: 13, color: 'white', fontWeight: '700', textTransform: 'capitalize' },
+  summaryColSub: { fontSize: 12, color: COLORS.textMuted, marginTop: 1 },
+  summaryMoney: { fontSize: 22, color: 'white', fontWeight: 'bold', marginTop: 6 },
+  summaryMeta: { fontSize: 12, color: COLORS.textSecondary, marginTop: 4, textAlign: 'center' },
+  summaryFoot: { fontSize: 12, color: COLORS.textMuted, textAlign: 'center', marginTop: 10 },
   leaveExcludedNote: { fontSize: 12, color: COLORS.textMuted, marginTop: 8, textAlign: 'center' },
   markPaidButton: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
@@ -1339,6 +1391,7 @@ const styles = StyleSheet.create({
   },
   shiftChipTime: { fontSize: 11, fontWeight: '700', color: 'white' },
   shiftChipSmall: { fontSize: 10, fontWeight: '700', color: 'white' },
+  shiftChipPay: { fontSize: 10, fontWeight: '600', color: COLORS.success, marginTop: 1 },
   chipMarks: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 1 },
   conflictDot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: COLORS.danger },
   leaveBlock: {

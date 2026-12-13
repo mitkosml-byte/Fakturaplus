@@ -17,8 +17,9 @@ const plusDays = (day, n) => new Date(new Date(`${day}T12:00:00Z`).getTime() + n
 test('a week of one person filled in, copied, changed and removed', async ({ page, request, context }) => {
   await answerConnectionChecks(context);
   const { email, headers } = await openAccount(request, 'grafik');
-  for (const name of ['Мария Примерова', 'Мила Примерова']) {
-    expect((await request.post('/api/employees', { headers, data: { name } })).ok()).toBeTruthy();
+  // Maria is paid by the hour, 10 € gross; Mila has no pay here.
+  for (const data of [{ name: 'Мария Примерова', agreement_type: 'hourly', hourly_rate: 10 }, { name: 'Мила Примерова' }]) {
+    expect((await request.post('/api/employees', { headers, data })).ok()).toBeTruthy();
   }
   const team = await (await request.get('/api/employees?active_only=true', { headers })).json();
   const maria = team.find((p) => p.name === 'Мария Примерова').key;
@@ -56,6 +57,9 @@ test('a week of one person filled in, copied, changed and removed', async ({ pag
   // Five shifts in her row, on the week shown, and none in anyone else's.
   await expect(page.getByLabel(/^Мария Примерова, .*07:30–15:30$/)).toHaveCount(5);
   await expect(page.getByLabel(/^Мила Примерова, .*\d\d:\d\d–/)).toHaveCount(0);
+  // Each day's pay in its cell, the week's by her name.
+  await expect(page.getByText(/^80\s€$/)).toHaveCount(5);
+  await expect(page.getByText(/^40 ч · 400,00\s€$/)).toHaveCount(1);
   const monday = await page.getByLabel(/^Мария Примерова, понеделник/).getAttribute('aria-label');
   expect(monday).toContain('07:30–15:30');
 
@@ -102,6 +106,9 @@ test('a week of one person filled in, copied, changed and removed', async ({ pag
   expect(message).toMatch(/Вт \d+\.\d+ +07:30–18:00/);
   expect(message).toMatch(/Ср \d+\.\d+ +почивен ден/);
   expect(message).toContain('Общо: 34,5 ч, смени: 4');
+  // Each day's sum and the period's, gross.
+  expect(message).toMatch(/Вт \d+\.\d+ +07:30–18:00 +105,00\s€/);
+  expect(message).toMatch(/Бруто: 345,00\s€/);
   expect(message).not.toContain('Мила');
 
   // A period of one's own: both weeks, from - to.
@@ -114,6 +121,12 @@ test('a week of one person filled in, copied, changed and removed', async ({ pag
   await page.getByText('Избери', { exact: true }).click();
   await page.getByLabel('Изпрати', { exact: true }).click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('Общо: 74,5 ч, смени: 9');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/Бруто: 745,00\s€/);
+
+  // Without the sums, when not wanted.
+  await page.getByLabel(/^Със сумите /).click();
+  await page.getByLabel('Изпрати', { exact: true }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).not.toContain('Бруто');
 
   // On the server: hers only, the week shown.
   const shown = await page.getByText(/^\d+ \S+ – \d+ \S+ \d{4}$/).first().innerText();
