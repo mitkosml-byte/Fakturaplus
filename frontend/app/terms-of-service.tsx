@@ -26,11 +26,11 @@ export default function TermsOfServiceScreen() {
     sections: [
       {
         title: '1. Приемане на условията',
-        text: 'С използването на Фактура+ вие приемате тези условия за ползване. Ако не сте съгласни с някое от условията, моля не използвайте приложението.',
+        text: 'С използването на Pulse AI вие приемате тези условия за ползване. Ако не сте съгласни с някое от условията, моля не използвайте приложението.',
       },
       {
         title: '2. Описание на услугата',
-        text: 'Фактура+ е приложение за управление на фактури, дневен оборот, разходи, ведомости, работен график, дълготрайни активи и финансова отчетност за бизнеси в България. Услугата включва OCR сканиране на фактури (вкл. многостранични), автоматично изчисляване на ДДС, статистики и прогнози, AI асистент „Питай за числата си“, работа в екип с роли и права за достъп, работен график и отпуски, клиенти и вземания, „Лично тефтерче“, споделен календар и съобщения, бележки за членове на екипа, проследяване на цени, одитен лог, изчисляване на официалните празници, износ на данни и функционалност за износ/импорт на бекъп. AI функциите - сканиране на фактури и Z-отчети, асистентът, внос на ведомост и съвет за инвестициите - работят с AI кредити (вижте т. 6).',
+        text: 'Pulse AI е приложение за управление на фактури, дневен оборот, разходи, ведомости, работен график, дълготрайни активи и финансова отчетност за бизнеси в България. Услугата включва OCR сканиране на фактури (вкл. многостранични), автоматично изчисляване на ДДС, статистики и прогнози, AI асистент „Питай за числата си“, работа в екип с роли и права за достъп, работен график и отпуски, клиенти и вземания, „Лично тефтерче“, споделен календар и съобщения, бележки за членове на екипа, проследяване на цени, одитен лог, изчисляване на официалните празници, износ на данни и функционалност за износ/импорт на бекъп. AI функциите - сканиране на фактури и Z-отчети, асистентът, внос на ведомост и съвет за инвестициите - работят с AI кредити (вижте т. 6).',
       },
       {
         title: '3. Потребителски акаунт',
@@ -42,7 +42,7 @@ export default function TermsOfServiceScreen() {
       },
       {
         title: '5. Интелектуална собственост',
-        text: 'Всички права върху приложението, включително код, дизайн, лого и съдържание, принадлежат на Фактура+. Получавате ограничен лиценз за използване на услугата в рамките на вашата фирма.',
+        text: 'Всички права върху приложението, включително код, дизайн, лого и съдържание, принадлежат на Pulse AI. Получавате ограничен лиценз за използване на услугата в рамките на вашата фирма.',
       },
       {
         title: '6. AI кредити, плащания и абонаменти',
@@ -71,11 +71,11 @@ export default function TermsOfServiceScreen() {
     sections: [
       {
         title: '1. Acceptance of Terms',
-        text: 'By using Fakturaplus, you accept these terms of service. If you do not agree with any of the terms, please do not use the application.',
+        text: 'By using Pulse AI, you accept these terms of service. If you do not agree with any of the terms, please do not use the application.',
       },
       {
         title: '2. Service Description',
-        text: 'Fakturaplus is an application for managing invoices, daily revenue, expenses, payroll, work scheduling, fixed assets, and financial reporting for businesses in Bulgaria. The service includes OCR scanning of invoices (incl. multi-page ones), automatic VAT calculation, statistics and forecasts, the "Ask about your numbers" AI assistant, team collaboration with roles and access permissions, work scheduling and leave, customers and receivables, the personal "Wallet" ledger, a shared calendar and messaging, notes about team members, price tracking, an audit log, official-holiday calculation, data export, and backup export/import functionality. The AI features - scanning invoices and Z reports, the assistant, payroll import, and investment advice - run on AI credits (see section 6).',
+        text: 'Pulse AI is an application for managing invoices, daily revenue, expenses, payroll, work scheduling, fixed assets, and financial reporting for businesses in Bulgaria. The service includes OCR scanning of invoices (incl. multi-page ones), automatic VAT calculation, statistics and forecasts, the "Ask about your numbers" AI assistant, team collaboration with roles and access permissions, work scheduling and leave, customers and receivables, the personal "Wallet" ledger, a shared calendar and messaging, notes about team members, price tracking, an audit log, official-holiday calculation, data export, and backup export/import functionality. The AI features - scanning invoices and Z reports, the assistant, payroll import, and investment advice - run on AI credits (see section 6).',
       },
       {
         title: '3. User Account',
@@ -87,7 +87,7 @@ export default function TermsOfServiceScreen() {
       },
       {
         title: '5. Intellectual Property',
-        text: 'All rights to the application, including code, design, logo, and content, belong to Fakturaplus. You receive a limited license to use the service within your company.',
+        text: 'All rights to the application, including code, design, logo, and content, belong to Pulse AI. You receive a limited license to use the service within your company.',
       },
       {
         title: '6. AI Credits, Payments, and Subscriptions',

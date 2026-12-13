@@ -302,7 +302,7 @@ def test_the_owner_of_the_program_sets_and_gives_credits_with_a_reason(client, m
     history = client.get("/api/scan-credits/history", headers=other["headers"]).json()
     notes = [t["description"] for t in history]
     assert "Месечни AI кредити: 80 (Пилот от декември)" in notes
-    assert "Добавени от Фактура+: Пилот от декември" in notes
+    assert "Добавени от Pulse AI: Пилот от декември" in notes
     actions = client.get("/api/operator/credit-actions", headers=operator["headers"]).json()["actions"]
     assert actions[0]["company_name"] == "Кредити Пилот ООД" and actions[0]["reason"] == "Пилот от декември"
     # With its zone, so the panel shows it in the viewer's own time.

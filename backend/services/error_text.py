@@ -333,7 +333,7 @@ EXACT: Dict[str, str] = {
     'Файлът е твърде голям (макс. 15MB).': 'The file is too large (15MB at most).',
     'Файлът не е банково извлечение.': 'The file is not a bank statement.',
     'Файлът не е валиден Excel (.xlsx) - изтеглете извлечението като CSV или .xlsx.': 'The file is not a valid Excel (.xlsx) - download the statement as CSV or .xlsx.',
-    'Файлът не е резервно копие на Фактура+': 'The file is not a Faktura+ backup',
+    'Файлът не е резервно копие на Pulse AI': 'The file is not a Pulse AI backup',
     'Файлът не изглежда да е валиден Excel файл.': 'The file does not look like a valid Excel file.',
     'Файлът не можа да бъде прочетен - запазете го като CSV UTF-8 и опитайте отново.': 'The file could not be read - save it as CSV UTF-8 and try again.',
     'Файлът не съдържа никакви редове с данни.': 'The file holds no rows of data.',

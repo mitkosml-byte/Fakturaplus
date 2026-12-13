@@ -16,7 +16,7 @@ from urllib.parse import quote
 
 STEP_SECONDS = 30
 DIGITS = 6
-ISSUER = "Фактура+"
+ISSUER = "Pulse AI"
 RECOVERY_CODES = 8
 _RECOVERY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O, 1/I
 

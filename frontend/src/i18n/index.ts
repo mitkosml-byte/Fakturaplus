@@ -15,11 +15,11 @@ interface Translations {
 }
 
 export const translations: Translations = {
+  // The app's name and its motto (also in locales/*.json, for the phone's
+  // own app settings).
+  'app_name': { bg: 'Pulse AI', en: 'Pulse AI' },
+  'app_tagline': { bg: 'Пулсът на фирмата ти, в твоя джоб!', en: "Your company's pulse, in your pocket!" },
   // Login Screen
-  'login.title': {
-    bg: 'Управление на фактури',
-    en: 'Invoice Management',
-  },
   'login.selectLanguage': {
     bg: 'Изберете език',
     en: 'Select language',
@@ -259,8 +259,8 @@ export const translations: Translations = {
   },
   'notifications.iosTitle': { bg: 'Известия на iPhone', en: 'Notifications on an iPhone' },
   'notifications.iosSteps': {
-    bg: 'На iPhone известията идват само от приложение на началния екран: в Safari натиснете „Сподели“, после „Добави към началния екран“, и отворете Фактура+ оттам.',
-    en: 'On an iPhone notifications come only from an app on the home screen: in Safari tap Share, then "Add to Home Screen", and open Fakturaplus from there.',
+    bg: 'На iPhone известията идват само от приложение на началния екран: в Safari натиснете „Сподели“, после „Добави към началния екран“, и отворете Pulse AI оттам.',
+    en: 'On an iPhone notifications come only from an app on the home screen: in Safari tap Share, then "Add to Home Screen", and open Pulse AI from there.',
   },
   'briefing.cta.invoice_sums': { bg: 'Провери фактурата', en: 'Check the invoice' },
   'common.back': { bg: 'Назад', en: 'Back' },
@@ -3574,8 +3574,8 @@ export const translations: Translations = {
     en: 'Help',
   },
   'help.appTitle': {
-    bg: 'Фактура+',
-    en: 'Fakturaplus',
+    bg: 'Pulse AI',
+    en: 'Pulse AI',
   },
   'help.appSubtitle': {
     bg: 'Фактури, финанси и екип на едно място',
@@ -3600,8 +3600,8 @@ export const translations: Translations = {
     en: 'Feedback',
   },
   'feedback.intro': {
-    bg: 'Фактура+ е направено от опит в реалния бизнес, но никой не познава нуждите на вашата фирма по-добре от вас. Ще се радваме на всяка идея или забелязан проблем - това е начинът да изградим един наистина по-обхватен и по-добър продукт в помощ на бизнеса.',
-    en: "Fakturaplus is built from real business experience, but nobody knows your company's needs better than you do. We welcome every idea or issue you notice - it's how we build a genuinely more complete, better product to help your business.",
+    bg: 'Pulse AI е направено от опит в реалния бизнес, но никой не познава нуждите на вашата фирма по-добре от вас. Ще се радваме на всяка идея или забелязан проблем - това е начинът да изградим един наистина по-обхватен и по-добър продукт в помощ на бизнеса.',
+    en: "Pulse AI is built from real business experience, but nobody knows your company's needs better than you do. We welcome every idea or issue you notice - it's how we build a genuinely more complete, better product to help your business.",
   },
   'feedback.anonymousLabel': {
     bg: 'Анонимно',
@@ -5576,8 +5576,8 @@ export const translations: Translations = {
     en: 'Enter email or phone',
   },
   'users.shareInviteMessage': {
-    bg: 'Здравейте! Поканени сте в екипа на {company} във Фактура+.\n\nОтворете линка и изберете парола:\n{link}\n\nАко ви попитат за код: {code}',
-    en: 'Hello! You are invited to the team of {company} on Fakturaplus.\n\nOpen the link and choose a password:\n{link}\n\nIf you are asked for a code: {code}',
+    bg: 'Здравейте! Поканени сте в екипа на {company} в Pulse AI.\n\nОтворете линка и изберете парола:\n{link}\n\nАко ви попитат за код: {code}',
+    en: 'Hello! You are invited to the team of {company} on Pulse AI.\n\nOpen the link and choose a password:\n{link}\n\nIf you are asked for a code: {code}',
   },
   'users.cancelInvitationTitle': {
     bg: 'Отмяна на покана',

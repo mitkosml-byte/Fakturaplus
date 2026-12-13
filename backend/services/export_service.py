@@ -207,7 +207,7 @@ class ExportService:
             cell.alignment = header_alignment
             cell.border = thin_border
 
-        type_labels = {"scan_used": "AI действие", "purchase": "Покупка", "operator": "От Фактура+"}
+        type_labels = {"scan_used": "AI действие", "purchase": "Покупка", "operator": "От Pulse AI"}
 
         for row, tx in enumerate(transactions, 5):
             created_at = tx.get('created_at', '')

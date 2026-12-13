@@ -185,7 +185,7 @@ async def send_monthly_backup_emails() -> int:
             # From before the password: no unlocked file by email any more,
             # a note to choose one instead.
             ok = await server.send_email(
-                owner["email"], "Изберете парола за месечния архив - Фактура+",
+                owner["email"], "Изберете парола за месечния архив - Pulse AI",
                 "<p>Здравейте! Месечният архив по имейл вече е заключен с парола, за да не го прочете "
                 "никой, който влезе в пощата ви. Изберете парола от екрана „Архив“ в приложението - "
                 "дотогава архивът не се изпраща.</p>",
@@ -202,18 +202,18 @@ async def send_monthly_backup_emails() -> int:
         day = now_local().strftime("%Y-%m-%d")
         if len(packed) <= BACKUP_EMAIL_MAX_BYTES:
             ok = await server.send_email(
-                owner["email"], f"Месечен архив на данните - Фактура+ ({day})",
-                "<p>Здравейте! Прикачен е месечният архив на данните ви във Фактура+, заключен с паролата, "
+                owner["email"], f"Месечен архив на данните - Pulse AI ({day})",
+                "<p>Здравейте! Прикачен е месечният архив на данните ви в Pulse AI, заключен с паролата, "
                 "която избрахте. Пазете го - с него данните се възстановяват от екрана „Архив“ "
                 "(„Възстанови от файл“ и паролата).</p>",
-                attachments=[{"filename": f"faktura_plus_arhiv_{day}.fpbak",
+                attachments=[{"filename": f"pulse_ai_arhiv_{day}.fpbak",
                               "content": base64.b64encode(packed).decode("ascii")}],
             )
             if ok:
                 await _record_backup(owner["user_id"], backup_data, len(raw), via="email")
         else:
             ok = await server.send_email(
-                owner["email"], "Архивът на данните е твърде голям за имейл - Фактура+",
+                owner["email"], "Архивът на данните е твърде голям за имейл - Pulse AI",
                 "<p>Здравейте! Архивът на данните ви вече е твърде голям, за да се прати по имейл. "
                 "Създайте го от екрана „Архив“ в приложението и го пазете извън него.</p>",
             )
@@ -283,7 +283,7 @@ async def restore_backup_file(request: Request, payload: BackupFile, current_use
     try:
         blob = base64.b64decode(payload.file_base64.split(",", 1)[-1], validate=False)
     except ValueError:
-        raise HTTPException(status_code=400, detail="Файлът не е резервно копие на Фактура+")
+        raise HTTPException(status_code=400, detail="Файлът не е резервно копие на Pulse AI")
     try:
         body = await asyncio.to_thread(backup_crypto.read_backup, blob, payload.password)
     except backup_crypto.PasswordNeeded:
@@ -295,7 +295,7 @@ async def restore_backup_file(request: Request, payload: BackupFile, current_use
             "code": "backup_password_wrong", "message": "Грешна парола за архива",
         })
     except backup_crypto.NotABackup:
-        raise HTTPException(status_code=400, detail="Файлът не е резервно копие на Фактура+")
+        raise HTTPException(status_code=400, detail="Файлът не е резервно копие на Pulse AI")
     return await _restore_into_company(current_user, body)
 
 
@@ -305,7 +305,7 @@ async def _restore_into_company(current_user: User, body: Dict[str, Any]) -> Dic
     elif any(isinstance(body.get(k), list) for k in ("invoices", "daily_revenues", "expenses")):
         collections = backup_service.from_format_1(body)
     else:
-        raise HTTPException(status_code=400, detail="Файлът не е резервно копие на Фактура+")
+        raise HTTPException(status_code=400, detail="Файлът не е резервно копие на Pulse AI")
 
     company_id, scope = await get_company_scope(current_user)
     if company_id:

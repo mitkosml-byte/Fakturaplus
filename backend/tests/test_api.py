@@ -1,4 +1,4 @@
-"""End-to-end API regression suite for Фактура+.
+"""End-to-end API regression suite for Pulse AI.
 
 Committed version of the ad-hoc manual test script used throughout
 development, converted to real pytest so it runs as part of CI/local
@@ -1013,7 +1013,7 @@ def test_feedback_box(client):
 
 
 def test_scan_credits(client):
-    """Fakturaplus's whole monetization surface - see ScanCreditService's
+    """Pulse AI's whole monetization surface - see ScanCreditService's
     module docstring. Uses its own fresh owner/company so the balance
     assertions below aren't order-dependent on what other tests in this
     module may or may not have scanned.

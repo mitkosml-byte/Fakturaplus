@@ -29,7 +29,7 @@ router = APIRouter(prefix="/api")
 
 GREETING_HOUR = 8
 REMINDER_HOUR = 10
-APP_SENDER = {"user_id": "system", "name": "Фактура+"}
+APP_SENDER = {"user_id": "system", "name": "Pulse AI"}
 # MONTHS_BG: services/month_names.
 
 
@@ -128,7 +128,7 @@ async def greet_birthday(company: dict, person: dict) -> bool:
     signed = _names([dc.first_name(s.get("name")) for s in senders])
     text = f"Честит рожден ден, {dc.first_name(person.get('name'))}! 🎉 Много здраве, усмивки и успехи – от {signed}."
     await _post(company_id, conversation_id, first["user_id"], first.get("name") or "", text, "birthday",
-                [person["user_id"]], first.get("name") or "Фактура+")
+                [person["user_id"]], first.get("name") or "Pulse AI")
     return True
 
 

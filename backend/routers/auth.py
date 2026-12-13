@@ -93,10 +93,10 @@ async def _send_email_code(user: Dict[str, Any]) -> bool:
     )
     return await server.send_email(
         to_email=user["email"],
-        subject="Потвърдете имейла си - Фактура+",
+        subject="Потвърдете имейла си - Pulse AI",
         html_body=(
             "<p>Здравейте!</p>"
-            "<p>С този имейл беше отворен профил във Фактура+. Кодът за потвърждение е:</p>"
+            "<p>С този имейл беше отворен профил в Pulse AI. Кодът за потвърждение е:</p>"
             f"<h2 style=\"letter-spacing:4px;\">{code}</h2>"
             f"<p>Въведете го в приложението. Валиден е {EMAIL_CODE_HOURS} часа.</p>"
             "<p>Ако не сте били вие, не правете нищо: без кода профилът не може да влезе в ничия фирма.</p>"
@@ -174,10 +174,10 @@ async def _start_session(user_id: str, response: Response) -> Dict[str, Any]:
 async def _send_login_code(user: dict, code: str) -> bool:
     return await server.send_email(
         to_email=user["email"],
-        subject="Код за вход - Фактура+",
+        subject="Код за вход - Pulse AI",
         html_body=(
             f"<p>Здравейте, {html.escape(user.get('name') or '')}!</p>"
-            f"<p>Кодът за вход във Фактура+ е:</p><h2 style=\"letter-spacing:4px;\">{code}</h2>"
+            f"<p>Кодът за вход в Pulse AI е:</p><h2 style=\"letter-spacing:4px;\">{code}</h2>"
             f"<p>Валиден е {LOGIN_CHALLENGE_MINUTES} минути. Ако не влизате вие, сменете паролата си.</p>"
         ),
     )
@@ -895,10 +895,10 @@ async def forgot_password(request: Request, data: ForgotPasswordRequest):
 
     await server.send_email(
         to_email=user["email"],
-        subject="Код за възстановяване на паролата - Фактура+",
+        subject="Код за възстановяване на паролата - Pulse AI",
         html_body=(
             f"<p>Здравейте, {html.escape(user.get('name') or '')}!</p>"
-            f"<p>Получихме заявка за възстановяване на паролата на вашия акаунт във Фактура+.</p>"
+            f"<p>Получихме заявка за възстановяване на паролата на вашия акаунт в Pulse AI.</p>"
             f"<p>Вашият код за възстановяване е:</p>"
             f"<h2 style=\"letter-spacing:4px;\">{reset_code.code}</h2>"
             f"<p>Кодът е валиден 30 минути. Ако не сте заявили това, просто игнорирайте този имейл.</p>"

@@ -81,7 +81,7 @@ def _pilot_company(name: str, until: datetime) -> tuple:
         "company_id": company_id, "code_id": "code_test", "code": "PTESTKOD", "channel": "Счетоводител Петрова",
         "joined_at": joined, "until": until, "agreement": {"version": pilot.AGREEMENT_VERSION, "accepted_at": joined},
     }))
-    _run(server.scan_credit_service.set_monthly(company_id, pilot.PILOT_CREDITS, "Пилот", "Фактура+"))
+    _run(server.scan_credit_service.set_monthly(company_id, pilot.PILOT_CREDITS, "Пилот", "Pulse AI"))
     return company_id, _run(_person(company_id))
 
 

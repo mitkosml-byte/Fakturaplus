@@ -31,7 +31,7 @@ export default function PilotAgreementScreen() {
     sections: [
       {
         title: '1. Какво е пилотът',
-        text: 'Пилотът е затворен тест на Фактура+ с ограничен брой фирми, поканени с код. Целта му е да покаже дали програмата помага в истинската работа на фирмите и какво трябва да се подобри.',
+        text: 'Пилотът е затворен тест на Pulse AI с ограничен брой фирми, поканени с код. Целта му е да покаже дали програмата помага в истинската работа на фирмите и какво трябва да се подобри.',
       },
       {
         title: '2. Срок',
@@ -80,7 +80,7 @@ export default function PilotAgreementScreen() {
     sections: [
       {
         title: '1. What the Pilot Is',
-        text: 'The pilot is a closed test of Fakturaplus with a limited number of companies invited with a code. Its aim is to show whether the program helps in the companies\' real work and what needs to improve.',
+        text: 'The pilot is a closed test of Pulse AI with a limited number of companies invited with a code. Its aim is to show whether the program helps in the companies\' real work and what needs to improve.',
       },
       {
         title: '2. Term',

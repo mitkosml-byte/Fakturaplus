@@ -410,7 +410,7 @@ async def operator_change_credits(
     credits = server.scan_credit_service
     # The company's own history says the program did it - the owner's name
     # stays in the owner's log only.
-    by = "Фактура+"
+    by = "Pulse AI"
     record: Dict[str, Any] = {
         "id": str(uuid.uuid4()), "at": datetime.now(timezone.utc), "kind": "credits",
         "operator_email": operator.email, "company_id": company_id,
@@ -422,7 +422,7 @@ async def operator_change_credits(
         record["monthly"] = {"from": before, "to": change.monthly}
     if change.add:
         given = "Добавени" if change.add > 0 else "Отнети"
-        record["added"] = await credits.add_credits(company_id, change.add, f"{given} от Фактура+: {reason}", by)
+        record["added"] = await credits.add_credits(company_id, change.add, f"{given} от Pulse AI: {reason}", by)
     await server.db.operator_actions.insert_one(dict(record))
     return {"balance": await credits.get_balance_summary(company_id, ""), "action": record}
 

@@ -141,7 +141,7 @@ anthropic_client = AsyncAnthropic(api_key=ANTHROPIC_API_KEY) if AI_FEATURES_ENAB
 # disabled-until-configured pattern as the AI features above - the rest of
 # the app, including registration/login, works without it.
 RESEND_API_KEY = os.environ.get('RESEND_API_KEY', '')
-RESEND_FROM_EMAIL = os.environ.get('RESEND_FROM_EMAIL', 'Фактура+ <onboarding@resend.dev>')
+RESEND_FROM_EMAIL = os.environ.get('RESEND_FROM_EMAIL', 'Pulse AI <onboarding@resend.dev>')
 EMAIL_FEATURES_ENABLED = bool(RESEND_API_KEY)
 
 # The person who runs the program (not a role in any company): reads the
@@ -2485,7 +2485,7 @@ def ai_exception_to_http(e: Exception, log_context: str) -> HTTPException:
 
 # ===================== SCAN CREDITS =====================
 # The app's entire monetization surface - see ScanCreditService's module
-# docstring for the reasoning. Everything else in Фактура+ stays free;
+# docstring for the reasoning. Everything else in Pulse AI stays free;
 # only AI invoice scanning (the one feature with a real per-use cost) is
 # metered, via a shared per-company credit balance. Purchases never
 # directly increment a balance from a client-authenticated request - only
@@ -7286,10 +7286,10 @@ async def start_photo_move_loop():
     if object_storage.enabled():
         asyncio.create_task(_photo_move_loop())
 
-PERIODIC_REMINDER_FALLBACK = "Отворете Дневния преглед във Фактура+ и вижте какво чака действие."
+PERIODIC_REMINDER_FALLBACK = "Отворете Дневния преглед в Pulse AI и вижте какво чака действие."
 
 
-PERIODIC_REMINDER_FALLBACK_EN = "Open the Daily briefing in Fakturaplus to see what waits for you."
+PERIODIC_REMINDER_FALLBACK_EN = "Open the Daily briefing in Pulse AI to see what waits for you."
 
 
 async def periodic_reminder_body(user_id: str) -> str:

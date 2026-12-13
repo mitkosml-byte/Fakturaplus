@@ -1,6 +1,6 @@
 """Scan-credit balance and purchase-ledger service.
 
-Fakturaplus's only real per-request cost is the AI OCR call behind invoice
+Pulse AI's only real per-request cost is the AI OCR call behind invoice
 scanning (see /ocr/scan in server.py) - everything else in the app runs at
 negligible marginal cost. This service is therefore the app's entire
 monetization surface: every company gets a small free monthly quota (reset

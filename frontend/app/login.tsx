@@ -254,8 +254,8 @@ export default function LoginScreen() {
                   style={styles.logo}
                   resizeMode="contain"
                 />
-                <Text style={styles.title}>Фактура+</Text>
-                <Text style={styles.subtitle}>{t('login.title')}</Text>
+                <Text style={styles.title}>{t('app_name')}</Text>
+                <Text style={styles.tagline}>{t('app_tagline')}</Text>
               </View>
 
               {challenge ? (
@@ -566,9 +566,13 @@ const styles = StyleSheet.create({
     color: 'white',
     marginBottom: 4,
   },
-  subtitle: {
-    fontSize: 16,
+  // The motto under the name: smaller and lighter than it.
+  tagline: {
+    fontSize: 15,
+    fontWeight: '300',
     color: COLORS.textSecondary,
+    textAlign: 'center',
+    letterSpacing: 0.2,
   },
   authToggle: {
     flexDirection: 'row',

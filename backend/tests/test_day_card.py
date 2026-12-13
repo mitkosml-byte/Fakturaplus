@@ -173,7 +173,7 @@ def test_the_team_is_reminded_of_a_holiday_the_day_before(client, weather):
     assert asyncio.run(team_moments.team_moments_tick(datetime(2027, 3, 2, 9, tzinfo=BUSINESS_TZ)))["holidays"] == 0
     assert asyncio.run(team_moments.team_moments_tick(at_ten))["holidays"] >= 1
     [reminder] = asyncio.run(server.db.messages.find({"company_id": company_id, "kind": "holiday"}, {"_id": 0}).to_list(None))
-    assert reminder["conversation_id"] == f"team:{company_id}" and reminder["sender_name"] == "Фактура+"
+    assert reminder["conversation_id"] == f"team:{company_id}" and reminder["sender_name"] == "Pulse AI"
     assert reminder["text"].startswith("Утре (3 март) е ") and "Работим по график" in reminder["text"]
     assert asyncio.run(team_moments.team_moments_tick(at_ten))["holidays"] == 0      # once
 

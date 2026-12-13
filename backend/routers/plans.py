@@ -54,7 +54,7 @@ async def founder_checkout(
                 "price_data": {
                     "currency": "eur",
                     "unit_amount": round(price_eur * 100),
-                    "product_data": {"name": f"Фактура+ — план „Основател“, {body.months} месеца"},
+                    "product_data": {"name": f"Pulse AI — план „Основател“, {body.months} месеца"},
                 },
                 "quantity": 1,
             }],

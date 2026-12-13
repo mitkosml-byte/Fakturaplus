@@ -30,7 +30,7 @@ export default function PrivacyPolicyScreen() {
     sections: [
       {
         title: '1. Въведение',
-        text: 'Фактура+ ("ние", "нас", "приложението") се ангажира да защитава поверителността на вашите данни. Тази политика описва какви данни събираме, за какво ги използваме, с кого ги споделяме, колко дълго ги пазим и какви права имате.',
+        text: 'Pulse AI ("ние", "нас", "приложението") се ангажира да защитава поверителността на вашите данни. Тази политика описва какви данни събираме, за какво ги използваме, с кого ги споделяме, колко дълго ги пазим и какви права имате.',
       },
       {
         title: '2. Събирани данни',
@@ -83,7 +83,7 @@ export default function PrivacyPolicyScreen() {
     sections: [
       {
         title: '1. Introduction',
-        text: 'Fakturaplus ("we", "us", "the app") is committed to protecting the privacy of your data. This policy describes what data we collect, what we use it for, whom we share it with, how long we keep it, and what rights you have.',
+        text: 'Pulse AI ("we", "us", "the app") is committed to protecting the privacy of your data. This policy describes what data we collect, what we use it for, whom we share it with, how long we keep it, and what rights you have.',
       },
       {
         title: '2. Data Collection',

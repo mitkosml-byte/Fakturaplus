@@ -2,7 +2,7 @@ import { ACTIVE_THEME } from './activeTheme';
 import { PALETTES } from './palettes';
 
 /**
- * Shared color palette for Фактура+.
+ * Shared color palette for Pulse AI.
  *
  * Every screen previously wrote these same hex values directly inside its
  * own StyleSheet.create({...}) - #8B5CF6 alone appeared 47 times in just

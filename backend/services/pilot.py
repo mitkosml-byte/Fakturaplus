@@ -42,7 +42,7 @@ CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 CODE_LENGTH = 8
 SETTINGS_ID = "pilot"
 # What the company's own credits history says the program did.
-BY_PROGRAM = "Фактура+"
+BY_PROGRAM = "Pulse AI"
 
 INVITE_ONLY = "Регистрацията в момента е само с покана. Въведете кода, който сте получили."
 CODE_USED_UP = "Този код за покана вече е използван докрай или е спрян."

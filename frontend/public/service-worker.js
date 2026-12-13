@@ -1,4 +1,4 @@
-// Web Push service worker for Фактура+. Lives at the site root (Expo's
+// Web Push service worker for Pulse AI. Lives at the site root (Expo's
 // static web export copies frontend/public/* verbatim into dist/) so its
 // default scope covers the whole app - required for push events to reach
 // it regardless of which screen the tab was last on, or if no tab is open
@@ -17,10 +17,10 @@ self.addEventListener('push', (event) => {
   try {
     payload = event.data ? event.data.json() : {};
   } catch (e) {
-    payload = { title: 'Фактура+', body: event.data ? event.data.text() : '' };
+    payload = { title: 'Pulse AI', body: event.data ? event.data.text() : '' };
   }
 
-  const title = payload.title || 'Фактура+';
+  const title = payload.title || 'Pulse AI';
   const options = {
     body: payload.body || '',
     icon: '/notification-icon.png',

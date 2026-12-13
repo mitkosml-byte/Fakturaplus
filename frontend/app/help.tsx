@@ -55,7 +55,7 @@ export default function HelpScreen() {
       icon: 'information-circle',
       title: 'За приложението',
       content: [
-        'Фактура+ е приложение за управление на фактури, оборот, разходи, персонал и финансова отчетност за малки и средни бизнеси в България.',
+        'Pulse AI е приложение за управление на фактури, оборот, разходи, персонал и финансова отчетност за малки и средни бизнеси в България.',
         'Помага за проследяване на приходи, разходи, ДДС, служители и активи - с поддръжка на екип от няколко потребители с различни роли.',
       ],
     },
@@ -223,7 +223,7 @@ export default function HelpScreen() {
       icon: 'information-circle',
       title: 'About the App',
       content: [
-        'Fakturaplus is an app for managing invoices, revenue, expenses, staff, and financial reporting for small and medium businesses in Bulgaria.',
+        'Pulse AI is an app for managing invoices, revenue, expenses, staff, and financial reporting for small and medium businesses in Bulgaria.',
         'It helps track income, expenses, VAT, employees, and assets - with support for a team of several users in different roles.',
       ],
     },

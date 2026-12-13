@@ -29,7 +29,7 @@ from services import recurring_service as rs
 router = APIRouter(prefix="/api")
 
 # Who the audit trail names for what the app did by itself.
-APP_ACTOR = {"user_id": "system", "user_name": "Фактура+"}
+APP_ACTOR = {"user_id": "system", "user_name": "Pulse AI"}
 # How long the notice about a record replaced by an invoice stays.
 REPLACED_NOTICE_DAYS = 14
 MONTH_NAMES = MONTHS_BG
