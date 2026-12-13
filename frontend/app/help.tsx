@@ -7,6 +7,7 @@ import {
   ScrollView,
   TouchableOpacity,
   ImageBackground,
+  Image,
   TextInput,
   ActivityIndicator,
 } from 'react-native';
@@ -406,7 +407,7 @@ export default function HelpScreen() {
           <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
             {/* App Logo/Title */}
             <View style={styles.appInfo}>
-              <Ionicons name="receipt" size={48} color={COLORS.primary} />
+              <Image source={require('../assets/images/logo-mark.png')} style={styles.appMark} resizeMode="contain" />
               <Text style={styles.appTitle}>{t('help.appTitle')}</Text>
               <Text style={styles.appSubtitle}>{t('help.appSubtitle')}</Text>
               <Text style={styles.appVersion}>{t('help.version')} 1.0.0</Text>
@@ -553,6 +554,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 24,
     marginBottom: 16,
+  },
+  // The app's P, as on its icon.
+  appMark: {
+    width: 64,
+    height: 55,
   },
   appTitle: {
     fontSize: 24,

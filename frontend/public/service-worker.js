@@ -23,9 +23,9 @@ self.addEventListener('push', (event) => {
   const title = payload.title || 'Pulse AI';
   const options = {
     body: payload.body || '',
-    icon: '/notification-icon.png',
-    // The status bar's small sign: one colour, the F+ mark's own shape.
-    badge: '/notification-badge.png',
+    icon: '/icons/pulse-notification.png',
+    // The status bar's small sign: one colour, the P mark's own shape.
+    badge: '/icons/pulse-badge.png',
     data: payload.data || {},
   };
 

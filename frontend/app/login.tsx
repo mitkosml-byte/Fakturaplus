@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, ActivityIndicator, TouchableOpacity, Platform,
-  ImageBackground, Image, TextInput, KeyboardAvoidingView, ScrollView
+  ImageBackground, Image, TextInput, KeyboardAvoidingView, ScrollView, useWindowDimensions,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { format } from 'date-fns/format';
@@ -28,6 +28,10 @@ export default function LoginScreen() {
   const [isProcessing, setIsProcessing] = useState(false);
   const { language, setLanguage, loadLanguage } = useLanguageStore();
   const { t, dateLocale } = useTranslation();
+  // The logo as wide as the form under it, at most 300, in its own
+  // proportions (1200 x 310).
+  const { width: windowWidth } = useWindowDimensions();
+  const logoWidth = Math.min(300, windowWidth - 48);
   // A code from a shared link (/login?code=...) opens the sign-up with it.
   const params = useLocalSearchParams<{ code?: string }>();
 
@@ -249,12 +253,14 @@ export default function LoginScreen() {
 
             <View style={styles.content}>
               <View style={styles.logoContainer}>
-                <Image 
-                  source={require('../assets/images/logo.png')} 
-                  style={styles.logo}
+                {/* The logo is the name: the P and "Pulse AI", in white for the dark screen. */}
+                <Image
+                  source={require('../assets/images/logo-wordmark.png')}
+                  style={[styles.logo, { width: logoWidth, height: Math.round((logoWidth * 310) / 1200) }]}
                   resizeMode="contain"
+                  accessibilityRole="image"
+                  accessibilityLabel={t('app_name')}
                 />
-                <Text style={styles.title}>{t('app_name')}</Text>
                 <Text style={styles.tagline}>{t('app_tagline')}</Text>
               </View>
 
@@ -556,15 +562,7 @@ const styles = StyleSheet.create({
     marginBottom: 32,
   },
   logo: {
-    width: 100,
-    height: 100,
-    marginBottom: 12,
-  },
-  title: {
-    fontSize: 36,
-    fontWeight: 'bold',
-    color: 'white',
-    marginBottom: 4,
+    marginBottom: 14,
   },
   // The motto under the name: smaller and lighter than it.
   tagline: {
