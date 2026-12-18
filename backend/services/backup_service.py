@@ -333,6 +333,7 @@ NOT_IN_BACKUP: Dict[str, str] = {
     "signal_states": "each person's own snoozed reminders",
     "signal_seen": _SHOWN,
     "team_moments": _SHOWN,
+    "schedule_notices": _SHOWN,
     "daily_push_state": _SHOWN,
     "push_subscriptions": "each person's devices",
     "notification_settings": "each person's own choices",

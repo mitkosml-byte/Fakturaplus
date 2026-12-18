@@ -4986,6 +4986,32 @@ async def _signal_schedule_unpaid(company_id, scope, current_user, visibility) -
         "route": "/pay-run",
     }
 
+async def _signal_schedule_changes(company_id, scope, current_user, visibility) -> Optional[dict]:
+    """A change to one's own shifts not seen yet - for the person whose
+    shifts they are, whatever their rights: the newest change, how many
+    more, and the schedule on its week (routers/schedule _tell_person)."""
+    if not company_id:
+        return None
+    from services import schedule_notices
+    unseen = await db.schedule_notices.find(
+        {"company_id": company_id, "user_id": current_user.user_id, "seen_at": None}, {"_id": 0},
+    ).sort("created_at", -1).to_list(50)
+    if not unseen:
+        return None
+    latest = unseen[0]
+    detail = schedule_notices.text(latest, signals_in_english(), current_user.time_format == "12h")
+    more = len(unseen) - 1
+    if more:
+        detail += tr(f" И още {more} {'промяна' if more == 1 else 'промени'}.", f" And {more} more.")
+    return {
+        "key": "schedule_changes", "severity": "warning", "priority": 75,
+        "title": tr("Графикът Ви е променен", "Your schedule has changed"),
+        "detail": detail,
+        "route": f"/work-schedule?date={schedule_notices.link_date(latest)}",
+        # Hidden once done with, until another change comes.
+        "fingerprint": ",".join(sorted(n["id"] for n in unseen)),
+    }
+
 async def _signal_team_on_leave(company_id, scope, current_user, visibility) -> Optional[dict]:
     """A quiet, low-priority reminder of who's away today - cheap context
     for a manager about to plan shifts or wonder why someone's not around,
@@ -5232,7 +5258,7 @@ async def _signal_recurring_expenses(company_id, scope, current_user, visibility
 _PROACTIVE_SIGNAL_BUILDERS = [
     _signal_unpaid_invoices, _signal_receivables, _signal_scan_credits,
     _signal_budget, _signal_price_alerts, _signal_reorder, _signal_forecast,
-    _signal_schedule_unpaid, _signal_team_on_leave, _signal_personal_wallet,
+    _signal_schedule_unpaid, _signal_schedule_changes, _signal_team_on_leave, _signal_personal_wallet,
     _signal_weak_weekday, _signal_staffing_mismatch, _signal_missing_revenue,
     _signal_vat_registration, _signal_recurring_expenses, _signal_payroll_rates_year,
     _signal_payments_this_week, _signal_backup, _signal_two_factor, _signal_cash_flow,
@@ -5253,6 +5279,7 @@ SIGNAL_MODULES: Dict[str, Tuple[str, ...]] = {
     "weak_weekday": ("till",),
     "staffing_mismatch": ("team", "till"),
     "schedule_unpaid": ("team",),
+    "schedule_changes": ("team",),
     "team_on_leave": ("payroll",),
     "payroll_rates_year": ("payroll",),
     "personal_wallet": ("wallet",),
@@ -7526,6 +7553,7 @@ async def create_indexes():
         # Work schedule
         await db.work_shifts.create_index([("company_id", 1), ("user_id", 1)])
         await db.shift_adjustments.create_index([("shift_id", 1), ("date", 1)], unique=True)
+        await db.schedule_notices.create_index([("user_id", 1), ("company_id", 1), ("seen_at", 1)])
         await db.schedule_payments.create_index([("company_id", 1), ("user_id", 1), ("period_start", 1)])
         await db.team_notes.create_index([("company_id", 1), ("user_id", 1), ("created_at", -1)])
 

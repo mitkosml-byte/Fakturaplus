@@ -1,9 +1,9 @@
-import React, { useCallback, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { AmbientGlow } from '../../src/components/AmbientGlow';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ImageBackground } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { useAuth } from '../../src/contexts/AuthContext';
 import { useTranslation } from '../../src/i18n';
 import { COLORS, withAlpha } from '../../src/theme/colors';
@@ -12,6 +12,8 @@ import { calendarSubtitleKey } from '../../src/utils/menuAccess';
 import { DayCard } from '../../src/components/home/DayCard';
 import { useDayCard } from '../../src/queries/useDayCard';
 import { useRevenueEntry } from '../../src/components/home/useRevenueEntry';
+import { api } from '../../src/services/api';
+import type { ScheduleNotice } from '../../src/types';
 
 // New tab (navigation-architecture review, 2026-10): Calendar and Messages
 // used to live as two unrelated entries buried inside Profile's "company"
@@ -58,6 +60,19 @@ export default function TeamScreen() {
     return () => clearTimeout(clearParamsTimeout);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.revenueDate, entersRevenue]);
+
+  // The changes to one's own shifts not seen yet: a count on the schedule,
+  // and - for whoever has no Home to be told on - the newest of them here.
+  const [notices, setNotices] = useState<ScheduleNotice[]>([]);
+  useFocusEffect(useCallback(() => {
+    if (!team || !user?.company_id) return;
+    let live = true;
+    api.getScheduleNotices()
+      .then((data) => { if (live) setNotices(data.notices); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [team, user?.company_id]));
+  const moreNotices = notices.length - 1;
 
   const cards: CardDef[] = [
     // The people of the team, once: every screen below picks from them
@@ -139,6 +154,27 @@ export default function TeamScreen() {
         <SafeAreaView style={styles.container} edges={['top']}>
           <ScrollView style={styles.scrollView}>
             {landsHere && <DayCard data={dayCard} onPlaceSet={() => { refetchDayCard(); }} />}
+            {landsHere && notices.length > 0 && (
+              <TouchableOpacity
+                style={styles.noticeCard}
+                onPress={() => router.push({ pathname: '/work-schedule', params: { date: notices[0].date } })}
+                accessibilityRole="button"
+                accessibilityHint={t('schedule.noticeOpenWeek')}
+                testID="team-schedule-notice"
+              >
+                <Ionicons name="notifications" size={22} color={COLORS.warning} />
+                <View style={styles.cardContent}>
+                  <Text style={styles.noticeTitle}>{t('schedule.noticesTitle')}</Text>
+                  <Text style={styles.noticeText}>
+                    {notices[0].text}
+                    {moreNotices > 0
+                      ? ` ${(moreNotices === 1 ? t('schedule.noticesMoreOne') : t('schedule.noticesMore')).replace('{count}', String(moreNotices))}.`
+                      : ''}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={20} color={COLORS.textMuted} />
+              </TouchableOpacity>
+            )}
             {entersRevenue && (
               <TouchableOpacity style={styles.revenueAction} onPress={() => revenueEntry.open()} accessibilityRole="button">
                 <View style={styles.revenueIcon}>
@@ -171,6 +207,11 @@ export default function TeamScreen() {
                   <Text style={styles.cardTitle}>{card.title}</Text>
                   <Text style={styles.cardSubtitle}>{card.subtitle}</Text>
                 </View>
+                {card.key === 'schedule' && notices.length > 0 && (
+                  <View style={styles.countBadge} accessibilityLabel={t('schedule.noticesCount').replace('{count}', String(notices.length))}>
+                    <Text style={styles.countText}>{notices.length}</Text>
+                  </View>
+                )}
                 <Ionicons name="chevron-forward" size={20} color={COLORS.textMuted} />
               </TouchableOpacity>
             ))}
@@ -217,6 +258,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  noticeCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: withAlpha(COLORS.warning, 0.1),
+    borderWidth: 1,
+    borderColor: withAlpha(COLORS.warning, 0.35),
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 20,
+  },
+  noticeTitle: { fontSize: 15, fontWeight: '700', color: 'white' },
+  noticeText: { fontSize: 13, color: COLORS.textSecondary, marginTop: 3, lineHeight: 18 },
+  countBadge: {
+    minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, marginRight: 8,
+    backgroundColor: COLORS.warning, alignItems: 'center', justifyContent: 'center',
+  },
+  countText: { fontSize: 12, fontWeight: '800', color: COLORS.background },
   revenueTitle: { fontSize: 17, fontWeight: '800', color: 'white' },
   revenueHint: { fontSize: 13, color: 'rgba(255,255,255,0.85)', marginTop: 2 },
   title: {

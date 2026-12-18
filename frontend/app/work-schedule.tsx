@@ -39,7 +39,7 @@ import { Haptics } from '../src/utils/haptics';
 import { shareOrCopy } from '../src/utils/share';
 import { api } from '../src/services/api';
 import {
-  ClockFormat, ShiftOccurrence, ScheduleSummary, SchedulePayment, ScheduleLeaveEntry, LeaveType, PublicHoliday,
+  ClockFormat, ShiftOccurrence, ScheduleSummary, SchedulePayment, ScheduleLeaveEntry, LeaveType, PublicHoliday, ScheduleNotice,
 } from '../src/types';
 import { useTranslation } from '../src/i18n';
 import { useAuth } from '../src/contexts/AuthContext';
@@ -50,8 +50,9 @@ import { sheetStyles as s } from '../src/components/schedule/sheetStyles';
 import { COLORS, CHART_PALETTE, withAlpha } from '../src/theme/colors';
 import { formatAmount, formatMoney, readAmount, roundCents } from '../src/utils/money';
 import { paidByTheHour, shiftPayKey, shiftPayShares } from '../src/utils/pay';
-import { clockOf, clockShort, hoursNumber, rangeText, readHours } from '../src/utils/clock';
+import { clockOf, clockShort, clockText, hoursNumber, rangeText, readHours } from '../src/utils/clock';
 import { readRecentTimes } from '../src/utils/recentShiftTimes';
+import { withNotice } from '../src/utils/shiftNotice';
 
 const BACKGROUND_IMAGE = 'https://images.unsplash.com/photo-1571161535093-e7642c4bd0c8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjh8MHwxfHNlYXJjaHwzfHxjYWxtJTIwbmF0dXJlJTIwbGFuZHNjYXBlfGVufDB8fHxibHVlfDE3Njk3OTQ3ODF8MA&ixlib=rb-4.1.0&q=85';
 
@@ -170,6 +171,8 @@ export default function WorkScheduleScreen() {
   const [leaveSaving, setLeaveSaving] = useState(false);
   // A person's card (the name tapped).
   const [profileUserId, setProfileUserId] = useState<string | null>(null);
+  // The changes to one's own shifts not seen yet.
+  const [notices, setNotices] = useState<ScheduleNotice[]>([]);
 
   const loadData = useCallback(async () => {
     const seq = ++loadSeq.current;
@@ -213,13 +216,43 @@ export default function WorkScheduleScreen() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canManage, selectedUserId, weekDays, monthStart, monthEnd]);
-  // Pulled down: the week again.
-  const pull = usePullRefresh(loadData);
+  // The changes to one's own shifts not seen yet - anyone's, with or
+  // without the right to plan the schedule.
+  const loadNotices = useCallback(async () => {
+    try {
+      setNotices((await api.getScheduleNotices()).notices);
+    } catch {
+      // The schedule still shows; the note comes with the next load.
+    }
+  }, []);
+  // Pulled down: the week again, and any change since.
+  const loadAll = useCallback(() => Promise.all([loadData(), loadNotices()]), [loadData, loadNotices]);
+  const pull = usePullRefresh(loadAll);
 
   useFocusEffect(useCallback(() => {
     loadData();
+    loadNotices();
     readRecentTimes().then(setRecentTimes);
-  }, [loadData]));
+  }, [loadData, loadNotices]));
+
+  // Read: those shown go - one that came after them stays.
+  const noticesSeen = async () => {
+    const ids = notices.map((n) => n.id);
+    setNotices([]);
+    try {
+      await api.markScheduleNoticesSeen(ids);
+    } catch (error: any) {
+      Alert.alert(t('common.error'), error.message);
+      loadNotices();
+    }
+  };
+  // Who changed it, and when - on one's own clock.
+  const noticeMeta = (n: ScheduleNotice) => {
+    const when = new Date(n.created_at);
+    if (Number.isNaN(when.getTime())) return n.by_name;
+    const moment = `${format(when, 'd MMM', { locale: dateLocale })}, ${clockText(format(when, 'HH:mm'), clockFormat)}`;
+    return n.by_name ? `${n.by_name} · ${moment}` : moment;
+  };
 
   // A year's public holidays, the first time the week touches it.
   useEffect(() => {
@@ -382,15 +415,17 @@ export default function WorkScheduleScreen() {
   const removeShift = (occ: ShiftOccurrence) => {
     const remove = async (onlyThisDay: boolean) => {
       try {
+        let removed;
         if (onlyThisDay) {
           const single = await api.detachShiftOccurrence(occ.shift_id, occ.date);
-          await api.deleteShift(single.id);
+          removed = await api.deleteShift(single.id);
         } else {
-          await api.deleteShift(occ.shift_id);
+          removed = await api.deleteShift(occ.shift_id);
         }
         setDaySheet(null);
         Haptics.success();
-        Toast.success(t('schedule.removed'));
+        // And whether its person gets a message about it.
+        Toast.success(withNotice(t('schedule.removed'), removed.notice, nameOf(occ.user_id), t));
         await loadData();
       } catch (error: any) {
         Alert.alert(t('common.error'), error.message);
@@ -815,6 +850,31 @@ export default function WorkScheduleScreen() {
             </View>
           ) : (
             <ScrollView style={styles.content} contentContainerStyle={{ paddingBottom: 40 }} refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
+              {/* What changed in one's own shifts, until read - a tap opens its week. */}
+              {notices.length > 0 && (
+                <View style={styles.noticeCard} testID="schedule-notices">
+                  <View style={styles.noticeHead}>
+                    <Ionicons name="notifications" size={18} color={COLORS.warning} />
+                    <Text style={styles.noticeTitle} accessibilityRole="header">{t('schedule.noticesTitle')}</Text>
+                  </View>
+                  {notices.map((n) => (
+                    <TouchableOpacity
+                      key={n.id}
+                      style={styles.noticeRow}
+                      onPress={() => setWeekStart(mondayOf(dayDate(n.date)))}
+                      accessibilityRole="button"
+                      accessibilityHint={t('schedule.noticeOpenWeek')}
+                    >
+                      <Text style={styles.noticeText}>{n.text}</Text>
+                      <Text style={styles.noticeMeta}>{noticeMeta(n)}</Text>
+                    </TouchableOpacity>
+                  ))}
+                  <TouchableOpacity style={styles.noticeButton} onPress={noticesSeen} accessibilityRole="button">
+                    <Text style={styles.noticeButtonText}>{t('schedule.noticesSeen')}</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
               {/* The week: back, forward, back to this one. */}
               <View style={styles.weekBar}>
                 <TouchableOpacity
@@ -1319,6 +1379,20 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 18, fontWeight: 'bold', color: 'white' },
   content: { flex: 1, padding: 16 },
+  noticeCard: {
+    backgroundColor: withAlpha(COLORS.warning, 0.1), borderRadius: 14, borderWidth: 1,
+    borderColor: withAlpha(COLORS.warning, 0.35), padding: 14, marginBottom: 12,
+  },
+  noticeHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
+  noticeTitle: { fontSize: 15, fontWeight: '700', color: 'white', flex: 1 },
+  noticeRow: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: withAlpha(COLORS.warning, 0.2) },
+  noticeText: { fontSize: 14, color: 'white', lineHeight: 20 },
+  noticeMeta: { fontSize: 12, color: COLORS.textSecondary, marginTop: 3 },
+  noticeButton: {
+    alignSelf: 'flex-end', marginTop: 10, paddingHorizontal: 18, paddingVertical: 9, borderRadius: 10,
+    backgroundColor: COLORS.primary,
+  },
+  noticeButtonText: { fontSize: 14, fontWeight: '700', color: 'white' },
   weekBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
   weekArrow: {
     width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center',

@@ -864,6 +864,9 @@ async def delete_account(
     await server.db.user_sessions.delete_many({"user_id": current_user.user_id})
     await server.db.password_reset_codes.delete_many({"user_id": current_user.user_id})
     await server.db.push_subscriptions.delete_many({"user_id": current_user.user_id})
+    await server.db.schedule_notices.delete_many({"user_id": current_user.user_id})
+    # Their name off the changes they made to others' shifts.
+    await server.db.schedule_notices.update_many({"by_user_id": current_user.user_id}, {"$set": {"by_name": ""}})
     # Their own money goes with them (routers/my_money).
     await server.db.my_money_entries.delete_many({"user_id": current_user.user_id})
     await server.db.my_money.delete_many({"user_id": current_user.user_id})

@@ -5962,6 +5962,16 @@ export const translations: Translations = {
   'schedule.onlyThisDay': { bg: 'Само този ден', en: 'Only this day' },
   'schedule.wholeSeries': { bg: 'Всички дни', en: 'Every day' },
   'schedule.removed': { bg: 'Смяната е изтрита', en: 'The shift is removed' },
+  // After a change to someone's shift: whether they get a message about it.
+  'schedule.noticeSent': { bg: '{name} ще получи съобщение за промяната', en: '{name} will get a message about the change' },
+  'schedule.noticeNoAccount': { bg: '{name} няма профил в приложението и няма да получи съобщение', en: '{name} has no account in the app, so no message goes out' },
+  // The changes to one's own shifts, on one's own schedule until read.
+  'schedule.noticesTitle': { bg: 'Графикът Ви е променен', en: 'Your schedule has changed' },
+  'schedule.noticesSeen': { bg: 'Разбрах', en: 'Got it' },
+  'schedule.noticeOpenWeek': { bg: 'Отваря седмицата на смяната', en: 'Opens the week of the shift' },
+  'schedule.noticesMoreOne': { bg: 'И още 1 промяна', en: 'And 1 more change' },
+  'schedule.noticesMore': { bg: 'И още {count} промени', en: 'And {count} more changes' },
+  'schedule.noticesCount': { bg: 'Непрочетени промени: {count}', en: 'Unread changes: {count}' },
   'schedule.copyWeekTitle': { bg: 'Копиране на предната седмица', en: 'Copy last week' },
   'schedule.copyWeekText': { bg: 'Смените от {from} ({who}) ще се копират в тази седмица, ден за ден. Дните, в които човек вече има смяна или е в отпуск, остават както са.', en: 'The shifts of {from} ({who}) are copied into this week, day for day. Days a person already has a shift on, or is on leave, stay as they are.' },
   'schedule.copyWeekDo': { bg: 'Копирай', en: 'Copy' },

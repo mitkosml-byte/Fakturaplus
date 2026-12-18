@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import { cookieOnlySession } from '../utils/tokenStorage';
-import { BusinessLocation, ClientErrorReport, SystemStatus, LocationComparison, Deadline, DeadlineInput, PriceList, PriceListEntry, PriceEntryInput, PurchaseItem, SoldItem, PaymentReminders, ReminderStage, RecurringInvoice, RecurringInvoiceInput, BankStatementApply, BankStatementApplyResult, BankStatementPreview, PickedFile, BreakEven, ZReportResult, AccountantPack, BillingOverview, BusinessModules, CashFlow, LoginChallenge, LoginSession, TwoFactorMethod, TwoFactorSetup, TwoFactorStatus, Invoice, DailyRevenue, VatGroupAmount, NonInvoiceExpense, OCRResult, Summary, ChartDataPoint, User, NotificationSettings, Company, Invitation, Employee, EmployeeCreate, PayrollRates, PayrollRateValues, PayrollBreakdown, PayrollEntry, FixedAsset, FixedAssetCreate, AssetCategoriesResponse, AssetsSummary, CompanyMembership, InvitationPreview, ImportEntity, ImportPreviewResult, ImportCommitResult, CalendarEvent, CalendarEventInput, CalendarView, StockLine, Supplier, SupplierCard, SupplierInput, SupplierListItem, CollabMember, ConversationSummary, Message, OwnerAction, UserActionResult, PersonalExpense, PersonalWalletEntry, PersonalWalletSummary, PersonalWalletCategory, ClosedDateException, PublicHoliday, HolidayWorkEntry, LeaveEntry, LeaveEntryInput, LeaveBalance, GettingStarted, HomeData, DayCardData, ScanBalance, ScanTransaction, ScanPackage, Customer, Receivable, BillingDocument, BusinessChatResponse, BusinessChatHistoryTurn, ProactiveSignal, WorkShift, WorkShiftCreate, WorkShiftBulkCreate, WorkShiftBulkResult, ScheduleWeekCopyResult, ClockFormat, ShiftOccurrence, ScheduleSummary, ShiftAdjustmentCreate, SchedulePaymentCreate, SchedulePayment, BatchPayRequest, BatchPayResultItem, TeamMemberProfile, TeamNote, TeamNoteCreate, TeamNotesResponse, ScheduleLeaveEntry, ReorderPlan,
+import { BusinessLocation, ClientErrorReport, SystemStatus, LocationComparison, Deadline, DeadlineInput, PriceList, PriceListEntry, PriceEntryInput, PurchaseItem, SoldItem, PaymentReminders, ReminderStage, RecurringInvoice, RecurringInvoiceInput, BankStatementApply, BankStatementApplyResult, BankStatementPreview, PickedFile, BreakEven, ZReportResult, AccountantPack, BillingOverview, BusinessModules, CashFlow, LoginChallenge, LoginSession, TwoFactorMethod, TwoFactorSetup, TwoFactorStatus, Invoice, DailyRevenue, VatGroupAmount, NonInvoiceExpense, OCRResult, Summary, ChartDataPoint, User, NotificationSettings, Company, Invitation, Employee, EmployeeCreate, PayrollRates, PayrollRateValues, PayrollBreakdown, PayrollEntry, FixedAsset, FixedAssetCreate, AssetCategoriesResponse, AssetsSummary, CompanyMembership, InvitationPreview, ImportEntity, ImportPreviewResult, ImportCommitResult, CalendarEvent, CalendarEventInput, CalendarView, StockLine, Supplier, SupplierCard, SupplierInput, SupplierListItem, CollabMember, ConversationSummary, Message, OwnerAction, UserActionResult, PersonalExpense, PersonalWalletEntry, PersonalWalletSummary, PersonalWalletCategory, ClosedDateException, PublicHoliday, HolidayWorkEntry, LeaveEntry, LeaveEntryInput, LeaveBalance, GettingStarted, HomeData, DayCardData, ScanBalance, ScanTransaction, ScanPackage, Customer, Receivable, BillingDocument, BusinessChatResponse, BusinessChatHistoryTurn, ProactiveSignal, WorkShift, WorkShiftCreate, WorkShiftSaved, ShiftNoticeResult, ScheduleNotice, WorkShiftBulkCreate, WorkShiftBulkResult, ScheduleWeekCopyResult, ClockFormat, ShiftOccurrence, ScheduleSummary, ShiftAdjustmentCreate, SchedulePaymentCreate, SchedulePayment, BatchPayRequest, BatchPayResultItem, TeamMemberProfile, TeamNote, TeamNoteCreate, TeamNotesResponse, ScheduleLeaveEntry, ReorderPlan,
 WeekdayRevenueStat, WeakDaySuggestion, StaffingEfficiencyStat, StaffingRebalanceSuggestion, InvoiceItemUpdate, InvoiceItemCreate,
 PayrollImportPreviewResponse, PayrollImportCommitEntry, PayrollImportCommitResult, ItemPriceHint, ProactiveSignalAction, ItemOtherSize, RelatedItems, InvoiceDraftCheck, RoiAnalysisDetail, RoiAdviceResponse, LinkableInvoice, BillingDocumentType, RecurringOverview, RecurringExpense, RecurringExpenseInput, RecurringOccurrence, CustomerInput, CustomerCard, FinancialHealth, WriteOff, StockCount, PilotAnswer, PilotStatus, PlanStatus, MyMoneyView, MyMoneyPlanInput, MyMoneyEntry, MyMoneyEntryKind, MyMoneyReview } from '../types';
 import { useLanguageStore } from '../i18n';
@@ -1925,12 +1925,23 @@ class ApiService {
     return this.fetch(`/schedule/shifts?${query.toString()}`);
   }
 
-  async updateShift(id: string, update: Partial<Omit<WorkShiftCreate, 'user_id'>>): Promise<WorkShift> {
+  // The shift as saved, and whether its person was told of the change.
+  async updateShift(id: string, update: Partial<Omit<WorkShiftCreate, 'user_id'>>): Promise<WorkShiftSaved> {
     return this.fetch(`/schedule/shifts/${id}`, { method: 'PUT', body: JSON.stringify(update) });
   }
 
-  async deleteShift(id: string): Promise<void> {
-    await this.fetch(`/schedule/shifts/${id}`, { method: 'DELETE' });
+  async deleteShift(id: string): Promise<{ message: string; notice?: ShiftNoticeResult }> {
+    return this.fetch(`/schedule/shifts/${id}`, { method: 'DELETE' });
+  }
+
+  // The changes to one's own shifts not seen yet, newest first.
+  async getScheduleNotices(): Promise<{ notices: ScheduleNotice[] }> {
+    return this.fetch('/schedule/notices');
+  }
+
+  // Those shown, seen - one that came after them stays.
+  async markScheduleNoticesSeen(ids: string[]): Promise<{ seen: number }> {
+    return this.fetch('/schedule/notices/seen', { method: 'POST', body: JSON.stringify({ ids }) });
   }
 
   async getScheduleSummary(start: string, end: string, userId?: string): Promise<ScheduleSummary> {

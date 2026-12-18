@@ -6,7 +6,7 @@ after module load, so this file always accesses them as `server.db` /
 stay correct when server.py's test fixture monkeypatches them. Also
 explicitly imports every underscore-prefixed helper in server.py, since
 `import *` never pulls those in regardless."""
-from fastapi import APIRouter
+from fastapi import APIRouter, BackgroundTasks, Request
 from server import *
 from server import (
     _eik_check_digit,
@@ -39,7 +39,8 @@ import uuid
 from typing import Iterable
 
 from routers.payroll import list_leave
-from services import people
+from services import error_text, people, push_service
+from services import schedule_notices as notices
 from services.money import cents, cents_that_add_up
 
 router = APIRouter(prefix="/api")
@@ -306,8 +307,103 @@ async def list_shifts(
     return {"occurrences": occurrences}
 
 
-@router.put("/schedule/shifts/{shift_id}", response_model=WorkShift)
-async def update_shift(shift_id: str, update: WorkShiftUpdate, current_user: User = Depends(get_current_user)):
+class WorkShiftSaved(WorkShift):
+    """The shift as saved, and whether its person was told of the change:
+    "sent", "no_account" (they have no account to be told in), or None -
+    nothing of theirs to tell (a note, a rate) or their own change."""
+    notice: Optional[str] = None
+
+
+# The changes to one's own shifts shown at once, newest first.
+NOTICES_SHOWN = 20
+
+
+async def _account_of(company_id: Optional[str], key: str) -> Optional[str]:
+    """The account of the person a shift is for - none for a person of the
+    team without one, or one no longer in the company."""
+    if not await people.key_in_company(server.db, company_id, key):
+        return None
+    if not people.person_id_of(key):
+        return key
+    person = await people.person_for_key(server.db, company_id, key)
+    return (person or {}).get("linked_user_id")
+
+
+async def _push_notice(notice: dict) -> None:
+    """The change in a push to the person's devices, in their app's
+    language and on their clock; it opens their schedule on that week."""
+    user = await server.db.users.find_one({"user_id": notice["user_id"]}, {"_id": 0, "language": 1, "time_format": 1}) or {}
+    english = server.app_in_english(user)
+    await push_service.send_to_user(
+        server.db, notice["user_id"],
+        title="Schedule change" if english else "Промяна в графика",
+        body=notices.text(notice, english, user.get("time_format") == "12h"),
+        data={"type": "schedule", "route": f"/work-schedule?date={notices.link_date(notice)}"},
+    )
+
+
+async def _tell_person(company_id: Optional[str], shift: dict, before: dict, after: Optional[dict],
+                       current_user: User, background_tasks: BackgroundTasks) -> Optional[str]:
+    """A shift of someone's changed (after) or cancelled (no after): they
+    are told - a note kept until they have seen it, on their schedule and
+    their Home, and a push. Not of their own change, nor of a note or a
+    rate changed (notices.WHEN_FIELDS)."""
+    if after is not None and not notices.changed(before, after):
+        return None
+    account = await _account_of(company_id, shift["user_id"])
+    if account == current_user.user_id:
+        return None
+    if not account:
+        return "no_account"
+    notice = {
+        "id": str(uuid.uuid4()), "company_id": company_id, "user_id": account, "shift_id": shift["id"],
+        "before": before, "after": after, "by_user_id": current_user.user_id, "by_name": current_user.name,
+        "created_at": datetime.now(timezone.utc), "seen_at": None,
+    }
+    await server.db.schedule_notices.insert_one(dict(notice))
+    background_tasks.add_task(_push_notice, notice)
+    return "sent"
+
+
+@router.get("/schedule/notices")
+async def my_schedule_notices(request: Request, current_user: User = Depends(get_current_user)):
+    """The changes to one's own shifts not seen yet, newest first - in the
+    app's language and on one's own clock. Anyone's own: no right needed."""
+    if not current_user.company_id:
+        return {"notices": []}
+    english = error_text.wants_english(request.headers.get("x-app-language"))
+    twelve = current_user.time_format == "12h"
+    rows = await server.db.schedule_notices.find(
+        {"company_id": current_user.company_id, "user_id": current_user.user_id, "seen_at": None}, {"_id": 0},
+    ).sort("created_at", -1).to_list(NOTICES_SHOWN)
+    return {"notices": [
+        {"id": row["id"], "text": notices.text(row, english, twelve), "by_name": row.get("by_name") or "",
+         "created_at": notices.when_made(row["created_at"]), "date": notices.link_date(row)}
+        for row in rows
+    ]}
+
+
+class NoticesSeen(BaseModel):
+    """The changes read - those shown; one that came after stays to be
+    seen. None: all of one's own."""
+    ids: Optional[List[str]] = Field(default=None, max_length=NOTICES_SHOWN)
+
+
+@router.post("/schedule/notices/seen")
+async def schedule_notices_seen(body: Optional[NoticesSeen] = None, current_user: User = Depends(get_current_user)):
+    """One's own changes seen: off the schedule and Home."""
+    if not current_user.company_id:
+        return {"seen": 0}
+    query: Dict[str, Any] = {"company_id": current_user.company_id, "user_id": current_user.user_id, "seen_at": None}
+    if body is not None and body.ids is not None:
+        query["id"] = {"$in": body.ids}
+    result = await server.db.schedule_notices.update_many(query, {"$set": {"seen_at": datetime.now(timezone.utc)}})
+    return {"seen": result.modified_count}
+
+
+@router.put("/schedule/shifts/{shift_id}", response_model=WorkShiftSaved)
+async def update_shift(shift_id: str, update: WorkShiftUpdate, background_tasks: BackgroundTasks,
+                       current_user: User = Depends(get_current_user)):
     require_permission(current_user, "manage_budget")
     company_id, _ = await get_company_scope(current_user)
     existing = await server.db.work_shifts.find_one({"id": shift_id, "company_id": company_id}, {"_id": 0})
@@ -344,11 +440,13 @@ async def update_shift(shift_id: str, update: WorkShiftUpdate, current_user: Use
             details={"employee_user_id": existing["user_id"], "changed_fields": update_data},
         )
     updated = await server.db.work_shifts.find_one({"id": shift_id}, {"_id": 0})
-    return WorkShift(**updated)
+    notice = await _tell_person(company_id, existing, notices.shape(existing), notices.shape(updated),
+                                current_user, background_tasks)
+    return WorkShiftSaved(**updated, notice=notice)
 
 
 @router.delete("/schedule/shifts/{shift_id}")
-async def delete_shift(shift_id: str, current_user: User = Depends(get_current_user)):
+async def delete_shift(shift_id: str, background_tasks: BackgroundTasks, current_user: User = Depends(get_current_user)):
     require_permission(current_user, "manage_budget")
     company_id, _ = await get_company_scope(current_user)
     existing = await server.db.work_shifts.find_one({"id": shift_id, "company_id": company_id}, {"_id": 0})
@@ -366,7 +464,8 @@ async def delete_shift(shift_id: str, current_user: User = Depends(get_current_u
         company_id=company_id,
         details={"employee_user_id": existing["user_id"], "date": existing["date"]},
     )
-    return {"message": "Смяната е изтрита"}
+    notice = await _tell_person(company_id, existing, notices.shape(existing), None, current_user, background_tasks)
+    return {"message": "Смяната е изтрита", "notice": notice}
 
 
 class WorkShiftBulkCreate(BaseModel):

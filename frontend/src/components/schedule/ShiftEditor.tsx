@@ -21,6 +21,7 @@ import { Haptics } from '../../utils/haptics';
 import { formatMoney, readAmount } from '../../utils/money';
 import { clockText, hoursNumber, parseClock, shiftLength } from '../../utils/clock';
 import { rememberTimes } from '../../utils/recentShiftTimes';
+import { withNotice } from '../../utils/shiftNotice';
 import type { ClockFormat, ShiftRepeatPattern } from '../../types';
 
 export type SchedulePerson = { user_id: string; name: string; picture: string | null };
@@ -175,7 +176,7 @@ export function ShiftEditor({
     rememberTimes(start, end);
     try {
       if (shift) {
-        await api.updateShift(shift.id, {
+        const saved = await api.updateShift(shift.id, {
           ...(series ? {} : { date: days[0] }),
           start_time: start,
           end_time: end,
@@ -185,7 +186,8 @@ export function ShiftEditor({
           note: ownNote,
         });
         Haptics.success();
-        onSaved(t('schedule.savedShift').replace('{name}', personName));
+        // And whether its person gets a message about the change.
+        onSaved(withNotice(t('schedule.savedShift').replace('{name}', personName), saved.notice, personName, t));
       } else if (repeat === 'none') {
         const result = await api.createShiftsBulk({
           user_ids: [person], dates: days, start_time: start, end_time: end, hourly_rate: ownRate, note: ownNote,

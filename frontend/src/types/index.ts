@@ -1945,6 +1945,25 @@ export interface WorkShift {
   created_at: string;
 }
 
+// Whether a shift's person was told of a change to it: 'sent', or
+// 'no_account' (no account in the app to be told in). None: nothing of
+// theirs changed (a note, a rate), or it is one's own shift.
+export type ShiftNoticeResult = 'sent' | 'no_account' | null;
+
+export interface WorkShiftSaved extends WorkShift {
+  notice?: ShiftNoticeResult;
+}
+
+// A change to one's own shift, not seen yet - in the app's language and
+// on one's own clock.
+export interface ScheduleNotice {
+  id: string;
+  text: string;
+  by_name: string;
+  created_at: string;
+  date: string; // the week to open
+}
+
 export interface WorkShiftCreate {
   user_id: string;
   date: string;

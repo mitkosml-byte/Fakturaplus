@@ -81,7 +81,7 @@ export function ToastHost() {
             size={20}
             color={current.iconColor ?? ICON_COLORS[current.variant]}
           />
-          <Text style={styles.message} numberOfLines={2}>
+          <Text style={styles.message} numberOfLines={3}>
             {current.message}
           </Text>
         </Pressable>
