@@ -5,7 +5,8 @@
 // app can import this one drop-in instead, unchanged.
 import React, { useEffect, useState } from 'react';
 import { Modal, View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { format, parse } from 'date-fns';
+import { format } from 'date-fns/format';
+import { parse } from 'date-fns/parse';
 import { COLORS } from '../theme/colors';
 
 interface AppDateTimePickerProps {
@@ -110,7 +111,7 @@ export default function AppDateTimePicker({
 const webInputStyle: React.CSSProperties = {
   backgroundColor: COLORS.background,
   color: 'white',
-  border: '1px solid #334155',
+  border: `1px solid ${COLORS.border}`,
   borderRadius: 10,
   padding: '12px 14px',
   fontSize: 16,

@@ -1,5 +1,5 @@
 /**
- * Shared motion tokens for Фактура+ - see the "FACTURA+ Motion Design
+ * Shared motion tokens for Pulse AI - see the "Pulse AI Motion Design
  * System" doc for the full spec and rationale. These are the only
  * duration/easing values any animated component should use; a new value
  * is a change to that doc, not a one-off choice in a screen.
