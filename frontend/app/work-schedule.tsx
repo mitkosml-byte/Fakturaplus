@@ -53,6 +53,7 @@ import { paidByTheHour, shiftPayKey, shiftPayShares } from '../src/utils/pay';
 import { clockOf, clockShort, clockText, hoursNumber, rangeText, readHours } from '../src/utils/clock';
 import { readRecentTimes } from '../src/utils/recentShiftTimes';
 import { withNotice } from '../src/utils/shiftNotice';
+import { readShowFigures, rememberShowFigures } from '../src/utils/scheduleFigures';
 
 const BACKGROUND_IMAGE = 'https://images.unsplash.com/photo-1571161535093-e7642c4bd0c8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjh8MHwxfHNlYXJjaHwzfHxjYWxtJTIwbmF0dXJlJTIwbGFuZHNjYXBlfGVufDB8fHxibHVlfDE3Njk3OTQ3ODF8MA&ixlib=rb-4.1.0&q=85';
 
@@ -173,6 +174,15 @@ export default function WorkScheduleScreen() {
   const [profileUserId, setProfileUserId] = useState<string | null>(null);
   // The changes to one's own shifts not seen yet.
   const [notices, setNotices] = useState<ScheduleNotice[]>([]);
+  // Hours and sums on the schedule - off for a clean picture of the week
+  // (a screenshot to send the team); the shifts' times stay. Kept on this device.
+  const [showFigures, setShowFigures] = useState(true);
+  useEffect(() => { readShowFigures().then(setShowFigures); }, []);
+  const toggleFigures = () => {
+    const next = !showFigures;
+    setShowFigures(next);
+    rememberShowFigures(next);
+  };
 
   const loadData = useCallback(async () => {
     const seq = ++loadSeq.current;
@@ -727,6 +737,8 @@ export default function WorkScheduleScreen() {
   const cellGap = 3;
   const cellWidth = Math.floor((contentWidth - cellGap * 6) / 7);
   const showGrid = canManage && viewMode === 'grid';
+  // What the switch hides: hours, and sums where they are shown at all.
+  const figuresLabel = t(showMoney ? 'schedule.figuresHoursMoney' : 'schedule.figuresHours');
   const weekLabel = `${format(weekStart, 'd MMM', { locale: dateLocale })} – ${format(addDays(weekStart, 6), 'd MMM yyyy', { locale: dateLocale })}`;
   const monthLabel = format(dayDate(monthStart), 'LLLL yyyy', { locale: dateLocale });
   const weekShort = weekStart.getMonth() === addDays(weekStart, 6).getMonth()
@@ -742,7 +754,9 @@ export default function WorkScheduleScreen() {
     const dayOccs = byPersonDay[personKey]?.[day] || [];
     const leave = dayOccs.length === 0 ? leaveByPersonDay[personKey]?.[day] : undefined;
     const leaveColor = leave ? LEAVE_COLORS[leave.leave_type] : undefined;
-    const dayPay = showMoney ? payByPersonDay[personKey]?.[day] || 0 : 0;
+    const dayPay = showMoney && showFigures ? payByPersonDay[personKey]?.[day] || 0 : 0;
+    // The worked hours corrected - a mark of the hours, gone with them.
+    const adjustedMark = showFigures && !!dayOccs[0]?.adjusted;
     const label = `${nameOf(personKey)}, ${format(dayDate(day), 'EEEE d MMMM', { locale: dateLocale })}`
       + (dayOccs.length ? `, ${dayOccs.map((o) => rangeText(o.start_time, o.end_time, clockFormat)).join(', ')}` : '');
     return (
@@ -767,10 +781,10 @@ export default function WorkScheduleScreen() {
             <Text style={styles.shiftChipTime} numberOfLines={1}>{clockShort(dayOccs[0].start_time, clockFormat)}</Text>
             <Text style={styles.shiftChipTime} numberOfLines={1}>{clockShort(dayOccs[0].end_time, clockFormat)}</Text>
             {dayPay > 0 && <Text style={styles.shiftChipPay} numberOfLines={1}>{cellMoney(dayPay)}</Text>}
-            {(dayOccs[0].adjusted || dayOccs[0].leave_conflict || dayOccs[0].repeat_pattern !== 'none') && (
+            {(adjustedMark || dayOccs[0].leave_conflict || dayOccs[0].repeat_pattern !== 'none') && (
               <View style={styles.chipMarks}>
                 {dayOccs[0].repeat_pattern !== 'none' && <Ionicons name="repeat" size={9} color={COLORS.textSecondary} />}
-                {dayOccs[0].adjusted && <Ionicons name="calculator" size={9} color={COLORS.warning} />}
+                {adjustedMark && <Ionicons name="calculator" size={9} color={COLORS.warning} />}
                 {dayOccs[0].leave_conflict && <View style={styles.conflictDot} />}
               </View>
             )}
@@ -936,6 +950,18 @@ export default function WorkScheduleScreen() {
                     <Ionicons name="time-outline" size={15} color="white" />
                     <Text style={styles.toolText}>{t(clockFormat === '24h' ? 'schedule.clock24' : 'schedule.clock12')}</Text>
                   </TouchableOpacity>
+                  {/* Hours and sums shown or not - off for a clean picture of the week. */}
+                  <TouchableOpacity
+                    style={[styles.tool, !showFigures && styles.toolOff]}
+                    onPress={toggleFigures}
+                    accessibilityRole="checkbox"
+                    aria-checked={showFigures}
+                    accessibilityLabel={figuresLabel}
+                    accessibilityHint={t('schedule.figuresHint')}
+                  >
+                    <Ionicons name={showFigures ? 'checkbox' : 'square-outline'} size={15} color={showFigures ? COLORS.primaryLight : 'white'} />
+                    <Text style={styles.toolText}>{figuresLabel}</Text>
+                  </TouchableOpacity>
                 </View>
               </View>
 
@@ -966,7 +992,7 @@ export default function WorkScheduleScreen() {
               )}
 
               {/* One person's week and month: hours, shifts and pay. */}
-              {summary && (
+              {summary && showFigures && (
                 <View style={styles.summaryCard}>
                   <View style={styles.summaryCols}>
                     <View style={styles.summaryCol}>
@@ -1003,7 +1029,7 @@ export default function WorkScheduleScreen() {
                   )}
                 </View>
               )}
-              {canManage && canPay && selectedUserId && summary && summary.estimated_pay > 0 && !summary.on_payroll && (
+              {showFigures && canManage && canPay && selectedUserId && summary && summary.estimated_pay > 0 && !summary.on_payroll && (
                 schedulePayment ? (
                   <View style={styles.paidCard}>
                     <Ionicons name="checkmark-circle" size={18} color={COLORS.success} />
@@ -1069,10 +1095,12 @@ export default function WorkScheduleScreen() {
                             <View style={[styles.personDot, { backgroundColor: color }]} />
                             <Avatar uri={p.picture} name={p.name} size={22} />
                             <Text style={styles.personName} numberOfLines={1}>{p.name}</Text>
-                            <Text style={styles.personHours}>
-                              {hours > 0 ? t('schedule.weekHours').replace('{hours}', hoursNumber(hours)) : ''}
-                              {showMoney && (payByPerson[p.user_id] || 0) > 0 ? ` · ${formatMoney(payByPerson[p.user_id])}` : ''}
-                            </Text>
+                            {showFigures && (
+                              <Text style={styles.personHours}>
+                                {hours > 0 ? t('schedule.weekHours').replace('{hours}', hoursNumber(hours)) : ''}
+                                {showMoney && (payByPerson[p.user_id] || 0) > 0 ? ` · ${formatMoney(payByPerson[p.user_id])}` : ''}
+                              </Text>
+                            )}
                           </TouchableOpacity>
                           <View style={styles.cellRow}>
                             {weekDays.map((d) => renderCell(p.user_id, d, color))}
@@ -1082,8 +1110,8 @@ export default function WorkScheduleScreen() {
                     })}
                     <Text style={styles.gridHint}>
                       {t('schedule.gridHintNew')}
-                      {weekHours > 0 ? `  ·  ${t('schedule.weekTotal').replace('{hours}', hoursNumber(weekHours))}` : ''}
-                      {showMoney && weekPay > 0 ? ` · ${formatMoney(weekPay)}` : ''}
+                      {showFigures && weekHours > 0 ? `  ·  ${t('schedule.weekTotal').replace('{hours}', hoursNumber(weekHours))}` : ''}
+                      {showFigures && showMoney && weekPay > 0 ? ` · ${formatMoney(weekPay)}` : ''}
                     </Text>
                   </View>
                 )
@@ -1104,7 +1132,16 @@ export default function WorkScheduleScreen() {
                           {format(dayDate(d), 'EEEE, d MMMM', { locale: dateLocale }).replace(/^./, (c) => c.toUpperCase())}
                           {holidays[d] ? ` · ${holidays[d]}` : ''}
                         </Text>
-                        {dayOccs.map((o) => (
+                        {dayOccs.map((o) => {
+                          // Whose, how long and the pay - the hours and the pay only while shown.
+                          const meta = [
+                            canManage ? nameOf(o.user_id) : '',
+                            !showFigures ? '' : o.adjusted
+                              ? t('schedule.hoursAdjusted').replace('{planned}', hoursNumber(o.scheduled_hours)).replace('{hours}', hoursNumber(o.hours))
+                              : t('schedule.lengthHours').replace('{hours}', hoursNumber(o.hours)),
+                            showFigures && showMoney && payOf(o) ? `${formatMoney(payOf(o) as number)} ${basisLabel(o.user_id)}` : '',
+                          ].filter(Boolean).join(' · ');
+                          return (
                           <TouchableOpacity
                             key={`${o.shift_id}-${o.date}`}
                             style={styles.listCard}
@@ -1115,20 +1152,15 @@ export default function WorkScheduleScreen() {
                             <View style={[styles.listBar, { backgroundColor: personColor(o.user_id) }]} />
                             <View style={{ flex: 1 }}>
                               <Text style={styles.listTime}>{rangeText(o.start_time, o.end_time, clockFormat)}</Text>
-                              <Text style={styles.listMeta}>
-                                {canManage ? `${nameOf(o.user_id)} · ` : ''}
-                                {o.adjusted
-                                  ? t('schedule.hoursAdjusted').replace('{planned}', hoursNumber(o.scheduled_hours)).replace('{hours}', hoursNumber(o.hours))
-                                  : t('schedule.lengthHours').replace('{hours}', hoursNumber(o.hours))}
-                                {showMoney && payOf(o) ? ` · ${formatMoney(payOf(o) as number)} ${basisLabel(o.user_id)}` : ''}
-                              </Text>
+                              {meta ? <Text style={styles.listMeta}>{meta}</Text> : null}
                               {o.note ? <Text style={styles.listNote}>{o.note}</Text> : null}
                               {o.leave_conflict && <Text style={styles.listConflict}>{t('schedule.leaveConflict')}</Text>}
                             </View>
                             {o.repeat_pattern !== 'none' && <Ionicons name="repeat" size={16} color={COLORS.textSecondary} />}
                             {canManage && <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />}
                           </TouchableOpacity>
-                        ))}
+                          );
+                        })}
                       </View>
                     );
                   })}
@@ -1408,6 +1440,8 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border,
   },
   toolText: { fontSize: 12, fontWeight: '600', color: 'white' },
+  // The switch while hours and sums are hidden - seen at a glance.
+  toolOff: { borderColor: COLORS.primaryLight, borderStyle: 'dashed' },
   summaryCard: { backgroundColor: COLORS.surface, borderRadius: 14, padding: 14, marginBottom: 12 },
   summaryCols: { flexDirection: 'row', alignItems: 'stretch' },
   summaryCol: { flex: 1, alignItems: 'center', paddingHorizontal: 4 },

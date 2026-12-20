@@ -5970,6 +5970,10 @@ export const translations: Translations = {
   'schedule.noticesSeen': { bg: 'Разбрах', en: 'Got it' },
   'schedule.noticeOpenWeek': { bg: 'Отваря седмицата на смяната', en: 'Opens the week of the shift' },
   'schedule.noticesMoreOne': { bg: 'И още 1 промяна', en: 'And 1 more change' },
+  // The schedule's hours and sums on or off - off for a clean screenshot.
+  'schedule.figuresHoursMoney': { bg: 'Часове и суми', en: 'Hours and pay' },
+  'schedule.figuresHours': { bg: 'Часове', en: 'Hours' },
+  'schedule.figuresHint': { bg: 'Махнете отметката за чиста снимка на графика', en: 'Untick for a clean picture of the schedule' },
   'schedule.noticesMore': { bg: 'И още {count} промени', en: 'And {count} more changes' },
   'schedule.noticesCount': { bg: 'Непрочетени промени: {count}', en: 'Unread changes: {count}' },
   'schedule.copyWeekTitle': { bg: 'Копиране на предната седмица', en: 'Copy last week' },

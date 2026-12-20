@@ -208,3 +208,40 @@ test('the days of a week add up to its pay, to the cent', async ({ page, request
   expect(message).toMatch(/Ср \d+\.\d+ +08:50–14:00 +20,67\s€/);
   expect(message).toMatch(/Бруто: 62,00\s€ \(15,5 ч × 4,00\s€\)/);
 });
+
+// For a picture of the week to send: „Часове и суми“ unticked hides every
+// hour and sum - the shifts' times stay - and stays so on this device.
+test('hours and sums hidden for a clean picture of the week', async ({ page, request, context }) => {
+  await answerConnectionChecks(context);
+  const { email, headers } = await openAccount(request, 'snimka');
+  const person = await (await request.post('/api/employees', { headers, data: { name: 'Мила Примерова' } })).json();
+  const added = await request.post('/api/schedule/shifts', {
+    headers,
+    data: { user_id: `person:${person.id}`, date: mondayBefore(0), start_time: '08:00', end_time: '16:00', hourly_rate: 5 },
+  });
+  expect(added.ok()).toBeTruthy();
+
+  await signIn(page, email);
+  await page.goto('/work-schedule');
+  const monday = () => page.getByLabel(/^Мила Примерова, понеделник/);
+  await expect(monday()).toContainText('40,00');
+  await expect(page.getByText(/^8 ч · 40,00\s€$/)).toHaveCount(1);
+
+  const figures = () => page.getByRole('checkbox', { name: 'Часове и суми' });
+  await expect(figures()).toHaveAttribute('aria-checked', 'true');
+  await figures().click();
+  await expect(figures()).toHaveAttribute('aria-checked', 'false');
+  await expect(monday()).toContainText('08:00');
+  await expect(monday()).toContainText('16:00');
+  await expect(monday()).not.toContainText('40,00');
+  await expect(page.getByText(/^8 ч · 40,00\s€$/)).toHaveCount(0);
+  await expect(page.getByText(/общо 8 ч за седмицата/)).toHaveCount(0);
+
+  // Kept after a reload; ticked again, all back.
+  await page.reload();
+  await expect(figures()).toHaveAttribute('aria-checked', 'false');
+  await expect(monday()).not.toContainText('40,00');
+  await figures().click();
+  await expect(monday()).toContainText('40,00');
+  await expect(page.getByText(/^8 ч · 40,00\s€$/)).toHaveCount(1);
+});
