@@ -5973,6 +5973,10 @@ export const translations: Translations = {
   // The schedule's hours and sums on or off - off for a clean screenshot.
   'schedule.figuresHoursMoney': { bg: 'Часове и суми', en: 'Hours and pay' },
   'schedule.figuresHours': { bg: 'Часове', en: 'Hours' },
+  // The week as a picture for the team: names and times, no hours or pay.
+  'schedule.sharePicture': { bg: 'Сподели като снимка', en: 'Share as a picture' },
+  'schedule.pictureSaved': { bg: 'Снимката на графика е запазена', en: 'The schedule picture is saved' },
+  'schedule.pictureError': { bg: 'Снимката не можа да се направи. Опитайте отново.', en: 'The picture could not be made. Please try again.' },
   'schedule.figuresHint': { bg: 'Махнете отметката за чиста снимка на графика', en: 'Untick for a clean picture of the schedule' },
   'schedule.noticesMore': { bg: 'И още {count} промени', en: 'And {count} more changes' },
   'schedule.noticesCount': { bg: 'Непрочетени промени: {count}', en: 'Unread changes: {count}' },

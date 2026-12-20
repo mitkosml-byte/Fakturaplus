@@ -3,6 +3,7 @@
 // the shifts are hers alone, on the week shown; the clock in AM/PM, kept
 // with the account; last week copied into an empty one; one day changed,
 // one removed. Invented people only.
+const fs = require('fs');
 const { test, expect } = require('@playwright/test');
 const { answerConnectionChecks, openAccount, signIn, businessDay } = require('./helpers');
 
@@ -244,4 +245,31 @@ test('hours and sums hidden for a clean picture of the week', async ({ page, req
   await figures().click();
   await expect(monday()).toContainText('40,00');
   await expect(page.getByText(/^8 ч · 40,00\s€$/)).toHaveCount(1);
+});
+
+// The week as a picture for the team - the names and the shifts' times -
+// drawn in the browser; where files cannot be shared (a computer, as here)
+// it is saved: a sharp PNG named after its week.
+test('the week shared as a picture', async ({ page, request, context }) => {
+  await answerConnectionChecks(context);
+  const { email, headers } = await openAccount(request, 'kartina');
+  const person = await (await request.post('/api/employees', { headers, data: { name: 'Мила Примерова' } })).json();
+  const added = await request.post('/api/schedule/shifts', {
+    headers,
+    data: { user_id: `person:${person.id}`, date: mondayBefore(0), start_time: '08:00', end_time: '16:00' },
+  });
+  expect(added.ok()).toBeTruthy();
+
+  await signIn(page, email);
+  await page.goto('/work-schedule');
+  await expect(page.getByLabel(/^Мила Примерова, понеделник/)).toContainText('08:00');
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Сподели като снимка' }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe(`grafik_${mondayBefore(0)}.png`);
+  const png = fs.readFileSync(await download.path());
+  expect(png.subarray(1, 4).toString()).toBe('PNG');
+  expect(png.readUInt32BE(16)).toBe(1260);
+  await expect(page.getByText('Снимката на графика е запазена', { exact: true })).toBeVisible();
 });

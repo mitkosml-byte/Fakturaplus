@@ -20,6 +20,7 @@ import {
   TextInput,
   ActivityIndicator,
   ImageBackground,
+  Platform,
   useWindowDimensions,
 } from 'react-native';
 import { RefreshControl } from '../src/components/RefreshControl';
@@ -54,6 +55,7 @@ import { clockOf, clockShort, clockText, hoursNumber, rangeText, readHours } fro
 import { readRecentTimes } from '../src/utils/recentShiftTimes';
 import { withNotice } from '../src/utils/shiftNotice';
 import { readShowFigures, rememberShowFigures } from '../src/utils/scheduleFigures';
+import { drawSchedulePicture, shareSchedulePicture, PictureCell } from '../src/utils/schedulePicture';
 
 const BACKGROUND_IMAGE = 'https://images.unsplash.com/photo-1571161535093-e7642c4bd0c8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjh8MHwxfHNlYXJjaHwzfHxjYWxtJTIwbmF0dXJlJTIwbGFuZHNjYXBlfGVufDB8fHxibHVlfDE3Njk3OTQ3ODF8MA&ixlib=rb-4.1.0&q=85';
 
@@ -595,6 +597,61 @@ export default function WorkScheduleScreen() {
     if (how === 'copied') Toast.success(t('schedule.shareCopied'));
   };
 
+  // The week as a picture for the team: the names and the shifts' times,
+  // never hours or pay - everyone with a shift or leave that week (or the
+  // one person picked), not only those that fit on the screen.
+  const shareWeekPicture = async () => {
+    const keys = canManage
+      ? rows.map((p) => p.user_id).filter((key) => key === selectedUserId
+        || weekDays.some((d) => (byPersonDay[key]?.[d]?.length ?? 0) > 0 || !!leaveByPersonDay[key]?.[d]))
+      : Array.from(new Set(occurrences.map((o) => o.user_id)));
+    if (keys.length === 0) {
+      Toast.info(t('schedule.shareEmpty'));
+      return;
+    }
+    const end = addDays(weekStart, 6);
+    const at = (d: Date, pattern: string) => format(d, pattern, { locale: dateLocale });
+    const period = weekStart.getFullYear() !== end.getFullYear()
+      ? `${at(weekStart, 'd MMMM yyyy')} – ${at(end, 'd MMMM yyyy')}`
+      : weekStart.getMonth() !== end.getMonth()
+        ? `${at(weekStart, 'd MMMM')} – ${at(end, 'd MMMM yyyy')}`
+        : `${at(weekStart, 'd')} – ${at(end, 'd MMMM yyyy')}`;
+    const short = (hhmm: string) => clockShort(hhmm, clockFormat).replace(':00', '');
+    const cellOf = (key: string, d: string): PictureCell => {
+      const dayOccs = byPersonDay[key]?.[d] || [];
+      if (dayOccs.length === 1) {
+        return { kind: 'shift', lines: [clockShort(dayOccs[0].start_time, clockFormat), clockShort(dayOccs[0].end_time, clockFormat)] };
+      }
+      if (dayOccs.length > 1) {
+        return {
+          kind: 'shift',
+          lines: [
+            ...dayOccs.slice(0, 2).map((o) => `${short(o.start_time)}–${short(o.end_time)}`),
+            ...(dayOccs.length > 2 ? [`+${dayOccs.length - 2}`] : []),
+          ],
+        };
+      }
+      const leave = leaveByPersonDay[key]?.[d];
+      return leave ? { kind: 'leave', label: t(`schedule.leaveShort_${leave.leave_type}`), color: LEAVE_COLORS[leave.leave_type] } : null;
+    };
+    try {
+      const picture = drawSchedulePicture({
+        title: t('schedule.title'),
+        period,
+        days: weekDays.map((d) => ({
+          name: at(dayDate(d), 'EEEEEE').replace(/^./, (c) => c.toUpperCase()),
+          date: at(dayDate(d), 'd.MM'),
+          holiday: !!holidays[d],
+        })),
+        rows: keys.map((key) => ({ name: nameOf(key) || user?.name || '', color: personColor(key), cells: weekDays.map((d) => cellOf(key, d)) })),
+      });
+      const how = await shareSchedulePicture(picture, `grafik_${weekDays[0]}.png`, `${t('schedule.title')} ${period}`);
+      if (how === 'saved') Toast.success(t('schedule.pictureSaved'));
+    } catch {
+      Alert.alert(t('common.error'), t('schedule.pictureError'));
+    }
+  };
+
   // ---- leave from the schedule -----------------------------------------
   const openLeave = (personKey: string, day: string) => {
     if (!employeeIdByKey[personKey]) return;
@@ -950,6 +1007,13 @@ export default function WorkScheduleScreen() {
                     <Ionicons name="time-outline" size={15} color="white" />
                     <Text style={styles.toolText}>{t(clockFormat === '24h' ? 'schedule.clock24' : 'schedule.clock12')}</Text>
                   </TouchableOpacity>
+                  {/* The week as a picture - drawn in the browser, where the app runs. */}
+                  {Platform.OS === 'web' && (
+                    <TouchableOpacity style={styles.tool} onPress={shareWeekPicture} accessibilityRole="button">
+                      <Ionicons name="image-outline" size={15} color="white" />
+                      <Text style={styles.toolText}>{t('schedule.sharePicture')}</Text>
+                    </TouchableOpacity>
+                  )}
                   {/* Hours and sums shown or not - off for a clean picture of the week. */}
                   <TouchableOpacity
                     style={[styles.tool, !showFigures && styles.toolOff]}
