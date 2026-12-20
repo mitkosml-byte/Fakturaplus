@@ -114,6 +114,17 @@ export default function WorkScheduleScreen() {
   const [weekStart, setWeekStart] = useState<Date>(mondayOf(
     openedDay && /^\d{4}-\d{2}-\d{2}$/.test(openedDay) ? dayDate(openedDay) : new Date(),
   ));
+  // The week left by „Към тази седмица“ - one tap back to it, until the
+  // arrows take the schedule elsewhere.
+  const [returnWeek, setReturnWeek] = useState<Date | null>(null);
+  const goToWeek = (monday: Date) => {
+    setReturnWeek(null);
+    setWeekStart(monday);
+  };
+  const jumpToThisWeek = () => {
+    setReturnWeek(weekStart);
+    setWeekStart(mondayOf(new Date()));
+  };
   const weekDays = useMemo(() => Array.from({ length: 7 }, (_, i) => toDateStr(addDays(weekStart, i))), [weekStart]);
   const today = toDateStr(new Date());
   const thisWeek = toDateStr(mondayOf(new Date())) === weekDays[0];
@@ -932,7 +943,7 @@ export default function WorkScheduleScreen() {
                     <TouchableOpacity
                       key={n.id}
                       style={styles.noticeRow}
-                      onPress={() => setWeekStart(mondayOf(dayDate(n.date)))}
+                      onPress={() => goToWeek(mondayOf(dayDate(n.date)))}
                       accessibilityRole="button"
                       accessibilityHint={t('schedule.noticeOpenWeek')}
                     >
@@ -946,10 +957,10 @@ export default function WorkScheduleScreen() {
                 </View>
               )}
 
-              {/* The week: back, forward, back to this one. */}
+              {/* The week: back, forward, to this one - and back to the week left. */}
               <View style={styles.weekBar}>
                 <TouchableOpacity
-                  onPress={() => setWeekStart(subWeeks(weekStart, 1))}
+                  onPress={() => goToWeek(subWeeks(weekStart, 1))}
                   style={styles.weekArrow}
                   accessibilityRole="button"
                   accessibilityLabel={t('schedule.prevWeek')}
@@ -958,14 +969,23 @@ export default function WorkScheduleScreen() {
                 </TouchableOpacity>
                 <View style={styles.weekMid}>
                   <Text style={styles.weekLabel}>{weekLabel}</Text>
-                  {!thisWeek && (
-                    <TouchableOpacity onPress={() => setWeekStart(mondayOf(new Date()))} accessibilityRole="button" hitSlop={6}>
+                  {!thisWeek ? (
+                    <TouchableOpacity onPress={jumpToThisWeek} accessibilityRole="button" hitSlop={6}>
                       <Text style={styles.todayLink}>{t('schedule.backToThisWeek')}</Text>
                     </TouchableOpacity>
-                  )}
+                  ) : returnWeek ? (
+                    <TouchableOpacity onPress={() => goToWeek(returnWeek)} accessibilityRole="button" hitSlop={6}>
+                      <Text style={styles.todayLink}>
+                        {t('schedule.backToWeek').replace(
+                          '{week}',
+                          `${format(returnWeek, 'd MMM', { locale: dateLocale })} – ${format(addDays(returnWeek, 6), 'd MMM', { locale: dateLocale })}`,
+                        )}
+                      </Text>
+                    </TouchableOpacity>
+                  ) : null}
                 </View>
                 <TouchableOpacity
-                  onPress={() => setWeekStart(addWeeks(weekStart, 1))}
+                  onPress={() => goToWeek(addWeeks(weekStart, 1))}
                   style={styles.weekArrow}
                   accessibilityRole="button"
                   accessibilityLabel={t('schedule.nextWeek')}

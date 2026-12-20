@@ -5988,6 +5988,8 @@ export const translations: Translations = {
   'schedule.copyWeekSkipped': { bg: '({count} прескочени - денят е зает или човекът е в отпуск)', en: '({count} skipped - the day is taken or the person is on leave)' },
   'schedule.shareEmpty': { bg: 'Тази седмица още няма смени', en: 'This week has no shifts yet' },
   'schedule.shareCopied': { bg: 'Графикът е копиран - поставете го в съобщение', en: 'The schedule is copied - paste it into a message' },
+  // After „Към тази седмица“: one tap back to the week left.
+  'schedule.backToWeek': { bg: 'Обратно към {week}', en: 'Back to {week}' },
   'schedule.prevWeek': { bg: 'Предна седмица', en: 'Previous week' },
   'schedule.nextWeek': { bg: 'Следваща седмица', en: 'Next week' },
   'schedule.backToThisWeek': { bg: 'Към тази седмица', en: 'Back to this week' },

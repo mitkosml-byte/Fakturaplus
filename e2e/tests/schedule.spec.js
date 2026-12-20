@@ -273,3 +273,28 @@ test('the week shared as a picture', async ({ page, request, context }) => {
   expect(png.readUInt32BE(16)).toBe(1260);
   await expect(page.getByText('Снимката на графика е запазена', { exact: true })).toBeVisible();
 });
+
+// „Към тази седмица“ is one tap; so is the way back to the week left.
+test('back to the week left after jumping to this week', async ({ page, request, context }) => {
+  await answerConnectionChecks(context);
+  const { email } = await openAccount(request, 'obratno');
+  await signIn(page, email);
+  await page.goto('/work-schedule');
+  const week = page.getByText(/^\d+ \S+ – \d+ \S+ \d{4}$/).first();
+  const thisWeek = await week.textContent();
+  await page.getByLabel('Следваща седмица', { exact: true }).click();
+  await page.getByLabel('Следваща седмица', { exact: true }).click();
+  await expect(week).not.toHaveText(thisWeek);
+  const planned = await week.textContent();
+
+  await page.getByText('Към тази седмица', { exact: true }).click();
+  await expect(week).toHaveText(thisWeek);
+  await page.getByText(/^Обратно към /).click();
+  await expect(week).toHaveText(planned);
+  // Moved on with the arrows, there is nothing to go back to.
+  await page.getByText('Към тази седмица', { exact: true }).click();
+  await page.getByLabel('Предна седмица', { exact: true }).click();
+  await page.getByLabel('Следваща седмица', { exact: true }).click();
+  await expect(week).toHaveText(thisWeek);
+  await expect(page.getByText(/^Обратно към /)).toHaveCount(0);
+});
