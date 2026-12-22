@@ -1355,7 +1355,7 @@ export default function UsersManagementScreen() {
                 
                 <View style={styles.codeBox}>
                   <Text style={styles.linkText} selectable numberOfLines={2}>{invitationLink}</Text>
-                  <Text style={styles.codeSmall}>{t('users.code')}: {invitationCode}</Text>
+                  <Text style={styles.codeSmall} testID="invitation-code">{t('users.code')}: {invitationCode}</Text>
                 </View>
 
                 <View style={styles.codeActions}>

@@ -142,7 +142,8 @@ test('a person locked out of their account gets a new one and keeps their shifts
   await page.getByLabel('Новият имейл', { exact: true }).fill(newEmail);
   await page.getByText('Създай покана', { exact: true }).last().click();
   await expect(page.getByText('Поканата е създадена!', { exact: true })).toBeVisible();
-  const code = ((await page.getByText(/^Код: /).textContent()) || '').replace('Код:', '').trim();
+  // The code in the window just made (the waiting invitation in the list behind it shows it too).
+  const code = ((await page.getByTestId('invitation-code').textContent()) || '').replace('Код:', '').trim();
   expect(code).toMatch(/^[A-Z0-9]{8}$/);
 
   // Мила, with her new account, from the link.
