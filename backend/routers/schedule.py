@@ -975,7 +975,9 @@ async def list_schedule_payments(
         return {"payments": []}
 
     query: Dict[str, Any] = {"company_id": company_id, "period_start": {"$lte": end}, "period_end": {"$gte": start}}
-    if _can_manage_schedule(current_user):
+    # What others were paid is the payroll's, as marking it is; anyone
+    # sees their own.
+    if "manage_payroll" in set(current_user.permissions or []):
         if user_id:
             query["user_id"] = user_id
     else:

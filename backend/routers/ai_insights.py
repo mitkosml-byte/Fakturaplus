@@ -171,9 +171,13 @@ async def build_business_chat_digest(current_user: User) -> dict:
 
     # Work Schedule hours/unpaid amount/who's on leave - gated by
     # manage_budget, same as /work-schedule itself for a manager's view of it.
+    # Its sums are pay: for whoever keeps the payroll, as on the screen.
     schedule = None
     if "manage_budget" in perms:
         schedule = await _business_digest_schedule(company_id, this_month_start, this_month_end)
+        if "manage_payroll" not in perms:
+            schedule.pop("estimated_pay", None)
+            schedule.pop("unpaid_amount", None)
 
     # Personal-wallet status - gated by view_personal_wallet, same as the
     # real /personal-wallet/summary endpoint. Compact on purpose: the full

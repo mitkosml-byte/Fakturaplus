@@ -293,7 +293,7 @@ async def new_account_for_person(employee_id: str, body: NewAccount, current_use
         raise HTTPException(status_code=400, detail=NEW_ACCOUNT_SELF)
     email = body.email.strip().lower()
     old = await server.db.users.find_one(
-        {"user_id": old_id}, {"_id": 0, "email": 1, "company_id": 1, "role": 1, "permissions": 1},
+        {"user_id": old_id}, {"_id": 0, "email": 1, "company_id": 1, "role": 1, "permissions": 1, "permissions_schema_version": 1},
     ) or {}
     if (old.get("email") or "").lower() == email:
         raise HTTPException(status_code=400, detail=NEW_ACCOUNT_SAME_EMAIL)
@@ -326,7 +326,7 @@ async def new_account_for_person(employee_id: str, body: NewAccount, current_use
     )
     invitation = Invitation(
         company_id=company_id, invited_by=current_user.user_id, email=email, role=role,
-        permissions=resolve_permissions(role, here.get("permissions")), employee_id=employee_id,
+        permissions=effective_permissions({**here, "role": role}), employee_id=employee_id,
     )
     await server.db.invitations.insert_one(invitation.model_dump())
     await audit_service.log_action(
@@ -491,7 +491,9 @@ async def accept_invitation_code(current_user: User, raw_code: str) -> dict:
         if await company_has_other_members(current_user.company_id, current_user.user_id):
             raise HTTPException(status_code=400, detail="Вече сте член на фирма. Първо напуснете текущата фирма.")
 
-    invitation_permissions = invitation.get("permissions") or resolve_permissions(invitation["role"], None)
+    # The rights exactly as ticked in the invitation, with the version of
+    # the list they were ticked from - nothing added on top when read.
+    invitation_permissions, rights_version = invitation_rights(invitation)
 
     # Preserve whatever company/role the user is switching away from as a
     # membership, so they can switch back to it later - unless it is the
@@ -506,7 +508,9 @@ async def accept_invitation_code(current_user: User, raw_code: str) -> dict:
             await remove_untouched_company(current_user.company_id)
         else:
             await ensure_membership(current_user.user_id, current_user.company_id, current_user.role, current_user.permissions)
-    await ensure_membership(current_user.user_id, invitation["company_id"], invitation["role"], invitation_permissions)
+    await ensure_membership(
+        current_user.user_id, invitation["company_id"], invitation["role"], invitation_permissions, rights_version,
+    )
 
     # Accept invitation - link user to company (this becomes their new
     # active company/role; for a счетоводител accepting a 2nd+ invitation
@@ -517,6 +521,7 @@ async def accept_invitation_code(current_user: User, raw_code: str) -> dict:
             "company_id": invitation["company_id"],
             "role": invitation["role"],
             "permissions": invitation_permissions,
+            "permissions_schema_version": rights_version,
         }}
     )
 
@@ -605,10 +610,9 @@ async def switch_active_company(request: Request, current_user: User = Depends(g
     if current_user.company_id:
         await ensure_membership(current_user.user_id, current_user.company_id, current_user.role, current_user.permissions)
 
-    target_permissions = membership.get("permissions") or resolve_permissions(membership["role"], None)
     await server.db.users.update_one(
         {"user_id": current_user.user_id},
-        {"$set": {"company_id": target_company_id, "role": membership["role"], "permissions": target_permissions}}
+        {"$set": {"company_id": target_company_id, **membership_rights(membership)}}
     )
 
     user_doc = await server.db.users.find_one({"user_id": current_user.user_id}, {"_id": 0})

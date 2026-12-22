@@ -556,6 +556,9 @@ class Invitation(BaseModel):
     # The person of the team this access is for (services/people): taken
     # up, the account becomes theirs instead of a new person.
     employee_id: Optional[str] = None
+    # The rights list the permissions were ticked from (see sanitize_user):
+    # taken up later, they stay exactly as chosen.
+    permissions_schema_version: int = Field(default_factory=lambda: PERMISSIONS_SCHEMA_VERSION)
 
 class InvitationCreate(BaseModel):
     email: Optional[str] = None
@@ -1200,27 +1203,37 @@ def sanitize_user(user_doc: dict) -> dict:
     # sign in on follows it.
     user_doc.setdefault("theme", None)
     user_doc.setdefault("time_format", None)
-    role = user_doc.get("role", "staff")
-    if not user_doc.get("permissions"):
-        user_doc["permissions"] = resolve_permissions(role, None)
-    elif role == "owner":
-        user_doc["permissions"] = sorted(set(user_doc["permissions"]) | ROLE_PERMISSIONS.get("owner", set()))
-    else:
-        stamped_version = user_doc.get("permissions_schema_version", 1)
-        if stamped_version < PERMISSIONS_SCHEMA_VERSION:
-            defaults = set()
-            for version, added in _PERMISSIONS_ADDED_AT_VERSION.items():
-                if stamped_version < version:
-                    defaults |= ROLE_PERMISSIONS.get(role, set()) & added
-            # Payroll used to come with "Бюджет": whoever had it keeps
-            # payroll rather than losing a screen they used.
-            if stamped_version < 6 and "manage_budget" in user_doc["permissions"]:
-                defaults.add("manage_payroll")
-            # Invoices used to come with entering revenue: kept likewise.
-            if stamped_version < 7 and "add_revenue" in user_doc["permissions"]:
-                defaults.add("issue_invoices")
-            user_doc["permissions"] = sorted(set(user_doc["permissions"]) | defaults)
+    user_doc["permissions"] = effective_permissions(user_doc)
     return user_doc
+
+
+def effective_permissions(doc: dict) -> List[str]:
+    """What a member may do, from a stored role, list and version - a user
+    document or a membership (see sanitize_user's docstring). An empty list
+    with no version is from before lists were kept: the role's own. With a
+    version it was chosen, nothing ticked included."""
+    role = doc.get("role") or "staff"
+    stored = doc.get("permissions") or []
+    if role == "owner":
+        return sorted(set(stored) | ROLE_PERMISSIONS.get("owner", set()))
+    stamped = doc.get("permissions_schema_version")
+    if not stored and not stamped:
+        return resolve_permissions(role, None)
+    stamped_version = stamped or 1
+    if stamped_version >= PERMISSIONS_SCHEMA_VERSION:
+        return sorted(stored)
+    defaults = set()
+    for version, added in _PERMISSIONS_ADDED_AT_VERSION.items():
+        if stamped_version < version:
+            defaults |= ROLE_PERMISSIONS.get(role, set()) & added
+    # Payroll used to come with "Бюджет": whoever had it keeps
+    # payroll rather than losing a screen they used.
+    if stamped_version < 6 and "manage_budget" in stored:
+        defaults.add("manage_payroll")
+    # Invoices used to come with entering revenue: kept likewise.
+    if stamped_version < 7 and "add_revenue" in stored:
+        defaults.add("issue_invoices")
+    return sorted(set(stored) | defaults)
 
 def simple_scope_query(company_id: Optional[str], user_id: str, **extra) -> dict:
     """Shared shape for the budget/employees/assets/items endpoints: scope
@@ -1368,6 +1381,61 @@ _PERMISSIONS_ADDED_AT_VERSION = {
     7: {"issue_invoices"},
 }
 
+# When each version went live (UTC). Stamped on everything that sets rights
+# now; for what was written before - an invitation, the account that took
+# it up - the day says which list its rights were chosen from.
+PERMISSIONS_VERSION_STARTED = {
+    2: datetime(2026, 9, 26, 1, 48, tzinfo=timezone.utc),
+    3: datetime(2026, 9, 26, 10, 48, tzinfo=timezone.utc),
+    4: datetime(2026, 10, 4, 12, 2, tzinfo=timezone.utc),
+    5: datetime(2026, 10, 4, 14, 18, tzinfo=timezone.utc),
+    6: datetime(2026, 11, 16, 0, 21, tzinfo=timezone.utc),
+    7: datetime(2026, 11, 16, 17, 58, tzinfo=timezone.utc),
+}
+
+
+def permissions_version_at(when: Optional[datetime]) -> int:
+    """The rights version in force at this moment; 1 when it is not known."""
+    if not isinstance(when, datetime):
+        return 1
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    version = 1
+    for number, started in sorted(PERMISSIONS_VERSION_STARTED.items()):
+        if when >= started:
+            version = number
+    return version
+
+
+def invitation_rights(invitation: dict) -> Tuple[List[str], int]:
+    """The rights an invitation gives and the version of the list they were
+    ticked from. The owner's choice is kept as made - nothing ticked
+    included; only an invitation from before invitations carried rights
+    gives the role's own."""
+    chosen = invitation.get("permissions")
+    if chosen is None:
+        return resolve_permissions(invitation.get("role") or "staff", None), PERMISSIONS_SCHEMA_VERSION
+    version = invitation.get("permissions_schema_version") or permissions_version_at(invitation.get("created_at"))
+    return list(chosen), version
+
+
+def membership_rights(membership: dict) -> Dict[str, Any]:
+    """The account's role, rights and their version for working in the
+    company of this membership. One from before versions were kept leaves
+    the account's own version as it is."""
+    stored = membership.get("permissions")
+    version = membership.get("permissions_schema_version")
+    if stored or (stored is not None and version):
+        fields: Dict[str, Any] = {"role": membership["role"], "permissions": stored}
+        if version:
+            fields["permissions_schema_version"] = version
+        return fields
+    return {
+        "role": membership["role"],
+        "permissions": resolve_permissions(membership["role"], None),
+        "permissions_schema_version": PERMISSIONS_SCHEMA_VERSION,
+    }
+
 ROLE_CONFIGURABLE_PERMISSIONS = {
     "manager": _STAFF_LIKE_CONFIGURABLE,
     "staff": _STAFF_LIKE_CONFIGURABLE,
@@ -1475,7 +1543,10 @@ def restricted_data_note(visibility: dict) -> Optional[str]:
         return None
     return f"Сумите и печалбата са без {items} (скрити за вашия достъп) - това не е действителната печалба на фирмата."
 
-async def ensure_membership(user_id: str, company_id: str, role: str, permissions: Optional[List[str]] = None):
+async def ensure_membership(
+    user_id: str, company_id: str, role: str, permissions: Optional[List[str]] = None,
+    permissions_version: Optional[int] = None,
+):
     """Записва (или обновява) връзката потребител-фирма в company_memberships.
 
     users.company_id/role показват само коя фирма е АКТИВНА в момента за
@@ -1483,10 +1554,14 @@ async def ensure_membership(user_id: str, company_id: str, role: str, permission
     automatически "проглежда" правилната фирма веднага щом /companies/switch
     ги смени. company_memberships пази пълния списък, от който се превключва."""
     resolved_permissions = permissions if permissions is not None else resolve_permissions(role, None)
+    # The version of the list these rights come from: the current one for a
+    # list worked out now (an account's own rights are always whole for
+    # it), an invitation's own for the rights it was made with.
+    version = permissions_version or PERMISSIONS_SCHEMA_VERSION
     await db.company_memberships.update_one(
         {"user_id": user_id, "company_id": company_id},
         {
-            "$set": {"role": role, "permissions": resolved_permissions},
+            "$set": {"role": role, "permissions": resolved_permissions, "permissions_schema_version": version},
             "$setOnInsert": {
                 "id": str(uuid.uuid4()),
                 "user_id": user_id,
@@ -1510,13 +1585,15 @@ async def end_membership(user_id: str, company_id: str) -> None:
     fallback = await db.company_memberships.find_one({"user_id": user_id}, {"_id": 0})
     if fallback:
         await db.users.update_one({"user_id": user_id}, {"$set": {
-            "company_id": fallback["company_id"], "role": fallback["role"],
-            "permissions": fallback.get("permissions") or resolve_permissions(fallback["role"], None),
+            "company_id": fallback["company_id"], **membership_rights(fallback),
         }})
     else:
         await db.users.update_one(
             {"user_id": user_id},
-            {"$unset": {"company_id": ""}, "$set": {"role": "staff", "permissions": resolve_permissions("staff", None)}},
+            {"$unset": {"company_id": ""}, "$set": {
+                "role": "staff", "permissions": resolve_permissions("staff", None),
+                "permissions_schema_version": PERMISSIONS_SCHEMA_VERSION,
+            }},
         )
 
 
@@ -7008,14 +7085,13 @@ async def get_team_members(company_id: str) -> List[dict]:
     a different client than this one."""
     users = await db.users.find(
         {"company_id": company_id},
-        {"_id": 0, "user_id": 1, "name": 1, "picture": 1, "role": 1, "permissions": 1}
+        {"_id": 0, "user_id": 1, "name": 1, "picture": 1, "role": 1, "permissions": 1, "permissions_schema_version": 1}
     ).to_list(1000)
     members = []
     existing_ids = set()
     for u in users:
         existing_ids.add(u["user_id"])
-        perms = u.get("permissions") or resolve_permissions(u.get("role", "staff"), None)
-        if "team_collaboration" in perms:
+        if "team_collaboration" in effective_permissions(u):
             members.append({"user_id": u["user_id"], "name": u["name"], "picture": u.get("picture"), "role": u.get("role")})
 
     accountant_memberships = await db.company_memberships.find(
@@ -7804,6 +7880,79 @@ async def end_stale_team_memberships() -> dict:
     return {"ended": ended}
 
 
+async def stamp_invited_rights_version() -> dict:
+    """Before versions were stamped when an invitation was taken up, the
+    rights ticked in it read as a list from long ago: everything added to
+    the role since was put on top - a manager invited with "Бюджет" alone
+    saw pay, profit and the rest. An account (and a membership) that came in
+    by an invitation gets the version of the list that invitation was ticked
+    from, and its rights read exactly as chosen. Nothing else changes: with
+    no invitation found, or an empty list (the role's own), it reads as
+    before; an owner's real edit stamped its own version already."""
+    marker = "invited_rights_version_v1"
+    if await db.data_migrations.find_one({"_id": marker}):
+        return {"skipped": True}
+    by_email: Dict[tuple, dict] = {}
+    by_person: Dict[tuple, dict] = {}
+    async for invitation in db.invitations.find(
+        {"status": "accepted"}, {"_id": 0, "company_id": 1, "email": 1, "employee_id": 1, "created_at": 1},
+    ):
+        keys = []
+        if invitation.get("email"):
+            keys.append((by_email, (invitation["company_id"], invitation["email"].strip().lower())))
+        if invitation.get("employee_id"):
+            keys.append((by_person, (invitation["company_id"], invitation["employee_id"])))
+        made = invitation.get("created_at")
+        for index, key in keys:
+            known = index.get(key)
+            # The latest one is the one whose rights hold.
+            if known is None or (isinstance(made, datetime) and (
+                not isinstance(known.get("created_at"), datetime) or made >= known["created_at"]
+            )):
+                index[key] = invitation
+
+    async def ticked_version(user_id: str, email: Optional[str], company_id: str) -> Optional[int]:
+        invitation = by_email.get((company_id, (email or "").strip().lower())) if email else None
+        if invitation is None:
+            card = await db.employees.find_one({"company_id": company_id, "linked_user_id": user_id}, {"_id": 0, "id": 1})
+            invitation = by_person.get((company_id, card["id"])) if card else None
+        return permissions_version_at(invitation.get("created_at")) if invitation else None
+
+    users = memberships = 0
+    async for user in db.users.find(
+        {"permissions_schema_version": {"$exists": False}, "role": {"$ne": "owner"}, "company_id": {"$nin": [None, ""]}},
+        {"_id": 0, "user_id": 1, "email": 1, "company_id": 1, "permissions": 1},
+    ):
+        if not user.get("permissions"):
+            continue
+        version = await ticked_version(user["user_id"], user.get("email"), user["company_id"])
+        if version is not None:
+            result = await db.users.update_one(
+                {"user_id": user["user_id"], "permissions_schema_version": {"$exists": False}},
+                {"$set": {"permissions_schema_version": version}},
+            )
+            users += result.modified_count
+    async for membership in db.company_memberships.find(
+        {"permissions_schema_version": {"$exists": False}, "role": {"$ne": "owner"}},
+        {"_id": 0, "user_id": 1, "company_id": 1, "permissions": 1},
+    ):
+        if not membership.get("permissions"):
+            continue
+        account = await db.users.find_one({"user_id": membership["user_id"]}, {"_id": 0, "email": 1}) or {}
+        version = await ticked_version(membership["user_id"], account.get("email"), membership["company_id"])
+        if version is not None:
+            result = await db.company_memberships.update_one(
+                {"user_id": membership["user_id"], "company_id": membership["company_id"],
+                 "permissions_schema_version": {"$exists": False}},
+                {"$set": {"permissions_schema_version": version}},
+            )
+            memberships += result.modified_count
+    await db.data_migrations.insert_one({
+        "_id": marker, "done_at": datetime.now(timezone.utc), "users": users, "memberships": memberships,
+    })
+    return {"users": users, "memberships": memberships}
+
+
 async def start_legacy_recurring_expenses() -> dict:
     """Recurring expenses saved before they did anything: they start with
     this month (no questions about months long gone) and ask before
@@ -7903,6 +8052,12 @@ async def run_data_migrations():
             logger.info(f"Memberships left behind by removed employees ended: {result}")
     except Exception:
         logger.exception("Stale team memberships migration failed")
+    try:
+        result = await stamp_invited_rights_version()
+        if result and not result.get("skipped"):
+            logger.info(f"Invited people's rights read as ticked: {result}")
+    except Exception:
+        logger.exception("Invited rights version migration failed")
 
 # ===================== HEALTH CHECK =====================
 

@@ -271,12 +271,14 @@ async def logout(request: Request, response: Response):
     clear_session_cookies(response)
     return {"message": "Успешно излязохте"}
 
-async def _take_up_invitation(user_id: str, invitation: Dict[str, Any], role: str, permissions: List[str]) -> None:
+async def _take_up_invitation(
+    user_id: str, invitation: Dict[str, Any], role: str, permissions: List[str], permissions_version: int,
+) -> None:
     """The account joins the team its invitation was for: a membership, the
     invitation taken, and the person of the team it was for gets this
     account, not a second place."""
     company_id = invitation["company_id"]
-    await ensure_membership(user_id, company_id, role, permissions)
+    await ensure_membership(user_id, company_id, role, permissions, permissions_version)
     await server.db.invitations.update_one({"id": invitation["id"]}, {"$set": {"status": "accepted"}})
     if invitation.get("employee_id"):
         await people.take_card(server.db, company_id, invitation["employee_id"], user_id)
@@ -350,11 +352,16 @@ async def register_user(request: Request, user_data: UserRegister, response: Res
     pilot_place: Optional[Dict[str, Any]] = None
     pilot_joined: Optional[Dict[str, Any]] = None
     company_id: Optional[str]
+    # The version of the rights list: the current one for rights worked out
+    # now, the invitation's own for the rights ticked in it.
+    permissions_version = PERMISSIONS_SCHEMA_VERSION
     if invitation:
         company_id = None if waits else invitation["company_id"]
         role = "staff" if waits else invitation["role"]
-        permissions = resolve_permissions("staff", None) if waits else (
-            invitation.get("permissions") or resolve_permissions(invitation["role"], None))
+        if waits:
+            permissions = resolve_permissions("staff", None)
+        else:
+            permissions, permissions_version = invitation_rights(invitation)
     else:
         # A place in the pilot first, so a refusal leaves nothing behind.
         if pilot_code:
@@ -388,6 +395,7 @@ async def register_user(request: Request, user_data: UserRegister, response: Res
         "picture": None,
         "role": role,
         "permissions": permissions,
+        "permissions_schema_version": permissions_version,
         "password_hash": password_hash,
         "auth_provider": "email",
         "email_verified": not needs_check,
@@ -405,13 +413,16 @@ async def register_user(request: Request, user_data: UserRegister, response: Res
         # once, as when the program sends no email at all.
         waits = False
         role = invitation["role"]
-        permissions = invitation.get("permissions") or resolve_permissions(role, None)
+        permissions, permissions_version = invitation_rights(invitation)
         await server.db.users.update_one({"user_id": user_id}, {
-            "$set": {"company_id": invitation["company_id"], "role": role, "permissions": permissions, "email_verified": True},
+            "$set": {
+                "company_id": invitation["company_id"], "role": role, "permissions": permissions,
+                "permissions_schema_version": permissions_version, "email_verified": True,
+            },
             "$unset": {"pending_invitation_code": ""},
         })
     if invitation and not waits:
-        await _take_up_invitation(user_id, invitation, role, permissions)
+        await _take_up_invitation(user_id, invitation, role, permissions, permissions_version)
 
     # Create session
     session_token = uuid.uuid4().hex
@@ -1042,11 +1053,14 @@ async def get_all_users(current_user: User = Depends(get_current_user)):
     
     users = await server.db.users.find(
         {"company_id": current_user.company_id},
-        {"_id": 0, "user_id": 1, "email": 1, "name": 1, "role": 1, "permissions": 1, "picture": 1, "created_at": 1}
+        {"_id": 0, "user_id": 1, "email": 1, "name": 1, "role": 1, "permissions": 1, "permissions_schema_version": 1,
+         "picture": 1, "created_at": 1}
     ).to_list(1000)
     for u in users:
-        if not u.get("permissions"):
-            u["permissions"] = resolve_permissions(u.get("role", "staff"), None)
+        # The rights as the program works them out - what the person can
+        # do, and what the owner sees ticked when changing them.
+        u["permissions"] = effective_permissions(u)
+        u.pop("permissions_schema_version", None)
 
     # An accountant with access to this company might currently be
     # switched into a DIFFERENT client's data, so their live users.company_id
