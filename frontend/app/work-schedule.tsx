@@ -44,7 +44,8 @@ import {
 } from '../src/types';
 import { useTranslation } from '../src/i18n';
 import { useAuth } from '../src/contexts/AuthContext';
-import { AccessDenied, ScreenEnter, BottomSheet, Avatar, TeamMemberProfileSheet, EdgeScrollRow } from '../src/components';
+import { AccessDenied, ScreenEnter, BottomSheet, Avatar, TeamMemberProfileSheet } from '../src/components';
+import { ChipTabs } from '../src/components/ChipTabs';
 import { ShiftEditor, EditableShift, SchedulePerson } from '../src/components/schedule/ShiftEditor';
 import { ShiftDaySheet } from '../src/components/schedule/ShiftDaySheet';
 import { sheetStyles as s } from '../src/components/schedule/sheetStyles';
@@ -91,6 +92,10 @@ function expandDateRange(startStr: string, endStr: string): string[] {
   }
   return out;
 }
+
+// A day's cell this wide shows two shifts in full ("8:45–12", "14–18:30");
+// narrower (a 360 px phone), the day's start, end and how many shifts.
+const TWO_SHIFTS_MIN_CELL = 48;
 
 const LEAVE_TYPES: LeaveType[] = ['paid', 'unpaid', 'sick'];
 const LEAVE_COLORS: Record<LeaveType, string> = {
@@ -187,6 +192,11 @@ export default function WorkScheduleScreen() {
   const [profileUserId, setProfileUserId] = useState<string | null>(null);
   // The changes to one's own shifts not seen yet.
   const [notices, setNotices] = useState<ScheduleNotice[]>([]);
+  // The few things of the top, each behind one button: share the week, the
+  // rest (copy last week, how it looks, the clock), and whose week is shown.
+  const [shareSheet, setShareSheet] = useState(false);
+  const [moreSheet, setMoreSheet] = useState(false);
+  const [teamSheet, setTeamSheet] = useState(false);
   // Hours and sums on the schedule - off for a clean picture of the week
   // (a screenshot to send the team); the shifts' times stay. Kept on this device.
   const [showFigures, setShowFigures] = useState(true);
@@ -818,6 +828,12 @@ export default function WorkScheduleScreen() {
   const weekRate = weekRates.length === 1 ? weekRates[0] : null;
   const daySheetOccs = daySheet ? (byPersonDay[daySheet.person]?.[daySheet.day] || []) : [];
 
+  // A time as short as it reads: "8:45", "14" - two shifts in a day's cell.
+  const compactClock = (hhmm: string) => clockShort(hhmm, clockFormat).replace(':00', '').replace(/^0(?=\d)/, '');
+  // A day of several shifts: its first start and its last end.
+  const firstStart = (occs: ShiftOccurrence[]) => occs.reduce((a, o) => (o.start_time < a ? o.start_time : a), occs[0].start_time);
+  const lastEnd = (occs: ShiftOccurrence[]) => [...occs].sort((a, b) => a.start_time.localeCompare(b.start_time))[occs.length - 1].end_time;
+
   const renderCell = (personKey: string, day: string, color: string) => {
     const dayOccs = byPersonDay[personKey]?.[day] || [];
     const leave = dayOccs.length === 0 ? leaveByPersonDay[personKey]?.[day] : undefined;
@@ -859,12 +875,24 @@ export default function WorkScheduleScreen() {
           </View>
         ) : dayOccs.length > 1 ? (
           <View style={[styles.shiftChip, { backgroundColor: withAlpha(color, 0.22), borderColor: color }]}>
-            {dayOccs.slice(0, 2).map((o) => (
-              <Text key={`${o.shift_id}-${o.start_time}`} style={styles.shiftChipSmall} numberOfLines={1}>
-                {clockShort(o.start_time, clockFormat).replace(':00', '')}–{clockShort(o.end_time, clockFormat).replace(':00', '')}
-              </Text>
-            ))}
-            {dayOccs.length > 2 && <Text style={styles.shiftChipSmall}>+{dayOccs.length - 2}</Text>}
+            {cellWidth >= TWO_SHIFTS_MIN_CELL ? (
+              <>
+                {dayOccs.slice(0, 2).map((o) => (
+                  <Text key={`${o.shift_id}-${o.start_time}`} style={styles.shiftChipSmall} numberOfLines={1}>
+                    {compactClock(o.start_time)}–{compactClock(o.end_time)}
+                  </Text>
+                ))}
+                {dayOccs.length > 2 && <Text style={styles.shiftChipSmall}>+{dayOccs.length - 2}</Text>}
+              </>
+            ) : (
+              // Too narrow for both: when the day starts and ends, and how
+              // many shifts - a tap shows each.
+              <>
+                <Text style={styles.shiftChipTime} numberOfLines={1}>{clockShort(firstStart(dayOccs), clockFormat)}</Text>
+                <Text style={styles.shiftChipTime} numberOfLines={1}>{clockShort(lastEnd(dayOccs), clockFormat)}</Text>
+                <Text style={styles.shiftChipSmall} numberOfLines={1}>{t('schedule.shiftsTimes').replace('{count}', String(dayOccs.length))}</Text>
+              </>
+            )}
             {dayPay > 0 && <Text style={styles.shiftChipPay} numberOfLines={1}>{cellMoney(dayPay)}</Text>}
           </View>
         ) : leave ? (
@@ -911,19 +939,27 @@ export default function WorkScheduleScreen() {
             <TouchableOpacity onPress={() => router.back()} style={styles.iconButton} accessibilityLabel={t('common.back')}>
               <Ionicons name="arrow-back" size={24} color="white" />
             </TouchableOpacity>
-            <Text style={styles.title}>{t('schedule.title')}</Text>
-            {canManage ? (
+            <Text style={styles.title} numberOfLines={1}>{t('schedule.title')}</Text>
+            <View style={styles.headerActions}>
               <TouchableOpacity
-                onPress={() => openNewShift(selectedUserId, weekDays.includes(today) ? today : weekDays[0])}
+                onPress={() => setShareSheet(true)}
                 style={styles.iconButton}
                 accessibilityRole="button"
-                accessibilityLabel={t('schedule.newShift')}
+                accessibilityLabel={t('schedule.shareWeek')}
               >
-                <Ionicons name="add" size={24} color="white" />
+                <Ionicons name="share-social-outline" size={21} color="white" />
               </TouchableOpacity>
-            ) : (
-              <View style={{ width: 40 }} />
-            )}
+              {canManage && (
+                <TouchableOpacity
+                  onPress={() => openNewShift(selectedUserId, weekDays.includes(today) ? today : weekDays[0])}
+                  style={styles.iconButton}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('schedule.newShift')}
+                >
+                  <Ionicons name="add" size={24} color="white" />
+                </TouchableOpacity>
+              )}
+            </View>
           </View>
 
           {loading ? (
@@ -994,86 +1030,42 @@ export default function WorkScheduleScreen() {
                 </TouchableOpacity>
               </View>
 
-              {/* What can be done with the week, and how the clock reads. */}
-              <View style={{ marginBottom: 12 }}>
-                <View style={styles.toolRow}>
-                  {canManage && (
-                    <>
-                      <TouchableOpacity
-                        style={styles.tool}
-                        onPress={() => setViewMode(viewMode === 'grid' ? 'list' : 'grid')}
-                        accessibilityRole="button"
-                        accessibilityLabel={t(viewMode === 'grid' ? 'schedule.viewList' : 'schedule.viewGrid')}
-                      >
-                        <Ionicons name={viewMode === 'grid' ? 'list-outline' : 'grid-outline'} size={15} color="white" />
-                        <Text style={styles.toolText}>{t(viewMode === 'grid' ? 'schedule.viewList' : 'schedule.viewGrid')}</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity style={styles.tool} onPress={copyLastWeek} disabled={busy} accessibilityRole="button">
-                        <Ionicons name="copy-outline" size={15} color="white" />
-                        <Text style={styles.toolText}>{t('schedule.copyLastWeek')}</Text>
-                      </TouchableOpacity>
-                    </>
-                  )}
-                  <TouchableOpacity style={styles.tool} onPress={shareWeek} accessibilityRole="button">
-                    <Ionicons name="share-social-outline" size={15} color="white" />
-                    <Text style={styles.toolText}>{t('schedule.shareWeek')}</Text>
-                  </TouchableOpacity>
+              {/* Whose week, hours and sums on or off, and the rest behind ⋯. */}
+              <View style={styles.controlRow}>
+                {canManage && people.length > 1 ? (
                   <TouchableOpacity
-                    style={styles.tool}
-                    onPress={() => setClockFormat(clockFormat === '24h' ? '12h' : '24h')}
+                    style={styles.teamPicker}
+                    onPress={() => setTeamSheet(true)}
                     accessibilityRole="button"
-                    accessibilityLabel={t('schedule.clockFormatButton').replace('{format}', t(clockFormat === '24h' ? 'schedule.clock24' : 'schedule.clock12'))}
+                    accessibilityLabel={t('schedule.pickPerson').replace('{name}', selectedUserId ? nameOf(selectedUserId) : t('schedule.wholeTeam'))}
                   >
-                    <Ionicons name="time-outline" size={15} color="white" />
-                    <Text style={styles.toolText}>{t(clockFormat === '24h' ? 'schedule.clock24' : 'schedule.clock12')}</Text>
+                    <Ionicons name={selectedUserId ? 'person-outline' : 'people-outline'} size={16} color={COLORS.primaryLight} />
+                    <Text style={styles.teamPickerText} numberOfLines={1}>
+                      {selectedUserId ? nameOf(selectedUserId) : t('schedule.wholeTeam')}
+                    </Text>
+                    <Ionicons name="chevron-down" size={14} color={COLORS.textSecondary} />
                   </TouchableOpacity>
-                  {/* The week as a picture - drawn in the browser, where the app runs. */}
-                  {Platform.OS === 'web' && (
-                    <TouchableOpacity style={styles.tool} onPress={shareWeekPicture} accessibilityRole="button">
-                      <Ionicons name="image-outline" size={15} color="white" />
-                      <Text style={styles.toolText}>{t('schedule.sharePicture')}</Text>
-                    </TouchableOpacity>
-                  )}
-                  {/* Hours and sums shown or not - off for a clean picture of the week. */}
-                  <TouchableOpacity
-                    style={[styles.tool, !showFigures && styles.toolOff]}
-                    onPress={toggleFigures}
-                    accessibilityRole="checkbox"
-                    aria-checked={showFigures}
-                    accessibilityLabel={figuresLabel}
-                    accessibilityHint={t('schedule.figuresHint')}
-                  >
-                    <Ionicons name={showFigures ? 'checkbox' : 'square-outline'} size={15} color={showFigures ? COLORS.primaryLight : 'white'} />
-                    <Text style={styles.toolText}>{figuresLabel}</Text>
-                  </TouchableOpacity>
-                </View>
+                ) : null}
+                <View style={{ flex: 1 }} />
+                <TouchableOpacity
+                  style={[styles.iconTool, !showFigures && styles.iconToolOff]}
+                  onPress={toggleFigures}
+                  accessibilityRole="switch"
+                  aria-checked={showFigures}
+                  accessibilityLabel={figuresLabel}
+                  accessibilityHint={t('schedule.figuresHint')}
+                >
+                  <Ionicons name={showFigures ? 'eye-outline' : 'eye-off-outline'} size={19} color="white" />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.iconTool}
+                  onPress={() => setMoreSheet(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('schedule.more')}
+                >
+                  <Ionicons name="ellipsis-horizontal" size={19} color="white" />
+                </TouchableOpacity>
               </View>
-
-              {canManage && people.length > 1 && (
-                <EdgeScrollRow style={{ marginBottom: 12 }}>
-                  <View style={s.chipRow}>
-                    <TouchableOpacity
-                      style={[s.chip, !selectedUserId && s.chipActive]}
-                      onPress={() => setSelectedUserId(null)}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: !selectedUserId }}
-                    >
-                      <Text style={[s.chipText, !selectedUserId && s.chipTextActive]}>{t('schedule.wholeTeam')}</Text>
-                    </TouchableOpacity>
-                    {people.map((p) => (
-                      <TouchableOpacity
-                        key={p.user_id}
-                        style={[s.chip, selectedUserId === p.user_id && s.chipActive]}
-                        onPress={() => setSelectedUserId(p.user_id)}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected: selectedUserId === p.user_id }}
-                      >
-                        <Text style={[s.chipText, selectedUserId === p.user_id && s.chipTextActive]}>{p.name}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                </EdgeScrollRow>
-              )}
 
               {/* One person's week and month: hours, shifts and pay. */}
               {summary && showFigures && (
@@ -1458,6 +1450,148 @@ export default function WorkScheduleScreen() {
             onCancel={() => setLeaveEndPickerVisible(false)}
           />
 
+          {/* Share the week: as a picture (the browser draws it) or as text. */}
+          <BottomSheet visible={shareSheet} onClose={() => setShareSheet(false)}>
+            <View style={s.content}>
+              <View style={styles.sheetHeader}>
+                <Text style={s.title}>{t('schedule.shareWeek')}</Text>
+                <TouchableOpacity onPress={() => setShareSheet(false)} accessibilityLabel={t('common.close')} hitSlop={8}>
+                  <Ionicons name="close" size={26} color={COLORS.textSecondary} />
+                </TouchableOpacity>
+              </View>
+              <Text style={styles.sheetSub}>
+                {weekLabel} · {selectedUserId ? nameOf(selectedUserId) : canManage ? t('schedule.wholeTeam').toLowerCase() : user?.name}
+              </Text>
+              {Platform.OS === 'web' && (
+                <TouchableOpacity
+                  style={styles.sheetOption}
+                  onPress={() => { setShareSheet(false); shareWeekPicture(); }}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('schedule.asPicture')}
+                >
+                  <View style={[styles.sheetOptionIcon, { backgroundColor: withAlpha(COLORS.primary, 0.18) }]}>
+                    <Ionicons name="image-outline" size={22} color={COLORS.primaryLight} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.sheetOptionTitle}>{t('schedule.asPicture')}</Text>
+                    <Text style={styles.sheetOptionText}>{t('schedule.asPictureHint')}</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity
+                style={styles.sheetOption}
+                onPress={() => { setShareSheet(false); shareWeek(); }}
+                accessibilityRole="button"
+                accessibilityLabel={t('schedule.asText')}
+              >
+                <View style={[styles.sheetOptionIcon, { backgroundColor: withAlpha(COLORS.success, 0.15) }]}>
+                  <Ionicons name="chatbox-ellipses-outline" size={22} color={COLORS.successLight} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.sheetOptionTitle}>{t('schedule.asText')}</Text>
+                  <Text style={styles.sheetOptionText}>{t('schedule.asTextHint')}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
+              </TouchableOpacity>
+            </View>
+          </BottomSheet>
+
+          {/* The rest: last week copied, grid or list, the clock. */}
+          <BottomSheet visible={moreSheet} onClose={() => setMoreSheet(false)}>
+            <View style={s.content}>
+              <View style={styles.sheetHeader}>
+                <Text style={s.title}>{t('schedule.more')}</Text>
+                <TouchableOpacity onPress={() => setMoreSheet(false)} accessibilityLabel={t('common.close')} hitSlop={8}>
+                  <Ionicons name="close" size={26} color={COLORS.textSecondary} />
+                </TouchableOpacity>
+              </View>
+              {canManage && (
+                <TouchableOpacity
+                  style={[styles.sheetOption, { marginTop: 14 }]}
+                  onPress={() => { setMoreSheet(false); copyLastWeek(); }}
+                  disabled={busy}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('schedule.copyLastWeek')}
+                >
+                  <View style={[styles.sheetOptionIcon, { backgroundColor: withAlpha(COLORS.primary, 0.18) }]}>
+                    <Ionicons name="copy-outline" size={21} color={COLORS.primaryLight} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.sheetOptionTitle}>{t('schedule.copyLastWeek')}</Text>
+                    <Text style={styles.sheetOptionText}>
+                      {t('schedule.copyWeekHint').replace(
+                        '{from}',
+                        `${format(subWeeks(weekStart, 1), 'd MMM', { locale: dateLocale })} – ${format(addDays(subWeeks(weekStart, 1), 6), 'd MMM', { locale: dateLocale })}`,
+                      )}
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
+                </TouchableOpacity>
+              )}
+              {canManage && (
+                <>
+                  <Text style={styles.sheetLabel}>{t('schedule.viewLabel')}</Text>
+                  <ChipTabs
+                    options={[
+                      { key: 'grid', label: t('schedule.viewGrid'), icon: 'grid-outline' },
+                      { key: 'list', label: t('schedule.viewList'), icon: 'list-outline' },
+                    ]}
+                    active={viewMode}
+                    onChange={setViewMode}
+                  />
+                </>
+              )}
+              <Text style={styles.sheetLabel}>{t('schedule.clockLabel')}</Text>
+              <ChipTabs
+                options={[
+                  { key: '24h', label: t('schedule.clock24') },
+                  { key: '12h', label: t('schedule.clock12') },
+                ]}
+                active={clockFormat}
+                onChange={(next) => { setClockFormat(next); }}
+              />
+              <View style={{ height: 8 }} />
+            </View>
+          </BottomSheet>
+
+          {/* Whose week: the whole team or one person. */}
+          <BottomSheet visible={teamSheet} onClose={() => setTeamSheet(false)}>
+            <View style={s.content}>
+              <View style={[styles.sheetHeader, { marginBottom: 8 }]}>
+                <Text style={s.title}>{t('schedule.showWhose')}</Text>
+                <TouchableOpacity onPress={() => setTeamSheet(false)} accessibilityLabel={t('common.close')} hitSlop={8}>
+                  <Ionicons name="close" size={26} color={COLORS.textSecondary} />
+                </TouchableOpacity>
+              </View>
+              <ScrollView keyboardShouldPersistTaps="handled">
+                <TouchableOpacity
+                  style={styles.sheetRow}
+                  onPress={() => { setSelectedUserId(null); setTeamSheet(false); }}
+                  accessibilityRole="button"
+                  aria-selected={!selectedUserId}
+                >
+                  <View style={styles.teamIcon}><Ionicons name="people" size={16} color={COLORS.primaryLight} /></View>
+                  <Text style={styles.sheetRowText}>{t('schedule.wholeTeam')}</Text>
+                  {!selectedUserId && <Ionicons name="checkmark" size={20} color={COLORS.primaryLight} />}
+                </TouchableOpacity>
+                {people.map((p) => (
+                  <TouchableOpacity
+                    key={p.user_id}
+                    style={styles.sheetRow}
+                    onPress={() => { setSelectedUserId(p.user_id); setTeamSheet(false); }}
+                    accessibilityRole="button"
+                    aria-selected={selectedUserId === p.user_id}
+                  >
+                    <Avatar uri={p.picture} name={p.name} size={30} />
+                    <Text style={styles.sheetRowText} numberOfLines={1}>{p.name}</Text>
+                    {selectedUserId === p.user_id && <Ionicons name="checkmark" size={20} color={COLORS.primaryLight} />}
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            </View>
+          </BottomSheet>
+
           <TeamMemberProfileSheet
             visible={!!profileUserId}
             userId={profileUserId}
@@ -1493,7 +1627,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  title: { fontSize: 18, fontWeight: 'bold', color: 'white' },
+  title: { fontSize: 18, fontWeight: 'bold', color: 'white', flex: 1, textAlign: 'center' },
   content: { flex: 1, padding: 16 },
   noticeCard: {
     backgroundColor: withAlpha(COLORS.warning, 0.1), borderRadius: 14, borderWidth: 1,
@@ -1517,15 +1651,38 @@ const styles = StyleSheet.create({
   weekMid: { alignItems: 'center', flex: 1 },
   weekLabel: { fontSize: 16, fontWeight: '700', color: 'white' },
   todayLink: { fontSize: 12, color: COLORS.primaryLight, fontWeight: '600', marginTop: 2, textDecorationLine: 'underline' },
-  toolRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  tool: {
-    flexDirection: 'row', alignItems: 'center', gap: 6,
-    paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10,
+  headerActions: { flexDirection: 'row', gap: 8 },
+  controlRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+  teamPicker: {
+    flexDirection: 'row', alignItems: 'center', gap: 7, height: 38, paddingHorizontal: 12, borderRadius: 10,
+    backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, maxWidth: '62%',
+  },
+  teamPickerText: { fontSize: 13, fontWeight: '600', color: 'white', flexShrink: 1 },
+  iconTool: {
+    width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center',
     backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border,
   },
-  toolText: { fontSize: 12, fontWeight: '600', color: 'white' },
-  // The switch while hours and sums are hidden - seen at a glance.
-  toolOff: { borderColor: COLORS.primaryLight, borderStyle: 'dashed' },
+  // Hours and sums hidden - seen at a glance.
+  iconToolOff: { borderColor: COLORS.primaryLight, borderStyle: 'dashed' },
+  sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  sheetSub: { fontSize: 13, color: COLORS.textSecondary, marginTop: 4, marginBottom: 14 },
+  sheetOption: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, padding: 13, borderRadius: 14, marginBottom: 9,
+    backgroundColor: withAlpha(COLORS.background, 0.5), borderWidth: 1, borderColor: COLORS.border,
+  },
+  sheetOptionIcon: { width: 42, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  sheetOptionTitle: { fontSize: 15, fontWeight: '700', color: 'white' },
+  sheetOptionText: { fontSize: 12.5, color: COLORS.textSecondary, marginTop: 2, lineHeight: 17 },
+  sheetLabel: { fontSize: 12.5, fontWeight: '700', color: COLORS.textSecondary, marginTop: 12, marginBottom: 7 },
+  sheetRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, paddingHorizontal: 4,
+    borderBottomWidth: 1, borderBottomColor: withAlpha(COLORS.border, 0.6),
+  },
+  sheetRowText: { flex: 1, fontSize: 15, color: 'white', fontWeight: '600' },
+  teamIcon: {
+    width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: withAlpha(COLORS.primary, 0.2),
+  },
   summaryCard: { backgroundColor: COLORS.surface, borderRadius: 14, padding: 14, marginBottom: 12 },
   summaryCols: { flexDirection: 'row', alignItems: 'stretch' },
   summaryCol: { flex: 1, alignItems: 'center', paddingHorizontal: 4 },
@@ -1597,7 +1754,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
   },
   shiftChipTime: { fontSize: 11, fontWeight: '700', color: 'white' },
-  shiftChipSmall: { fontSize: 10, fontWeight: '700', color: 'white' },
+  shiftChipSmall: { fontSize: 9.5, fontWeight: '700', color: 'white', letterSpacing: -0.2 },
   shiftChipPay: { fontSize: 10, fontWeight: '600', color: COLORS.success, marginTop: 1 },
   chipMarks: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 1 },
   conflictDot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: COLORS.danger },

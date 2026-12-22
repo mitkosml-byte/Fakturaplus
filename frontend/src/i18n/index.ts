@@ -6056,6 +6056,19 @@ export const translations: Translations = {
   // list above, modeled after a paper weekly schedule: employees as rows,
   // days as columns, a colored block per shift.
   'schedule.viewList': { bg: 'Списък', en: 'List' },
+  // The schedule's top: share, the rest behind ⋯, whose week.
+  'schedule.more': { bg: 'Още', en: 'More' },
+  // Several shifts in a narrow day's cell: how many, in short.
+  'schedule.shiftsTimes': { bg: '×{count}', en: '×{count}' },
+  'schedule.asPicture': { bg: 'Като снимка', en: 'As a picture' },
+  'schedule.asPictureHint': { bg: 'Графикът като картинка - за Viber, WhatsApp. Без часове и суми.', en: 'The schedule as a picture - for Viber, WhatsApp. No hours or pay.' },
+  'schedule.asText': { bg: 'Като текст', en: 'As text' },
+  'schedule.asTextHint': { bg: 'Дни и часове в съобщение.', en: 'Days and times in a message.' },
+  'schedule.copyWeekHint': { bg: 'Смените от {from} в тази седмица', en: 'The shifts of {from} into this week' },
+  'schedule.viewLabel': { bg: 'Изглед', en: 'View' },
+  'schedule.clockLabel': { bg: 'Часовник', en: 'Clock' },
+  'schedule.showWhose': { bg: 'Чий график', en: 'Whose schedule' },
+  'schedule.pickPerson': { bg: 'Чий график: {name}', en: 'Whose schedule: {name}' },
   'schedule.viewGrid': { bg: 'Решетка', en: 'Grid' },
   'schedule.gridEmptyTeam': {
     bg: 'Тук се виждат колегите с профил в приложението. Поканете ги в екипа.',

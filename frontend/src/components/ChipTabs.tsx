@@ -95,6 +95,8 @@ export function ChipTabs<T extends string>({ options, active, onChange, compact 
           ref={(node) => { chipRefs.current[opt.key] = node; }}
           style={[styles.chip, compact && styles.chipCompact]}
           onPress={() => onChange(opt.key)}
+          accessibilityRole="tab"
+          aria-selected={active === opt.key}
         >
           {opt.icon && (
             <View style={styles.iconWrap}>

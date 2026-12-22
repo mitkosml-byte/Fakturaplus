@@ -64,11 +64,15 @@ test('a week of one person filled in, copied, changed and removed', async ({ pag
   const monday = await page.getByLabel(/^Мария Примерова, понеделник/).getAttribute('aria-label');
   expect(monday).toContain('07:30–15:30');
 
-  // The clock in AM/PM - kept with the account - and back.
-  await page.getByLabel(/^Часовник: /).click();
+  // The clock in AM/PM, behind ⋯ - kept with the account - and back.
+  await page.getByLabel('Още', { exact: true }).click();
+  await page.getByRole('tab', { name: '12 ч (AM/PM)' }).click();
+  await page.getByLabel('Затвори', { exact: true }).last().click();
   await expect(page.getByText('7:30a', { exact: true })).toHaveCount(5);
   expect((await (await request.get('/api/auth/me', { headers })).json()).time_format).toBe('12h');
-  await page.getByLabel(/^Часовник: /).click();
+  await page.getByLabel('Още', { exact: true }).click();
+  await page.getByRole('tab', { name: '24 ч' }).click();
+  await page.getByLabel('Затвори', { exact: true }).last().click();
   await expect(page.getByText('07:30', { exact: true })).toHaveCount(5);
 
   // The next week is empty: last week copied in one tap.
@@ -210,8 +214,8 @@ test('the days of a week add up to its pay, to the cent', async ({ page, request
   expect(message).toMatch(/Бруто: 62,00\s€ \(15,5 ч × 4,00\s€\)/);
 });
 
-// For a picture of the week to send: „Часове и суми“ unticked hides every
-// hour and sum - the shifts' times stay - and stays so on this device.
+// For a picture of the week to send: the eye hides every hour and sum -
+// the shifts' times stay - and stays so on this device.
 test('hours and sums hidden for a clean picture of the week', async ({ page, request, context }) => {
   await answerConnectionChecks(context);
   const { email, headers } = await openAccount(request, 'snimka');
@@ -228,7 +232,7 @@ test('hours and sums hidden for a clean picture of the week', async ({ page, req
   await expect(monday()).toContainText('40,00');
   await expect(page.getByText(/^8 ч · 40,00\s€$/)).toHaveCount(1);
 
-  const figures = () => page.getByRole('checkbox', { name: 'Часове и суми' });
+  const figures = () => page.getByRole('switch', { name: 'Часове и суми' });
   await expect(figures()).toHaveAttribute('aria-checked', 'true');
   await figures().click();
   await expect(figures()).toHaveAttribute('aria-checked', 'false');
@@ -263,9 +267,10 @@ test('the week shared as a picture', async ({ page, request, context }) => {
   await signIn(page, email);
   await page.goto('/work-schedule');
   await expect(page.getByLabel(/^Мила Примерова, понеделник/)).toContainText('08:00');
+  await page.getByRole('button', { name: 'Сподели седмицата' }).click();
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    page.getByRole('button', { name: 'Сподели като снимка' }).click(),
+    page.getByRole('button', { name: 'Като снимка' }).click(),
   ]);
   expect(download.suggestedFilename()).toBe(`grafik_${mondayBefore(0)}.png`);
   const png = fs.readFileSync(await download.path());
