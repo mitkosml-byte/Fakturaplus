@@ -357,6 +357,17 @@ class ApiService {
   
   // Invitations
   // employee_id: access for a person already in the team - the account becomes theirs.
+  // A person of the team who cannot get into their account (the password
+  // forgotten, the email lost): the old account leaves the company and an
+  // invitation for the same person goes to the new email - the history
+  // stays theirs, the role and rights as before.
+  async giveNewAccount(employeeId: string, email: string): Promise<{
+    message: string;
+    invitation: { id: string; code: string; link: string; expires_at: string; company_name: string };
+  }> {
+    return this.fetch(`/employees/${employeeId}/new-account`, { method: 'POST', body: JSON.stringify({ email }) });
+  }
+
   async createInvitation(data: { email?: string; phone?: string; role: string; permissions?: string[]; employee_id?: string }): Promise<{
     message: string;
     invitation: { id: string; code: string; link: string; expires_at: string; company_name: string };

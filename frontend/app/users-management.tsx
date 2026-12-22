@@ -148,6 +148,35 @@ export default function UsersManagementScreen() {
     );
   };
 
+  // A person who cannot get into their account any more: a new one for
+  // them - the old leaves the company, the person and history stay.
+  const [newAccountFor, setNewAccountFor] = useState<Employee | null>(null);
+  const [newAccountEmail, setNewAccountEmail] = useState('');
+  const [newAccountBusy, setNewAccountBusy] = useState(false);
+
+  const giveNewAccount = async () => {
+    if (!newAccountFor) return;
+    const email = newAccountEmail.trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      Alert.alert(t('common.error'), t('team.newAccountEmailError'));
+      return;
+    }
+    setNewAccountBusy(true);
+    try {
+      const result = await api.giveNewAccount(newAccountFor.id, email);
+      setNewAccountFor(null);
+      setInvitationCode(result.invitation.code);
+      setInvitationLink(result.invitation.link);
+      setCompanyName(result.invitation.company_name);
+      setShowCodeModal(true);
+      await loadData();
+    } catch (error: any) {
+      Alert.alert(t('common.error'), error.message);
+    } finally {
+      setNewAccountBusy(false);
+    }
+  };
+
   // The add form, opened for one of its three uses.
   const openAdd = (mode: 'person' | 'access' | 'accountant', person: Employee | null = null) => {
     setAddMode(mode);
@@ -1140,6 +1169,16 @@ export default function UsersManagementScreen() {
                                   <Ionicons name="create" size={16} color={COLORS.primary} />
                                   <Text style={styles.personActionText}>{t('users.editAccess')}</Text>
                                 </TouchableOpacity>
+                                {/* Locked out of their account: a new one, the person kept. */}
+                                {account.role !== 'owner' && (
+                                  <TouchableOpacity
+                                    style={styles.personAction}
+                                    onPress={() => { setNewAccountEmail(''); setNewAccountFor(openPerson); setOpenPerson(null); }}
+                                  >
+                                    <Ionicons name="key" size={16} color={COLORS.primary} />
+                                    <Text style={styles.personActionText}>{t('team.newAccount')}</Text>
+                                  </TouchableOpacity>
+                                )}
                               </View>
                             ) : null;
                           })()}
@@ -1251,6 +1290,54 @@ export default function UsersManagementScreen() {
                   {savingPerson ? <ActivityIndicator color="white" /> : <Text style={styles.inviteButtonText}>{t('users.saveChanges')}</Text>}
                 </PressableScale>
               )}
+            </View>
+          </BottomSheet>
+
+          {/* A person locked out of their account: a new account for the
+              same person - the old one leaves, the history stays. */}
+          <BottomSheet visible={!!newAccountFor} onClose={() => setNewAccountFor(null)}>
+            <View style={styles.modalContent}>
+              <View style={styles.modalHeader}>
+                <Text style={styles.modalTitle} numberOfLines={1}>
+                  {t('team.newAccountTitle').replace('{name}', newAccountFor?.name || '')}
+                </Text>
+                <TouchableOpacity onPress={() => setNewAccountFor(null)} accessibilityLabel={t('common.close')}>
+                  <Ionicons name="close" size={28} color={COLORS.textSecondary} />
+                </TouchableOpacity>
+              </View>
+              <Text style={styles.personBlockText}>{t('team.newAccountText').replace('{name}', newAccountFor?.name || '')}</Text>
+              <View style={[styles.inputGroup, { marginTop: 16 }]}>
+                <Text style={styles.inputLabel}>{t('team.newAccountEmail')}</Text>
+                <TextInput
+                  style={styles.input}
+                  value={newAccountEmail}
+                  onChangeText={setNewAccountEmail}
+                  placeholder="user@example.com"
+                  placeholderTextColor={COLORS.textMuted}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  accessibilityLabel={t('team.newAccountEmail')}
+                />
+              </View>
+              <Text style={styles.sameAsHint}>
+                {t('team.newAccountSameAccess').replace('{role}', getRoleName(newAccountFor?.role || 'staff'))}
+              </Text>
+              <Text style={[styles.sameAsHint, { marginBottom: 16 }]}>{t('team.newAccountExisting')}</Text>
+              <PressableScale
+                style={[styles.inviteButton, newAccountBusy && styles.buttonDisabled]}
+                onPress={giveNewAccount}
+                disabled={newAccountBusy}
+              >
+                {newAccountBusy ? (
+                  <ActivityIndicator color="white" />
+                ) : (
+                  <>
+                    <Ionicons name="send" size={20} color="white" />
+                    <Text style={styles.inviteButtonText}>{t('users.createInvitation')}</Text>
+                  </>
+                )}
+              </PressableScale>
             </View>
           </BottomSheet>
 

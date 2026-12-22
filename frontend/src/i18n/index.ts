@@ -6111,6 +6111,15 @@ export const translations: Translations = {
   'team.invitedText': { bg: 'Поканата чака. Щом бъде приета, профилът се свързва с този човек - графикът и заплатата остават.', en: 'The invitation is waiting. Once accepted, the account is linked to this person - the schedule and pay stay.' },
   'team.noAccessText': { bg: 'Няма профил в програмата. Графикът, отпуските и заплатата работят и без профил.', en: 'No account in the app. The schedule, leave and pay work without one.' },
   'team.giveAccess': { bg: 'Дай достъп', en: 'Give access' },
+  // Locked out of their account (password forgotten, email lost): a new
+  // account for the same person - the history stays.
+  'team.newAccount': { bg: 'Не може да влезе в профила си?', en: 'Locked out of the account?' },
+  'team.newAccountTitle': { bg: 'Нов профил за {name}', en: 'A new account for {name}' },
+  'team.newAccountText': { bg: 'Забравена парола и няма достъп до имейла? {name} получава нов профил с нов имейл. Старият профил излиза от фирмата, а смените, отпуските, заплатата и бележките остават и минават в новия, щом поканата бъде приета.', en: 'Forgotten password and no access to the email? {name} gets a new account with a new email. The old account leaves the company; the shifts, leave, pay and notes stay and move to the new one once the invitation is accepted.' },
+  'team.newAccountEmail': { bg: 'Новият имейл', en: 'The new email' },
+  'team.newAccountSameAccess': { bg: 'Със същата роля и права: {role}.', en: 'With the same role and rights: {role}.' },
+  'team.newAccountExisting': { bg: 'Ако с новия имейл вече има профил, от линка се влиза с него и се натиска „Присъедини се“.', en: 'If the new email already has an account, sign in with it from the link and tap "Join".' },
+  'team.newAccountEmailError': { bg: 'Въведете новия имейл.', en: 'Enter the new email.' },
   'team.sameAs': { bg: 'Има профил под друго име?', en: 'Has an account under another name?' },
   'team.sameAsHint': { bg: 'Ако е някой от тези, свържете ги - графикът, отпуските и заплатата се събират в един човек.', en: 'If it is one of these, link them - the schedule, leave and pay come together in one person.' },
   'team.sameAsConfirm': { bg: '„{card}“ и {account} са един и същи човек? Записите им се събират в един.', en: '"{card}" and {account} are the same person? Their records are joined into one.' },

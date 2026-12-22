@@ -255,6 +255,102 @@ async def create_invitation(invitation_data: InvitationCreate, current_user: Use
         }
     }
 
+NEW_ACCOUNT_NONE_YET = "Този човек още няма профил - дайте му достъп с „Дай достъп“."
+NEW_ACCOUNT_SELF = "Собствения си профил не можете да смените оттук."
+NEW_ACCOUNT_OWNER = "Собственик се сменя само с одобрението на другите собственици."
+NEW_ACCOUNT_SAME_EMAIL = "Това е имейлът на стария профил - въведете новия."
+
+
+class NewAccount(BaseModel):
+    """The new email of a person of the team who cannot get into their
+    account - any address sign-up takes, so the invitation and the account
+    it is for always match."""
+    email: str = Field(min_length=3, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+@router.post("/employees/{employee_id}/new-account")
+async def new_account_for_person(employee_id: str, body: NewAccount, current_user: User = Depends(get_current_user)):
+    """A person of the team who cannot get into their account any more - the
+    password forgotten and the email it would go to lost - is given a new
+    one: the old account leaves this company, the person stays with all of
+    their history, and an invitation for this same person goes to the new
+    email with the role and rights they had. Taken up, the new account has
+    their shifts, leave, pay and notes (services/people). No one sets
+    another's password: an account, private parts and all, stays its
+    owner's - only the company's place for the person moves."""
+    if current_user.role != "owner":
+        raise HTTPException(status_code=403, detail="Само титулярят може да изпраща покани")
+    company_id = current_user.company_id
+    if not company_id:
+        raise HTTPException(status_code=400, detail="Нямате фирма")
+    person = await server.db.employees.find_one({"id": employee_id, "company_id": company_id, "active": True}, {"_id": 0})
+    if not person:
+        raise HTTPException(status_code=404, detail="Служителят не е намерен")
+    old_id = person.get("linked_user_id")
+    if not old_id:
+        raise HTTPException(status_code=400, detail=NEW_ACCOUNT_NONE_YET)
+    if old_id == current_user.user_id:
+        raise HTTPException(status_code=400, detail=NEW_ACCOUNT_SELF)
+    email = body.email.strip().lower()
+    old = await server.db.users.find_one(
+        {"user_id": old_id}, {"_id": 0, "email": 1, "company_id": 1, "role": 1, "permissions": 1},
+    ) or {}
+    if (old.get("email") or "").lower() == email:
+        raise HTTPException(status_code=400, detail=NEW_ACCOUNT_SAME_EMAIL)
+    # The role and rights the person has here - the new account gets the same.
+    membership = await server.db.company_memberships.find_one({"company_id": company_id, "user_id": old_id}, {"_id": 0}) or {}
+    here = old if old.get("company_id") == company_id else membership
+    role = here.get("role") or "staff"
+    if role == "owner":
+        raise HTTPException(status_code=400, detail=NEW_ACCOUNT_OWNER)
+    if role not in TEAM_ROLES:
+        raise HTTPException(status_code=400, detail=ACCOUNTANT_NOT_TEAM)
+    # The new email: no one of this company already, nor invited here for another.
+    newcomer = await server.db.users.find_one({"email": email}, {"_id": 0, "user_id": 1, "company_id": 1})
+    if newcomer and (
+        newcomer.get("company_id") == company_id
+        or await server.db.company_memberships.find_one({"company_id": company_id, "user_id": newcomer["user_id"]}, {"_id": 1})
+    ):
+        raise HTTPException(status_code=400, detail="Потребител с този имейл вече е член на фирмата")
+    if await server.db.invitations.find_one(
+        {"company_id": company_id, "email": email, "status": "pending", "employee_id": {"$ne": employee_id}}, {"_id": 1},
+    ):
+        raise HTTPException(status_code=400, detail="Вече има активна покана за този контакт")
+
+    # The old account out of here; the person stays, their history under their own key.
+    await end_membership(old_id, company_id)
+    await people.unlink_account(server.db, company_id, person)
+    # A waiting invitation for this person gives way to this one.
+    await server.db.invitations.update_many(
+        {"company_id": company_id, "employee_id": employee_id, "status": "pending"}, {"$set": {"status": "cancelled"}},
+    )
+    invitation = Invitation(
+        company_id=company_id, invited_by=current_user.user_id, email=email, role=role,
+        permissions=resolve_permissions(role, here.get("permissions")), employee_id=employee_id,
+    )
+    await server.db.invitations.insert_one(invitation.model_dump())
+    await audit_service.log_action(
+        user_id=current_user.user_id,
+        user_name=current_user.name,
+        action="update",
+        entity_type="employee",
+        entity_id=employee_id,
+        company_id=company_id,
+        details={"new_account_invited": email, "old_account": old_id},
+    )
+    company = await server.db.companies.find_one({"id": company_id}, {"_id": 0, "name": 1})
+    return {
+        "message": "Поканата е създадена",
+        "invitation": {
+            "id": invitation.id,
+            "code": invitation.code,
+            "link": invitation_link(invitation.code),
+            "expires_at": invitation.expires_at.isoformat(),
+            "company_name": (company or {}).get("name") or "",
+        },
+    }
+
+
 @router.get("/invitations")
 async def get_invitations(current_user: User = Depends(get_current_user)):
     """Връща всички покани за фирмата (само Owner)"""
