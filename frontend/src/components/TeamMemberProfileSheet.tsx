@@ -14,7 +14,7 @@ import { Alert } from '../utils/alert';
 import { Haptics } from '../utils/haptics';
 import { Toast } from '../utils/toast';
 import { shareOrCopy } from '../utils/share';
-import { clockOf, hoursNumber, rangeText } from '../utils/clock';
+import { clockOf, hoursNumber } from '../utils/clock';
 import { api } from '../services/api';
 import { TeamMemberProfile, TeamNote, TeamNoteType } from '../types';
 import { useTranslation, useLanguageStore } from '../i18n';
@@ -24,7 +24,7 @@ import { COLORS } from '../theme/colors';
 import { BottomSheet } from './BottomSheet';
 import { Avatar } from './Avatar';
 import { formatMoney } from '../utils/money';
-import { shiftPayKey, shiftPayShares } from '../utils/pay';
+import { periodMessage } from '../utils/periodMessage';
 
 type Props = {
   visible: boolean;
@@ -44,7 +44,6 @@ type SharePeriod = { key: string; label: string; start: Date; end: Date };
 const SHARE_MAX_DAYS = 93;
 
 const isoDay = (d: Date) => format(d, 'yyyy-MM-dd');
-const firstUpper = (text: string) => text.replace(/^./, (c) => c.toUpperCase());
 
 // Opened by tapping a team member's avatar (e.g. the work-schedule grid) -
 // everything a manager can already see about that person in one place,
@@ -134,79 +133,29 @@ export function TeamMemberProfileSheet({ visible, userId, onClose, weekStart, pa
       Alert.alert(t('common.error'), t('teamProfile.periodTooLong'));
       return;
     }
-    const everyDay = days <= 14;
-    const wholeMonth = isoDay(start) === isoDay(startOfMonth(start)) && isoDay(end) === isoDay(endOfMonth(start));
     setSharing(true);
     try {
       const [occData, leaveData] = await Promise.all([
         api.getShiftOccurrences(isoDay(start), isoDay(end), userId),
         api.getScheduleLeave(isoDay(start), isoDay(end)).catch(() => ({ leave: [] })),
       ]);
-      const away = leaveData.leave.filter((entry) => entry.user_id === userId);
-      const clock = clockOf(currentUser?.time_format);
-      const lines = [
-        t('teamProfile.shareHeading').replace('{name}', profile.member.name),
-        wholeMonth
-          ? firstUpper(format(start, 'LLLL yyyy', { locale: dateLocale }))
-          : start.getFullYear() === end.getFullYear()
-            ? `${format(start, 'd MMM', { locale: dateLocale })} – ${format(end, 'd MMM yyyy', { locale: dateLocale })}`
-            : `${format(start, 'd MMM yyyy', { locale: dateLocale })} – ${format(end, 'd MMM yyyy', { locale: dateLocale })}`,
-        '',
-      ];
-      let hours = 0;
-      let shifts = 0;
-      let pay = 0;
-      // A total only when every shift's sum is known - never a part of it.
-      let allPayKnown = true;
-      const rates = new Set<number>();
-      const includePay = canPay && withPay;
-      // Each day's sum split so that the days add up exactly to the total -
-      // as the schedule's cells show them (utils/pay shiftPayShares).
-      const shares = shiftPayShares(occData.occurrences);
-      for (let d = start; d <= end; d = addDays(d, 1)) {
-        const key = isoDay(d);
-        const label = firstUpper(format(d, 'EEEEEE d.MM', { locale: dateLocale }));
-        const dayShifts = occData.occurrences.filter((o) => o.date === key);
-        const leave = away.find((entry) => entry.start_date <= key && key <= entry.end_date);
-        if (dayShifts.length > 0) {
-          let dayPay = 0;
-          let dayPayKnown = true;
-          dayShifts.forEach((o) => {
-            shifts += 1;
-            if (o.payable === false) return;
-            hours += o.hours;
-            if (o.hourly_rate == null) dayPayKnown = false;
-            else {
-              dayPay += shares.get(shiftPayKey(o)) ?? 0;
-              rates.add(o.hourly_rate);
-            }
-          });
-          if (dayPayKnown) pay += dayPay;
-          else allPayKnown = false;
-          const times = dayShifts.map((o) => rangeText(o.start_time, o.end_time, clock) + (o.note ? ` (${o.note})` : '')).join(', ');
-          lines.push(`${label}   ${times}${includePay && dayPayKnown && dayPay > 0 ? `   ${formatMoney(dayPay)}` : ''}`);
-        } else if (leave) {
-          lines.push(`${label}   ${t(`teamProfile.shareLeave_${leave.leave_type}`)}`);
-        } else if (everyDay) {
-          lines.push(`${label}   ${t('teamProfile.shareDayOff')}`);
-        }
-      }
-      if (shifts === 0) {
+      const message = periodMessage({
+        name: profile.member.name,
+        start,
+        end,
+        occurrences: occData.occurrences,
+        leave: leaveData.leave.filter((entry) => entry.user_id === userId),
+        includePay: canPay && withPay,
+        payName,
+        clock: clockOf(currentUser?.time_format),
+        locale: dateLocale,
+        t,
+      });
+      if (!message) {
         Toast.info(t('teamProfile.shareNothing'));
         return;
       }
-      lines.push('', t('teamProfile.shareTotal').replace('{hours}', hoursNumber(hours)).replace('{count}', String(shifts)));
-      if (includePay && allPayKnown && pay > 0) {
-        // The sum worked out where anyone can check it - the hours times the
-        // one rate, rounded once: "310,00 € (77,5 ч × 4,00 €)".
-        const [rate] = Array.from(rates);
-        const oneRate = rates.size === 1 && Math.abs(rate * 100 - Math.round(rate * 100)) < 1e-6;
-        lines.push(`${firstUpper(payName)}: ${oneRate
-          ? t('teamProfile.sharePayMath')
-            .replace('{amount}', formatMoney(pay)).replace('{hours}', hoursNumber(hours)).replace('{rate}', formatMoney(rate))
-          : formatMoney(pay)}`);
-      }
-      if (await shareOrCopy(lines.join('\n')) === 'copied') Toast.success(t('schedule.shareCopied'));
+      if (await shareOrCopy(message) === 'copied') Toast.success(t('schedule.shareCopied'));
     } catch (error: any) {
       Alert.alert(t('common.error'), error.message);
     } finally {

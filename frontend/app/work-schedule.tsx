@@ -40,7 +40,7 @@ import { Haptics } from '../src/utils/haptics';
 import { shareOrCopy } from '../src/utils/share';
 import { api } from '../src/services/api';
 import {
-  ClockFormat, ShiftOccurrence, ScheduleSummary, SchedulePayment, ScheduleLeaveEntry, LeaveType, PublicHoliday, ScheduleNotice,
+  ClockFormat, ShiftOccurrence, ScheduleLeaveEntry, LeaveType, PublicHoliday, ScheduleNotice,
 } from '../src/types';
 import { useTranslation } from '../src/i18n';
 import { useAuth } from '../src/contexts/AuthContext';
@@ -48,6 +48,7 @@ import { AccessDenied, ScreenEnter, BottomSheet, Avatar, TeamMemberProfileSheet 
 import { ChipTabs } from '../src/components/ChipTabs';
 import { ShiftEditor, EditableShift, SchedulePerson } from '../src/components/schedule/ShiftEditor';
 import { ShiftDaySheet } from '../src/components/schedule/ShiftDaySheet';
+import { HoursAndPay } from '../src/components/schedule/HoursAndPay';
 import { sheetStyles as s } from '../src/components/schedule/sheetStyles';
 import { COLORS, CHART_PALETTE, withAlpha } from '../src/theme/colors';
 import { formatAmount, formatMoney, readAmount, roundCents } from '../src/utils/money';
@@ -115,7 +116,9 @@ export default function WorkScheduleScreen() {
   const clockFormat = clockOf(user?.time_format);
 
   // The week shown (its Monday) - from the calendar, the week of the day opened.
-  const { date: openedDay } = useLocalSearchParams<{ date?: string }>();
+  const { date: openedDay, tab: openedTab } = useLocalSearchParams<{ date?: string; tab?: string }>();
+  // Two views: who works when, and the hours worked and their pay for any period.
+  const [tab, setTab] = useState<'plan' | 'pay'>(openedTab === 'pay' ? 'pay' : 'plan');
   const [weekStart, setWeekStart] = useState<Date>(mondayOf(
     openedDay && /^\d{4}-\d{2}-\d{2}$/.test(openedDay) ? dayDate(openedDay) : new Date(),
   ));
@@ -133,22 +136,13 @@ export default function WorkScheduleScreen() {
   const weekDays = useMemo(() => Array.from({ length: 7 }, (_, i) => toDateStr(addDays(weekStart, i))), [weekStart]);
   const today = toDateStr(new Date());
   const thisWeek = toDateStr(mondayOf(new Date())) === weekDays[0];
-  // The month of the week (the one its Thursday is in) - for the summary
-  // and for marking it paid.
-  const monthAnchor = addDays(weekStart, 3);
-  const monthStart = toDateStr(new Date(monthAnchor.getFullYear(), monthAnchor.getMonth(), 1));
-  const monthEnd = toDateStr(new Date(monthAnchor.getFullYear(), monthAnchor.getMonth() + 1, 0));
-
   const [loading, setLoading] = useState(true);
   const [occurrences, setOccurrences] = useState<ShiftOccurrence[]>([]);
-  const [summary, setSummary] = useState<ScheduleSummary | null>(null);
   const [people, setPeople] = useState<SchedulePerson[]>([]);
   // null = whole team (a person of the team without the right always sees
   // only their own - the server keeps to that).
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
-  const [schedulePayment, setSchedulePayment] = useState<SchedulePayment | null>(null);
-  const [payingBusy, setPayingBusy] = useState(false);
   const [leaveEntries, setLeaveEntries] = useState<ScheduleLeaveEntry[]>([]);
   const [employeeIdByKey, setEmployeeIdByKey] = useState<Record<string, string>>({});
   const [cardRateByKey, setCardRateByKey] = useState<Record<string, number>>({});
@@ -228,27 +222,13 @@ export default function WorkScheduleScreen() {
       setCardRateByKey(Object.fromEntries(employees.filter((e) => paidByTheHour(e)).map((e) => [keyOf(e), e.hourly_rate as number])));
       setBasisByKey(Object.fromEntries(employees.filter((e) => paidByTheHour(e)).map((e) => [keyOf(e), e.hourly_basis === 'net' ? 'net' : 'gross'])));
       setEmployeeIdByKey(Object.fromEntries(employees.map((e) => [keyOf(e), e.id])));
-
-      // A month's summary only for one person - never everyone's added up.
-      if (!canManage || selectedUserId) {
-        const [monthSummary, payments] = await Promise.all([
-          api.getScheduleSummary(monthStart, monthEnd, filterUserId),
-          canManage && selectedUserId ? api.getSchedulePayments(monthStart, monthEnd, selectedUserId) : Promise.resolve({ payments: [] as SchedulePayment[] }),
-        ]);
-        if (seq !== loadSeq.current) return;
-        setSummary(monthSummary);
-        setSchedulePayment(payments.payments[0] || null);
-      } else {
-        setSummary(null);
-        setSchedulePayment(null);
-      }
     } catch (error: any) {
       if (seq === loadSeq.current) Alert.alert(t('common.error'), error.message);
     } finally {
       if (seq === loadSeq.current) setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canManage, selectedUserId, weekDays, monthStart, monthEnd]);
+  }, [canManage, selectedUserId, weekDays]);
   // The changes to one's own shifts not seen yet - anyone's, with or
   // without the right to plan the schedule.
   const loadNotices = useCallback(async () => {
@@ -751,63 +731,6 @@ export default function WorkScheduleScreen() {
   };
 
   // ---- paid through the schedule (one without payroll) -----------------
-  const markPaid = () => {
-    if (!selectedUserId || !summary) return;
-    Alert.alert(t('schedule.markPaidTitle'), t('schedule.markPaidConfirm').replace('{amount}', formatAmount(summary.estimated_pay)), [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('schedule.markPaid'),
-        onPress: async () => {
-          const pay = async (confirmDoublePay: boolean) => {
-            setPayingBusy(true);
-            try {
-              const payment = await api.createSchedulePayment({
-                user_id: selectedUserId, period_start: monthStart, period_end: monthEnd,
-                confirm_double_pay: confirmDoublePay,
-              });
-              setSchedulePayment(payment);
-              Haptics.success();
-            } catch (error: any) {
-              if (error.status === 428 && !confirmDoublePay) {
-                Alert.alert(t('payRun.doublePayTitle'), error.message, [
-                  { text: t('common.cancel'), style: 'cancel' },
-                  { text: t('payRun.payAnyway'), style: 'destructive', onPress: () => { pay(true); } },
-                ]);
-              } else {
-                Alert.alert(t('common.error'), error.message || t('schedule.markPaidError'));
-              }
-            } finally {
-              setPayingBusy(false);
-            }
-          };
-          await pay(false);
-        },
-      },
-    ]);
-  };
-
-  const undoPayment = () => {
-    if (!schedulePayment) return;
-    Alert.alert(t('schedule.undoPaidTitle'), t('schedule.undoPaidConfirm'), [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('common.delete'),
-        style: 'destructive',
-        onPress: async () => {
-          setPayingBusy(true);
-          try {
-            await api.deleteSchedulePayment(schedulePayment.id);
-            setSchedulePayment(null);
-          } catch (error: any) {
-            Alert.alert(t('common.error'), error.message);
-          } finally {
-            setPayingBusy(false);
-          }
-        },
-      },
-    ]);
-  };
-
   if (!user) return <AccessDenied />;
 
   // Seven days across the screen, whatever its width.
@@ -818,14 +741,6 @@ export default function WorkScheduleScreen() {
   // What the switch hides: hours, and sums where they are shown at all.
   const figuresLabel = t(showMoney ? 'schedule.figuresHoursMoney' : 'schedule.figuresHours');
   const weekLabel = `${format(weekStart, 'd MMM', { locale: dateLocale })} – ${format(addDays(weekStart, 6), 'd MMM yyyy', { locale: dateLocale })}`;
-  const monthLabel = format(dayDate(monthStart), 'LLLL yyyy', { locale: dateLocale });
-  const weekShort = weekStart.getMonth() === addDays(weekStart, 6).getMonth()
-    ? `${format(weekStart, 'd', { locale: dateLocale })}–${format(addDays(weekStart, 6), 'd MMM', { locale: dateLocale })}`
-    : `${format(weekStart, 'd MMM', { locale: dateLocale })} – ${format(addDays(weekStart, 6), 'd MMM', { locale: dateLocale })}`;
-  const weekShiftCount = occurrences.filter((o) => o.payable !== false).length;
-  // One rate the whole week: said once.
-  const weekRates = Array.from(new Set(occurrences.filter((o) => o.hourly_rate != null).map((o) => o.hourly_rate as number)));
-  const weekRate = weekRates.length === 1 ? weekRates[0] : null;
   const daySheetOccs = daySheet ? (byPersonDay[daySheet.person]?.[daySheet.day] || []) : [];
 
   // A time as short as it reads: "8:45", "14" - two shifts in a day's cell.
@@ -941,6 +856,7 @@ export default function WorkScheduleScreen() {
             </TouchableOpacity>
             <Text style={styles.title} numberOfLines={1}>{t('schedule.title')}</Text>
             <View style={styles.headerActions}>
+              {tab === 'plan' && (
               <TouchableOpacity
                 onPress={() => setShareSheet(true)}
                 style={styles.iconButton}
@@ -949,7 +865,8 @@ export default function WorkScheduleScreen() {
               >
                 <Ionicons name="share-social-outline" size={21} color="white" />
               </TouchableOpacity>
-              {canManage && (
+              )}
+              {canManage && tab === 'plan' && (
                 <TouchableOpacity
                   onPress={() => openNewShift(selectedUserId, weekDays.includes(today) ? today : weekDays[0])}
                   style={styles.iconButton}
@@ -959,10 +876,32 @@ export default function WorkScheduleScreen() {
                   <Ionicons name="add" size={24} color="white" />
                 </TouchableOpacity>
               )}
+              {tab === 'pay' && <View style={{ width: 40 }} />}
             </View>
           </View>
 
-          {loading ? (
+          {/* Who works when - or the hours worked and their pay. */}
+          <View style={styles.tabsRow}>
+            <ChipTabs
+              options={[
+                { key: 'plan', label: t('schedule.tabPlan') },
+                { key: 'pay', label: t('hoursPay.tab') },
+              ]}
+              active={tab}
+              onChange={setTab}
+            />
+          </View>
+
+          {tab === 'pay' ? (
+            <HoursAndPay
+              canManage={canManage}
+              canPay={canPay}
+              people={people}
+              basisByKey={basisByKey}
+              clockFormat={clockFormat}
+              ownName={user?.name || ''}
+            />
+          ) : loading ? (
             <View style={styles.loadingContainer}>
               <ActivityIndicator size="large" color={COLORS.primary} />
             </View>
@@ -1066,69 +1005,6 @@ export default function WorkScheduleScreen() {
                   <Ionicons name="ellipsis-horizontal" size={19} color="white" />
                 </TouchableOpacity>
               </View>
-
-              {/* One person's week and month: hours, shifts and pay. */}
-              {summary && showFigures && (
-                <View style={styles.summaryCard}>
-                  <View style={styles.summaryCols}>
-                    <View style={styles.summaryCol}>
-                      <Text style={styles.summaryColTitle}>{t('schedule.theWeek')}</Text>
-                      <Text style={styles.summaryColSub}>{weekShort}</Text>
-                      {showMoney && <Text style={styles.summaryMoney}>{weekPay > 0 ? formatMoney(weekPay) : '—'}</Text>}
-                      <Text style={styles.summaryMeta}>
-                        {t('schedule.hoursAndShifts').replace('{hours}', hoursNumber(weekHours)).replace('{count}', String(weekShiftCount))}
-                      </Text>
-                    </View>
-                    <View style={styles.summaryDivider} />
-                    <View style={styles.summaryCol}>
-                      <Text style={styles.summaryColTitle}>{monthLabel}</Text>
-                      <Text style={styles.summaryColSub}>{t('schedule.wholeMonth')}</Text>
-                      {showMoney && (
-                        <Text style={styles.summaryMoney}>{summary.estimated_pay > 0 ? formatMoney(summary.estimated_pay) : '—'}</Text>
-                      )}
-                      <Text style={styles.summaryMeta}>
-                        {t('schedule.hoursAndShifts').replace('{hours}', hoursNumber(summary.total_hours)).replace('{count}', String(summary.shift_count))}
-                      </Text>
-                    </View>
-                  </View>
-                  {showMoney && (weekPay > 0 || summary.estimated_pay > 0) && (
-                    <Text style={styles.summaryFoot}>
-                      {basisLabel(canManage ? selectedUserId : null)}
-                      {weekRate !== null ? ` · ${t('payroll.perHour').replace('{amount}', formatMoney(weekRate))}` : ''}
-                      {summary.on_payroll ? ` · ${t('schedule.paidThroughPayroll')}` : ''}
-                    </Text>
-                  )}
-                  {(summary.leave_days_excluded ?? 0) > 0 && (
-                    <Text style={styles.leaveExcludedNote}>
-                      {t('schedule.leaveDaysExcluded').replace('{count}', String(summary.leave_days_excluded))}
-                    </Text>
-                  )}
-                </View>
-              )}
-              {showFigures && canManage && canPay && selectedUserId && summary && summary.estimated_pay > 0 && !summary.on_payroll && (
-                schedulePayment ? (
-                  <View style={styles.paidCard}>
-                    <Ionicons name="checkmark-circle" size={18} color={COLORS.success} />
-                    <Text style={styles.paidText}>
-                      {t('schedule.paidLabel')
-                        .replace('{amount}', formatAmount(schedulePayment.amount))
-                        .replace('{date}', format(new Date(schedulePayment.created_at), 'd MMM yyyy', { locale: dateLocale }))}
-                    </Text>
-                    <TouchableOpacity onPress={undoPayment} disabled={payingBusy} hitSlop={8}>
-                      <Text style={styles.revertLink}>{t('schedule.undoPaid')}</Text>
-                    </TouchableOpacity>
-                  </View>
-                ) : (
-                  <TouchableOpacity style={styles.markPaidButton} onPress={markPaid} disabled={payingBusy}>
-                    {payingBusy ? <ActivityIndicator color="white" size="small" /> : (
-                      <>
-                        <Ionicons name="cash-outline" size={18} color="white" />
-                        <Text style={styles.markPaidButtonText}>{t('schedule.markPaidMonth').replace('{month}', monthLabel)}</Text>
-                      </>
-                    )}
-                  </TouchableOpacity>
-                )
-              )}
 
               {showGrid ? (
                 rows.length === 0 ? (
@@ -1652,6 +1528,7 @@ const styles = StyleSheet.create({
   weekLabel: { fontSize: 16, fontWeight: '700', color: 'white' },
   todayLink: { fontSize: 12, color: COLORS.primaryLight, fontWeight: '600', marginTop: 2, textDecorationLine: 'underline' },
   headerActions: { flexDirection: 'row', gap: 8 },
+  tabsRow: { paddingHorizontal: 16, paddingTop: 12 },
   controlRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
   teamPicker: {
     flexDirection: 'row', alignItems: 'center', gap: 7, height: 38, paddingHorizontal: 12, borderRadius: 10,
@@ -1683,27 +1560,6 @@ const styles = StyleSheet.create({
     width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center',
     backgroundColor: withAlpha(COLORS.primary, 0.2),
   },
-  summaryCard: { backgroundColor: COLORS.surface, borderRadius: 14, padding: 14, marginBottom: 12 },
-  summaryCols: { flexDirection: 'row', alignItems: 'stretch' },
-  summaryCol: { flex: 1, alignItems: 'center', paddingHorizontal: 4 },
-  summaryDivider: { width: 1, backgroundColor: COLORS.border, marginHorizontal: 6 },
-  summaryColTitle: { fontSize: 13, color: 'white', fontWeight: '700', textTransform: 'capitalize' },
-  summaryColSub: { fontSize: 12, color: COLORS.textMuted, marginTop: 1 },
-  summaryMoney: { fontSize: 22, color: 'white', fontWeight: 'bold', marginTop: 6 },
-  summaryMeta: { fontSize: 12, color: COLORS.textSecondary, marginTop: 4, textAlign: 'center' },
-  summaryFoot: { fontSize: 12, color: COLORS.textMuted, textAlign: 'center', marginTop: 10 },
-  leaveExcludedNote: { fontSize: 12, color: COLORS.textMuted, marginTop: 8, textAlign: 'center' },
-  markPaidButton: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    backgroundColor: COLORS.success, borderRadius: 12, paddingVertical: 12, marginBottom: 12,
-  },
-  markPaidButtonText: { color: 'white', fontWeight: 'bold', fontSize: 15 },
-  paidCard: {
-    flexDirection: 'row', alignItems: 'center', gap: 8,
-    backgroundColor: COLORS.surface, borderRadius: 12, padding: 12, marginBottom: 12,
-  },
-  paidText: { flex: 1, fontSize: 12, color: COLORS.textSecondary },
-  revertLink: { fontSize: 12, color: COLORS.primary, fontWeight: '600', textDecorationLine: 'underline' },
   startCard: {
     backgroundColor: withAlpha(COLORS.primary, 0.12),
     borderRadius: 14,

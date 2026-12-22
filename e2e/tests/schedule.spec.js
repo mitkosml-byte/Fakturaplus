@@ -5,7 +5,7 @@
 // one removed. Invented people only.
 const fs = require('fs');
 const { test, expect } = require('@playwright/test');
-const { answerConnectionChecks, openAccount, signIn, businessDay } = require('./helpers');
+const { PASSWORD, answerConnectionChecks, openAccount, pastFirstStart, signIn, businessDay } = require('./helpers');
 
 // The Monday so many weeks before this one, "YYYY-MM-DD" (the business's day).
 function mondayBefore(weeks) {
@@ -302,4 +302,78 @@ test('back to the week left after jumping to this week', async ({ page, request,
   await page.getByLabel('Следваща седмица', { exact: true }).click();
   await expect(week).toHaveText(thisWeek);
   await expect(page.getByText(/^Обратно към /)).toHaveCount(0);
+});
+
+// Hours and pay for any period: last week's hours and sums for the team, a
+// person's days, the rest marked paid - an expense - and undone.
+test('hours and pay for a period, marked paid and undone', async ({ page, request, context }) => {
+  await answerConnectionChecks(context);
+  const { email, headers } = await openAccount(request, 'chasove');
+  const person = await (await request.post('/api/employees', { headers, data: { name: 'Мила Примерова' } })).json();
+  for (const n of [0, 1, 2]) {
+    const added = await request.post('/api/schedule/shifts', {
+      headers,
+      data: { user_id: `person:${person.id}`, date: plusDays(mondayBefore(1), n), start_time: '08:00', end_time: '16:00', hourly_rate: 5 },
+    });
+    expect(added.ok()).toBeTruthy();
+  }
+
+  await signIn(page, email);
+  await page.goto('/work-schedule');
+  await page.getByRole('tab', { name: 'Часове и заплащане' }).click();
+  await page.getByRole('tab', { name: 'Седмица' }).click();
+  await page.getByLabel('Предходен период', { exact: true }).click();
+  const totals = page.getByTestId('hours-totals');
+  await expect(totals).toContainText('24 ч');
+  await expect(totals).toContainText(/За плащане 120,00\s€/);
+
+  await page.getByRole('button', { name: /^Мила Примерова, 24 ч, 120,00/ }).click();
+  await page.getByText('Маркирай като платено', { exact: true }).last().click();
+  await expect(page.getByText(/^Мила Примерова: 120,00\s€ за .+ се записва като платено/)).toBeVisible();
+  await page.getByText('Маркирай като платено', { exact: true }).last().click();
+  await expect(totals).toContainText(/Платено 120,00\s€/);
+  const { payments } = await (await request.get(`/api/schedule/payments?start=${mondayBefore(1)}&end=${plusDays(mondayBefore(1), 6)}`, { headers })).json();
+  expect(payments.map((p) => p.amount)).toEqual([120]);
+
+  await page.getByText('Отмени', { exact: true }).last().click();
+  await page.getByText('Отмени', { exact: true }).last().click();
+  await expect(totals).toContainText(/За плащане 120,00\s€/);
+});
+
+// A person of the team sees their own hours and pay - no one else's, and
+// nothing to mark.
+test('a person of the team sees their own hours and pay only', async ({ page, request, context }) => {
+  await answerConnectionChecks(context);
+  const { headers } = await openAccount(request, 'svoi');
+  const mila = await (await request.post('/api/employees', { headers, data: { name: 'Мила Примерова' } })).json();
+  const petya = await (await request.post('/api/employees', { headers, data: { name: 'Петя Почасова' } })).json();
+  const milaEmail = `mila.${Date.now()}@example.com`;
+  const invited = await (await request.post('/api/invitations', { headers, data: { email: milaEmail, role: 'staff', employee_id: mila.id } })).json();
+  const joined = await request.post('/api/auth/register', {
+    data: { email: milaEmail, password: PASSWORD, name: 'Мила Примерова', invitation_code: invited.invitation.code },
+  });
+  expect(joined.ok()).toBeTruthy();
+  const milaId = (await joined.json()).user.user_id;
+  for (const [who, n] of [[milaId, 0], [milaId, 1], [`person:${petya.id}`, 2]]) {
+    const added = await request.post('/api/schedule/shifts', {
+      headers, data: { user_id: who, date: plusDays(mondayBefore(1), n), start_time: '08:00', end_time: '16:00', hourly_rate: 5 },
+    });
+    expect(added.ok()).toBeTruthy();
+  }
+
+  await page.goto('/login');
+  await page.getByPlaceholder('Имейл', { exact: true }).fill(milaEmail);
+  await page.getByPlaceholder('Парола', { exact: true }).fill(PASSWORD);
+  await page.getByText('Вход', { exact: true }).last().click();
+  await expect(page.getByText('Акаунт', { exact: true }).first()).toBeVisible();
+  await pastFirstStart(page);
+  await page.goto('/work-schedule');
+  await page.getByRole('tab', { name: 'Часове и заплащане' }).click();
+  await page.getByRole('tab', { name: 'Седмица' }).click();
+  await page.getByLabel('Предходен период', { exact: true }).click();
+  const totals = page.getByTestId('hours-totals');
+  await expect(totals).toContainText('16 ч');
+  await expect(totals).toContainText(/80,00\s€/);
+  await expect(page.getByText('Петя Почасова', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Маркирай като платено', { exact: true })).toHaveCount(0);
 });
