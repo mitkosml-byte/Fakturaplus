@@ -9,7 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { format } from 'date-fns/format';
 import { addDays } from 'date-fns/addDays';
 import { api } from '../../services/api';
-import type { ClockFormat, SchedulePayment, ScheduleLeaveEntry, ShiftOccurrence } from '../../types';
+import type { ClockFormat, SchedulePayment, ScheduleLeaveEntry, ShiftNoticeResult, ShiftOccurrence } from '../../types';
 import { useTranslation } from '../../i18n';
 import { COLORS, withAlpha } from '../../theme/colors';
 import { PeriodNavigator } from '../PeriodNavigator';
@@ -214,19 +214,29 @@ export function HoursAndPay({ canManage, canPay, people, basisByKey, clockFormat
         {
           text: t('schedule.markPaid'),
           onPress: async () => {
-            const pay = async (confirmDoublePay: boolean) => {
+            // The parts still to pay - after a question, only those not paid yet.
+            const pay = async (confirmDoublePay: boolean, todo: [string, string][]) => {
               setBusy(true);
+              let left = todo;
+              let told: ShiftNoticeResult | undefined;
               try {
-                for (const [a, b] of ranges) {
-                  await api.createSchedulePayment({ user_id: row.key, period_start: a, period_end: b, confirm_double_pay: confirmDoublePay });
+                for (const [a, b] of todo) {
+                  const made = await api.createSchedulePayment({ user_id: row.key, period_start: a, period_end: b, confirm_double_pay: confirmDoublePay });
+                  told = made.notice ?? told;
+                  left = left.slice(1);
                 }
                 Haptics.success();
-                Toast.success(t('hoursPay.paidDone').replace('{name}', row.name));
+                // And whether the person is told of it.
+                const first = row.name.split(' ')[0];
+                const line = told === 'sent' ? t('hoursPay.noticeSent').replace('{name}', first)
+                  : told === 'no_account' ? t('schedule.noticeNoAccount').replace('{name}', first) : '';
+                const done = t('hoursPay.paidDone').replace('{name}', row.name);
+                Toast.success(line ? `${done}. ${line}` : done);
               } catch (error: any) {
                 if (error.status === 428 && !confirmDoublePay) {
                   Alert.alert(t('payRun.doublePayTitle'), error.message, [
                     { text: t('common.cancel'), style: 'cancel' },
-                    { text: t('payRun.payAnyway'), style: 'destructive', onPress: () => { pay(true); } },
+                    { text: t('payRun.payAnyway'), style: 'destructive', onPress: () => { pay(true, left); } },
                   ]);
                 } else {
                   Alert.alert(t('common.error'), error.message || t('schedule.markPaidError'));
@@ -236,7 +246,7 @@ export function HoursAndPay({ canManage, canPay, people, basisByKey, clockFormat
                 await load();
               }
             };
-            await pay(false);
+            await pay(false, ranges);
           },
         },
       ],

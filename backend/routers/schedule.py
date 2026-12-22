@@ -331,14 +331,19 @@ async def _account_of(company_id: Optional[str], key: str) -> Optional[str]:
 
 async def _push_notice(notice: dict) -> None:
     """The change in a push to the person's devices, in their app's
-    language and on their clock; it opens their schedule on that week."""
+    language and on their clock; it opens their schedule on that week. Of
+    pay, no amount: a locked phone shows a push to whoever looks at it."""
     user = await server.db.users.find_one({"user_id": notice["user_id"]}, {"_id": 0, "language": 1, "time_format": 1}) or {}
     english = server.app_in_english(user)
+    if notices.about_pay(notice):
+        title = "Pay" if english else "Заплащане"
+    else:
+        title = "Schedule change" if english else "Промяна в графика"
     await push_service.send_to_user(
         server.db, notice["user_id"],
-        title="Schedule change" if english else "Промяна в графика",
-        body=notices.text(notice, english, user.get("time_format") == "12h"),
-        data={"type": "schedule", "route": f"/work-schedule?date={notices.link_date(notice)}"},
+        title=title,
+        body=notices.text(notice, english, user.get("time_format") == "12h", amount=False),
+        data={"type": "schedule", "route": notices.route(notice)},
     )
 
 
@@ -365,6 +370,36 @@ async def _tell_person(company_id: Optional[str], shift: dict, before: dict, aft
     return "sent"
 
 
+async def _tell_pay(company_id: str, payment: dict, kind: str, current_user: User,
+                    background_tasks: Optional[BackgroundTasks]) -> Optional[str]:
+    """A person's pay for a period marked as paid (or the mark taken back):
+    they are told, as of a change to their shifts - not of their own, nor
+    one with no account to be told in. "sent", "no_account" or None."""
+    account = await _account_of(company_id, payment["user_id"])
+    if account == current_user.user_id:
+        return None
+    if not account:
+        return "no_account"
+    notice = {
+        "id": str(uuid.uuid4()), "company_id": company_id, "user_id": account, "kind": kind,
+        "payment_id": payment["id"], "period_start": payment["period_start"], "period_end": payment["period_end"],
+        "amount": payment.get("amount", 0), "by_user_id": current_user.user_id, "by_name": current_user.name,
+        "created_at": datetime.now(timezone.utc), "seen_at": None,
+    }
+    await server.db.schedule_notices.insert_one(dict(notice))
+    if background_tasks is not None:
+        background_tasks.add_task(_push_notice, notice)
+    else:
+        await _push_notice(notice)
+    return "sent"
+
+
+class SchedulePaymentSaved(SchedulePayment):
+    """The payment as made, and whether its person was told of it: "sent",
+    "no_account" (no account to be told in), or None - one's own."""
+    notice: Optional[str] = None
+
+
 @router.get("/schedule/notices")
 async def my_schedule_notices(request: Request, current_user: User = Depends(get_current_user)):
     """The changes to one's own shifts not seen yet, newest first - in the
@@ -377,8 +412,9 @@ async def my_schedule_notices(request: Request, current_user: User = Depends(get
         {"company_id": current_user.company_id, "user_id": current_user.user_id, "seen_at": None}, {"_id": 0},
     ).sort("created_at", -1).to_list(NOTICES_SHOWN)
     return {"notices": [
-        {"id": row["id"], "text": notices.text(row, english, twelve), "by_name": row.get("by_name") or "",
-         "created_at": notices.when_made(row["created_at"]), "date": notices.link_date(row)}
+        {"id": row["id"], "kind": notices.kind(row), "text": notices.text(row, english, twelve),
+         "by_name": row.get("by_name") or "", "created_at": notices.when_made(row["created_at"]),
+         "date": notices.link_date(row)}
         for row in rows
     ]}
 
@@ -852,8 +888,9 @@ async def remove_shift_adjustment(shift_id: str, occ_date: str, current_user: Us
     return {"message": "Корекцията е премахната - часовете се връщат по график"}
 
 
-@router.post("/schedule/payments", response_model=SchedulePayment)
-async def create_schedule_payment(payload: SchedulePaymentCreate, current_user: User = Depends(get_current_user)):
+@router.post("/schedule/payments", response_model=SchedulePaymentSaved)
+async def create_schedule_payment(payload: SchedulePaymentCreate, background_tasks: BackgroundTasks,
+                                  current_user: User = Depends(get_current_user)):
     """Marks a period's scheduled (and any corrected) hours for one team
     member as paid - unlike the formal payroll entries, Work Schedule's
     hours*rate estimate is never counted in business expenses on its
@@ -963,7 +1000,9 @@ async def create_schedule_payment(payload: SchedulePaymentCreate, current_user: 
             "amount": amount, "total_hours": total_hours,
         },
     )
-    return payment
+    # The person is told - the amount in the app only.
+    told = await _tell_pay(company_id, payment.model_dump(), notices.PAID, current_user, background_tasks)
+    return SchedulePaymentSaved(**payment.model_dump(), notice=told)
 
 
 @router.get("/schedule/payments")
@@ -988,7 +1027,8 @@ async def list_schedule_payments(
 
 
 @router.delete("/schedule/payments/{payment_id}")
-async def delete_schedule_payment(payment_id: str, current_user: User = Depends(get_current_user)):
+async def delete_schedule_payment(payment_id: str, background_tasks: BackgroundTasks,
+                                  current_user: User = Depends(get_current_user)):
     """Undoes a payment marker AND removes the expense it created - a
     whole reversal, not a partial one, so the two collections never
     drift out of sync."""
@@ -1001,6 +1041,15 @@ async def delete_schedule_payment(payment_id: str, current_user: User = Depends(
     if payment.get("expense_id"):  # a payment from before wages were split by day
         await server.db.expenses.delete_one({"id": payment["expense_id"], "company_id": company_id})
     await server.db.schedule_payments.delete_one({"id": payment_id})
+    # Told it was paid, the person is told it no longer is - a push of it
+    # may have been read already; the note of it, if still unread, goes.
+    told = await server.db.schedule_notices.find_one(
+        {"company_id": company_id, "payment_id": payment_id, "kind": notices.PAID}, {"_id": 0, "id": 1, "seen_at": 1},
+    )
+    if told:
+        if told.get("seen_at") is None:
+            await server.db.schedule_notices.delete_one({"id": told["id"]})
+        await _tell_pay(company_id, payment, notices.PAID_UNDONE, current_user, background_tasks)
     await audit_service.log_action(
         user_id=current_user.user_id,
         user_name=current_user.name,

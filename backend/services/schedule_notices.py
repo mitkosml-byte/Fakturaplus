@@ -5,11 +5,29 @@ schedule and on their Home.
 
 A notice keeps the shift as it was and as it is now (date, hours, how it
 repeats); its words are written when it is shown, so they follow the
-person's language and clock as they are then."""
+person's language and clock as they are then.
+
+The pay for a period of theirs marked as paid - or no longer - is told the
+same way; the amount only inside the app, never on a locked phone."""
 from datetime import date, datetime, timezone
 from typing import Any, Dict, Optional
 
+from services.money_text import fmt_eur
 from services.month_names import MONTHS_EN
+
+# The kinds of notice besides a shift changed or cancelled ("change"): one's
+# pay for a period marked as paid, and that mark taken back.
+PAID = "paid"
+PAID_UNDONE = "paid_undone"
+PAY_KINDS = (PAID, PAID_UNDONE)
+
+
+def kind(notice: Dict[str, Any]) -> str:
+    return notice.get("kind") or "change"
+
+
+def about_pay(notice: Dict[str, Any]) -> bool:
+    return kind(notice) in PAY_KINDS
 
 # When the person works: a change to anything else (a note, a rate) is not
 # theirs to be told of.
@@ -46,8 +64,18 @@ def changed(before: Dict[str, Any], after: Dict[str, Any]) -> bool:
 
 
 def link_date(notice: Dict[str, Any]) -> str:
-    """The day to open the schedule on: the shift as it is now, or as it was."""
+    """The day to open the schedule on: the shift as it is now, or as it was;
+    for pay, the first day of its period."""
+    if about_pay(notice):
+        return notice["period_start"]
     return (notice.get("after") or notice["before"])["date"]
+
+
+def route(notice: Dict[str, Any]) -> str:
+    """Where the notice opens: the week of the shift, or one's hours and pay."""
+    if about_pay(notice):
+        return "/work-schedule?tab=pay"
+    return f"/work-schedule?date={link_date(notice)}"
 
 
 def _clock(hhmm: str, twelve: bool) -> str:
@@ -125,9 +153,32 @@ def _when(shift: Dict[str, Any], english: bool, twelve: bool) -> str:
     return f"{days}, {_hours(shift, twelve)}"
 
 
-def text(notice: Dict[str, Any], english: bool = False, twelve: bool = False) -> str:
+def _span(notice: Dict[str, Any]) -> str:
+    """"1.12 – 7.12", "18.12"; with the years when they are not one."""
+    start, end = date.fromisoformat(notice["period_start"]), date.fromisoformat(notice["period_end"])
+    if start == end:
+        return _short_date(notice["period_start"])
+    if start.year != end.year:
+        return f"{_short_date(notice['period_start'])}.{start.year} – {_short_date(notice['period_end'])}.{end.year}"
+    return f"{_short_date(notice['period_start'])} – {_short_date(notice['period_end'])}"
+
+
+def _pay_text(notice: Dict[str, Any], english: bool, amount: bool) -> str:
+    span = _span(notice)
+    if kind(notice) == PAID_UNDONE:
+        return (f"Your pay for {span} is no longer marked as paid." if english
+                else f"Заплащането Ви за {span} вече не е отбелязано като платено.")
+    sum_text = f": {fmt_eur(notice.get('amount'), english)}." if amount else "."
+    return (f"Your pay for {span} has been marked as paid{sum_text}" if english
+            else f"Заплащането Ви за {span} е отбелязано като платено{sum_text}")
+
+
+def text(notice: Dict[str, Any], english: bool = False, twelve: bool = False, amount: bool = True) -> str:
     """The note itself, e.g. "Смяната Ви в петък, 18.12 е променена:
-    08:45–14:00 → 09:00–15:00." """
+    08:45–14:00 → 09:00–15:00." For pay, its amount only when asked for
+    (amount=False for a push, which a locked phone shows to anyone)."""
+    if about_pay(notice):
+        return _pay_text(notice, english, amount)
     before: Dict[str, Any] = notice["before"]
     after: Optional[Dict[str, Any]] = notice.get("after")
     if after is None:

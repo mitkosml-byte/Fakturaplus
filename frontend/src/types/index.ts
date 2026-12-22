@@ -1955,13 +1955,14 @@ export interface WorkShiftSaved extends WorkShift {
 }
 
 // A change to one's own shift, not seen yet - in the app's language and
-// on one's own clock.
+// on one's own clock; or one's pay for a period marked as paid, or no longer.
 export interface ScheduleNotice {
   id: string;
+  kind: 'change' | 'paid' | 'paid_undone';
   text: string;
   by_name: string;
   created_at: string;
-  date: string; // the week to open
+  date: string; // the week to open (for pay, the first day of its period)
 }
 
 export interface WorkShiftCreate {
@@ -2066,6 +2067,8 @@ export interface SchedulePayment {
   paid_by: string;
   paid_by_name: string;
   created_at: string;
+  // Just made: whether its person was told of it.
+  notice?: ShiftNoticeResult;
 }
 
 // Pays several team members in one action - some on a fixed monthly

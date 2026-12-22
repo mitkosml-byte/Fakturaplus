@@ -159,3 +159,77 @@ def test_a_deleted_account_leaves_no_name_behind(client, pushes):
     # Hers go with her own account.
     assert client.post("/api/auth/delete-account", headers=mila, json={}).status_code == 200
     assert asyncio.run(server.db.schedule_notices.count_documents({"user_id": mila_id})) == 0
+
+
+def _pay(client, owner, key, start="2026-11-02", end="2026-11-08"):
+    reply = client.post("/api/schedule/payments", headers=owner, json={"user_id": key, "period_start": start, "period_end": end})
+    assert reply.status_code == 200, reply.text
+    return reply.json()
+
+
+def test_pay_marked_as_paid_is_told_without_the_amount_on_a_locked_phone(client, pushes):
+    company_id, _, owner = _company()
+    mila_id, mila = _user(company_id, "staff", [], "Мила Примерова")
+    _shift(client, owner, mila_id, day="2026-11-04", start="08:00", end="16:00", hourly_rate=5)
+    payment = _pay(client, owner, mila_id)
+    # Whoever marked it hears she is told.
+    assert payment["notice"] == "sent"
+
+    [notice] = _notices(client, mila)
+    assert notice["kind"] == "paid" and notice["date"] == "2026-11-02"
+    assert notice["text"] == "Заплащането Ви за 2.11 – 8.11 е отбелязано като платено: 40,00\u00a0€."
+    assert _notices(client, mila, english=True)[0]["text"] == "Your pay for 2.11 – 8.11 has been marked as paid: 40.00\u00a0€."
+    # The push carries no amount: a locked phone shows it to whoever looks.
+    [push] = pushes
+    assert (push["user_id"], push["title"]) == (mila_id, "Заплащане")
+    assert push["body"] == "Заплащането Ви за 2.11 – 8.11 е отбелязано като платено."
+    assert push["data"] == {"type": "schedule", "route": "/work-schedule?tab=pay"}
+    # Her Home opens her hours and pay.
+    signals = client.get("/api/proactive/signals?lang=bg", headers=mila).json()["signals"]
+    [card] = [s for s in signals if s["key"] == "schedule_changes"]
+    assert (card["title"], card["route"]) == ("Заплащане", "/work-schedule?tab=pay")
+    assert card["detail"] == notice["text"]
+
+    # Taken back before she read it: the note goes, and she hears it no
+    # longer holds - the push may have been read.
+    undone = client.delete(f"/api/schedule/payments/{payment['id']}", headers=owner)
+    assert undone.status_code == 200, undone.text
+    [notice] = _notices(client, mila)
+    assert notice["kind"] == "paid_undone"
+    assert notice["text"] == "Заплащането Ви за 2.11 – 8.11 вече не е отбелязано като платено."
+    assert pushes[-1]["body"] == notice["text"]
+
+
+def test_pay_read_then_taken_back_and_who_is_not_told(client, pushes):
+    company_id, owner_id, owner = _company()
+    mila_id, mila = _user(company_id, "staff", [], "Мила Примерова")
+    _shift(client, owner, mila_id, day="2026-11-04", start="08:00", end="16:00", hourly_rate=5)
+    payment = _pay(client, owner, mila_id)
+    seen = [n["id"] for n in _notices(client, mila)]
+    assert client.post("/api/schedule/notices/seen", headers=mila, json={"ids": seen}).json() == {"seen": 1}
+    client.delete(f"/api/schedule/payments/{payment['id']}", headers=owner)
+    [notice] = _notices(client, mila)
+    assert notice["kind"] == "paid_undone"
+
+    # A person with no account cannot be told; one's own pay is not news.
+    person = client.post("/api/employees", headers=owner, json={"name": "Петя Почасова"}).json()
+    _shift(client, owner, f"person:{person['id']}", day="2026-11-11", start="08:00", end="12:00", hourly_rate=4)
+    _shift(client, owner, owner_id, day="2026-11-12", start="08:00", end="12:00", hourly_rate=4)
+    before = len(pushes)
+    assert _pay(client, owner, f"person:{person['id']}", "2026-11-09", "2026-11-15")["notice"] == "no_account"
+    assert _pay(client, owner, owner_id, "2026-11-09", "2026-11-15")["notice"] is None
+    assert len(pushes) == before and _notices(client, owner) == []
+
+    # Paid from the pay run: told the same way.
+    _shift(client, owner, mila_id, day="2026-11-18", start="08:00", end="12:00", hourly_rate=5)
+    run = client.post("/api/pay-run/batch", headers=owner, json={"schedule_payments": [
+        {"user_id": mila_id, "period_start": "2026-11-16", "period_end": "2026-11-22"}]})
+    assert run.status_code == 200 and run.json()["results"][0]["success"], run.text
+    newest = _notices(client, mila)[0]
+    assert newest["kind"] == "paid" and newest["text"].endswith("отбелязано като платено: 20,00\u00a0€.")
+    # With a change to her shifts among them, her Home says both.
+    shift = _shift(client, owner, mila_id, day="2026-11-25")
+    client.put(f"/api/schedule/shifts/{shift['id']}", headers=owner, json={"start_time": "09:00"})
+    signals = client.get("/api/proactive/signals?lang=bg", headers=mila).json()["signals"]
+    [card] = [s for s in signals if s["key"] == "schedule_changes"]
+    assert card["title"] == "Ново в графика Ви" and card["detail"].endswith("И още 2 съобщения.")

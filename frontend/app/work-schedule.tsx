@@ -55,7 +55,7 @@ import { formatAmount, formatMoney, readAmount, roundCents } from '../src/utils/
 import { paidByTheHour, shiftPayKey, shiftPayShares } from '../src/utils/pay';
 import { clockOf, clockShort, clockText, hoursNumber, rangeText, readHours } from '../src/utils/clock';
 import { readRecentTimes } from '../src/utils/recentShiftTimes';
-import { withNotice } from '../src/utils/shiftNotice';
+import { aboutPay, noticesTitle, withNotice } from '../src/utils/shiftNotice';
 import { readShowFigures, rememberShowFigures } from '../src/utils/scheduleFigures';
 import { drawSchedulePicture, shareSchedulePicture, PictureCell } from '../src/utils/schedulePicture';
 
@@ -912,15 +912,15 @@ export default function WorkScheduleScreen() {
                 <View style={styles.noticeCard} testID="schedule-notices">
                   <View style={styles.noticeHead}>
                     <Ionicons name="notifications" size={18} color={COLORS.warning} />
-                    <Text style={styles.noticeTitle} accessibilityRole="header">{t('schedule.noticesTitle')}</Text>
+                    <Text style={styles.noticeTitle} accessibilityRole="header">{noticesTitle(notices, t)}</Text>
                   </View>
                   {notices.map((n) => (
                     <TouchableOpacity
                       key={n.id}
                       style={styles.noticeRow}
-                      onPress={() => goToWeek(mondayOf(dayDate(n.date)))}
+                      onPress={() => (aboutPay(n) ? setTab('pay') : goToWeek(mondayOf(dayDate(n.date))))}
                       accessibilityRole="button"
-                      accessibilityHint={t('schedule.noticeOpenWeek')}
+                      accessibilityHint={t(aboutPay(n) ? 'schedule.noticeOpenPay' : 'schedule.noticeOpenWeek')}
                     >
                       <Text style={styles.noticeText}>{n.text}</Text>
                       <Text style={styles.noticeMeta}>{noticeMeta(n)}</Text>

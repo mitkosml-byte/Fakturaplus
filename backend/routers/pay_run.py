@@ -40,7 +40,7 @@ class BatchPayRequest(BaseModel):
 
 
 @router.post("/pay-run/batch")
-async def batch_pay(payload: BatchPayRequest, current_user: User = Depends(get_current_user)):
+async def batch_pay(payload: BatchPayRequest, background_tasks: BackgroundTasks, current_user: User = Depends(get_current_user)):
     """Pays several team members in one action - some on a fixed monthly
     salary (formal payroll), others hourly (Work Schedule) - instead of
     visiting two separate screens one person at a time. Each item is
@@ -85,7 +85,7 @@ async def batch_pay(payload: BatchPayRequest, current_user: User = Depends(get_c
     for sched_item in payload.schedule_payments:
         label = member_names.get(sched_item.user_id, sched_item.user_id)
         try:
-            schedule_payment = await create_schedule_payment(sched_item, current_user)
+            schedule_payment = await create_schedule_payment(sched_item, background_tasks, current_user)
             results.append(BatchPayResultItem(
                 kind="schedule", label=schedule_payment.user_name, success=True, amount=schedule_payment.amount,
             ))

@@ -14,6 +14,7 @@ import { useDayCard } from '../../src/queries/useDayCard';
 import { useRevenueEntry } from '../../src/components/home/useRevenueEntry';
 import { api } from '../../src/services/api';
 import type { ScheduleNotice } from '../../src/types';
+import { aboutPay, noticesMore, noticesTitle } from '../../src/utils/shiftNotice';
 
 // New tab (navigation-architecture review, 2026-10): Calendar and Messages
 // used to live as two unrelated entries buried inside Profile's "company"
@@ -157,19 +158,20 @@ export default function TeamScreen() {
             {landsHere && notices.length > 0 && (
               <TouchableOpacity
                 style={styles.noticeCard}
-                onPress={() => router.push({ pathname: '/work-schedule', params: { date: notices[0].date } })}
+                onPress={() => router.push({
+                  pathname: '/work-schedule',
+                  params: aboutPay(notices[0]) ? { tab: 'pay' } : { date: notices[0].date },
+                })}
                 accessibilityRole="button"
-                accessibilityHint={t('schedule.noticeOpenWeek')}
+                accessibilityHint={t(aboutPay(notices[0]) ? 'schedule.noticeOpenPay' : 'schedule.noticeOpenWeek')}
                 testID="team-schedule-notice"
               >
                 <Ionicons name="notifications" size={22} color={COLORS.warning} />
                 <View style={styles.cardContent}>
-                  <Text style={styles.noticeTitle}>{t('schedule.noticesTitle')}</Text>
+                  <Text style={styles.noticeTitle}>{noticesTitle(notices, t)}</Text>
                   <Text style={styles.noticeText}>
                     {notices[0].text}
-                    {moreNotices > 0
-                      ? ` ${(moreNotices === 1 ? t('schedule.noticesMoreOne') : t('schedule.noticesMore')).replace('{count}', String(moreNotices))}.`
-                      : ''}
+                    {moreNotices > 0 ? ` ${noticesMore(notices.slice(1), t)}.` : ''}
                   </Text>
                 </View>
                 <Ionicons name="chevron-forward" size={20} color={COLORS.textMuted} />

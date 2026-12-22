@@ -332,6 +332,8 @@ test('hours and pay for a period, marked paid and undone', async ({ page, reques
   await expect(page.getByText(/^Мила Примерова: 120,00\s€ за .+ се записва като платено/)).toBeVisible();
   await page.getByText('Маркирай като платено', { exact: true }).last().click();
   await expect(totals).toContainText(/Платено 120,00\s€/);
+  // She has no account in the app to be told in - and the owner hears so.
+  await expect(page.getByText(/Мила няма профил в приложението/)).toBeVisible();
   const { payments } = await (await request.get(`/api/schedule/payments?start=${mondayBefore(1)}&end=${plusDays(mondayBefore(1), 6)}`, { headers })).json();
   expect(payments.map((p) => p.amount)).toEqual([120]);
 
@@ -340,8 +342,8 @@ test('hours and pay for a period, marked paid and undone', async ({ page, reques
   await expect(totals).toContainText(/За плащане 120,00\s€/);
 });
 
-// A person of the team sees their own hours and pay - no one else's, and
-// nothing to mark.
+// A person of the team is told their pay is marked as paid - the amount in
+// the app - and sees their own hours and pay: no one else's, nothing to mark.
 test('a person of the team sees their own hours and pay only', async ({ page, request, context }) => {
   await answerConnectionChecks(context);
   const { headers } = await openAccount(request, 'svoi');
@@ -360,6 +362,10 @@ test('a person of the team sees their own hours and pay only', async ({ page, re
     });
     expect(added.ok()).toBeTruthy();
   }
+  const paid = await request.post('/api/schedule/payments', {
+    headers, data: { user_id: milaId, period_start: mondayBefore(1), period_end: plusDays(mondayBefore(1), 6) },
+  });
+  expect((await paid.json()).notice).toBe('sent');
 
   await page.goto('/login');
   await page.getByPlaceholder('Имейл', { exact: true }).fill(milaEmail);
@@ -368,12 +374,17 @@ test('a person of the team sees their own hours and pay only', async ({ page, re
   await expect(page.getByText('Акаунт', { exact: true }).first()).toBeVisible();
   await pastFirstStart(page);
   await page.goto('/work-schedule');
-  await page.getByRole('tab', { name: 'Часове и заплащане' }).click();
+  const note = page.getByTestId('schedule-notices');
+  await expect(note).toContainText('Заплащане');
+  await expect(note).toContainText(/е отбелязано като платено: 80,00\s€\./);
+  // The note opens her hours and pay.
+  await note.getByText(/е отбелязано като платено/).click();
+  await expect(page.getByRole('tab', { name: 'Часове и заплащане' })).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('tab', { name: 'Седмица' }).click();
   await page.getByLabel('Предходен период', { exact: true }).click();
   const totals = page.getByTestId('hours-totals');
   await expect(totals).toContainText('16 ч');
-  await expect(totals).toContainText(/80,00\s€/);
+  await expect(totals).toContainText(/Платено 80,00\s€/);
   await expect(page.getByText('Петя Почасова', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Маркирай като платено', { exact: true })).toHaveCount(0);
 });

@@ -5079,12 +5079,22 @@ async def _signal_schedule_changes(company_id, scope, current_user, visibility) 
     detail = schedule_notices.text(latest, signals_in_english(), current_user.time_format == "12h")
     more = len(unseen) - 1
     if more:
-        detail += tr(f" И още {more} {'промяна' if more == 1 else 'промени'}.", f" And {more} more.")
+        # Shift changes are "промени"; with one's pay among them, "съобщения".
+        if any(schedule_notices.about_pay(n) for n in unseen[1:]):
+            detail += tr(f" И още {more} {'съобщение' if more == 1 else 'съобщения'}.", f" And {more} more.")
+        else:
+            detail += tr(f" И още {more} {'промяна' if more == 1 else 'промени'}.", f" And {more} more.")
+    if all(schedule_notices.about_pay(n) for n in unseen):
+        title = tr("Заплащане", "Pay")
+    elif any(schedule_notices.about_pay(n) for n in unseen):
+        title = tr("Ново в графика Ви", "New in your schedule")
+    else:
+        title = tr("Графикът Ви е променен", "Your schedule has changed")
     return {
         "key": "schedule_changes", "severity": "warning", "priority": 75,
-        "title": tr("Графикът Ви е променен", "Your schedule has changed"),
+        "title": title,
         "detail": detail,
-        "route": f"/work-schedule?date={schedule_notices.link_date(latest)}",
+        "route": schedule_notices.route(latest),
         # Hidden once done with, until another change comes.
         "fingerprint": ",".join(sorted(n["id"] for n in unseen)),
     }
