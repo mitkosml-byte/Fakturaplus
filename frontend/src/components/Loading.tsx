@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
 import { useLanguageStore } from '../i18n';
-import { COLORS } from '../theme/colors';
+import { COLORS, withAlpha } from '../theme/colors';
 
 interface LoadingScreenProps {
   message?: string;
@@ -56,7 +56,7 @@ const styles = StyleSheet.create({
   },
   overlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(15, 23, 42, 0.9)',
+    backgroundColor: withAlpha(COLORS.background, 0.9),
     justifyContent: 'center',
     alignItems: 'center',
     zIndex: 1000,
